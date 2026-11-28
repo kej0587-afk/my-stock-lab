@@ -4,3 +4,10 @@ primaryColor = "#ef5b65"
 backgroundColor = "#0b0f19"
 secondaryBackgroundColor = "#202630"
 textColor = "#edf1f3"
+
+[server]
+# Deployment is completed by a process restart. Hot source invalidation can
+# remove a module while another session is importing it (importlib KeyError).
+# Widget reruns and data-cache TTLs are unchanged. Local opt-in for development:
+# streamlit run app.py --server.fileWatcherType=auto
+fileWatcherType = "none"

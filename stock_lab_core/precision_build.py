@@ -21,6 +21,9 @@ MODULES = ("chart_scorecard", "scorecard_review", "etf_holdings", "precision_rev
 
 def precision_build_info(entrypoint=None):
     info = deepcopy(report_build.get_report_build_info(entrypoint))
+    from streamlit import config
+    # Runtime evidence: Cloud environment/CLI settings may override config.toml.
+    info["source_watcher_type"] = config.get_option("server.fileWatcherType")
     sources = info.setdefault("sources", {})
     stale = set(info.get("stale_modules", []))
     for short_name in MODULES:

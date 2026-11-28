@@ -1,5 +1,13 @@
 # Stock Lab Work Handoff
 
+## 2026-11-28 초기 import KeyError 재현·수정 / 운영 검증 준비
+
+- 시작main5ae9f961/미커밋없음. 운영로그UTC14:01:25 pull→14:01:28업데이트 직후sec_rate/result_cache KeyError(_load_unlocked:701) 재현. 이전news_evidence 사례도같은위치지만당시이벤트로그미보존.
+- 실제Streamlit1.56.0 소스감시가import완료전sys.modules를삭제하는경합을실제3모듈/격리process에서재현. auto모드3실패재현/none모드3정상. 모든과거오류가동일원인이라단정하지않음.
+- server.fileWatcherType=none 설정 및검토ZIP source_watcher_type실제값추가. 위젯Rerun/점수·판정·금액·월적립·L3·SEC한도·TTL불변. **앞으로코드배포는푸시후Cloud Reboot필수**,단순새로고침은교체보장못함. 로컬auto옵트인은상세문서참조.
+- 집중313통과/실패0. 전체suite/선택decision전체는이번재실행하지않음. 상세docs/maintenance/20261128_import_watcher_race.md.
+- **Next Task Only:**푸시/직접Reboot후실제watcher none·신규세션/Rerun·관측소하단/ZIP판정동일성검증. 미확인4건/두거래일/11월30일13:00ET는별도대기.
+
 ## 2026-11-28 저장 시각 감사·신규진입 표 분리 완료
 
 - **커밋/배포:** 감사5257ee6b, 표 분리1e91d6ed main 푸시 및 직접 Cloud Reboot 완료. precision_plan_rows 로드/디스크SHA 일치, 운영 restart_required=False. 사용자 수정 덮어쓰기 없음.

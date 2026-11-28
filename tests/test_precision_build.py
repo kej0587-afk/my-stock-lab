@@ -45,3 +45,17 @@ def test_existing_report_restart_warning_is_preserved(monkeypatch):
     result = module.precision_build_info()
     assert result["restart_required"] is True
     assert result["stale_modules"] == ["original.report"]
+
+
+@pytest.mark.parametrize("mode", ["auto", "none"])
+def test_runtime_watcher_setting_is_reported_without_affecting_restart_gate(monkeypatch, mode):
+    from streamlit import config
+    monkeypatch.setattr(module, "MODULES", ())
+    monkeypatch.setattr(module.report_build, "get_report_build_info", lambda entrypoint: {
+        "sources": {}, "stale_modules": [], "restart_required": False,
+    })
+    original = config.get_option
+    monkeypatch.setattr(config, "get_option", lambda name: mode if name == "server.fileWatcherType" else original(name))
+    result = module.precision_build_info()
+    assert result["source_watcher_type"] == mode
+    assert result["restart_required"] is False
