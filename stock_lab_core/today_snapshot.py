@@ -79,7 +79,7 @@ def snapshot_storage_notice(*, owner_scope: str = "", path=None) -> str:
 def save_today_queue_summary_snapshot(
     summary_df: pd.DataFrame, signature: str = "", last_run: str = "", *,
     path: Path | str | None = None, owner_scope: str = "",
-) -> None:
+) -> dict | None:
     if not isinstance(summary_df, pd.DataFrame) or summary_df.empty:
         return
     snapshot_path, owner_hash = _snapshot_location(path, owner_scope)
@@ -133,6 +133,7 @@ def save_today_queue_summary_snapshot(
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(temporary_path, snapshot_path)
+        return payload
     except (OSError, ValueError, TypeError) as exc:
         _LOG.warning("Today Queue snapshot save failed (%s)", type(exc).__name__)
     finally:
@@ -153,6 +154,19 @@ def load_today_queue_summary_snapshot(
         return empty
     try:
         payload = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        return decode_snapshot_payload(payload, owner_scope=owner_scope, expected_signature=expected_signature)
+    except FileNotFoundError:
+        return empty
+    except (OSError, ValueError, TypeError) as exc:
+        _LOG.warning("Today Queue snapshot load failed (%s)", type(exc).__name__)
+        return empty
+
+
+def decode_snapshot_payload(payload, *, owner_scope, expected_signature=None):
+    """Use the same decoder for local and durable storage; no expiry changes."""
+    empty = (pd.DataFrame(), "", "")
+    owner_hash = hashlib.sha256(str(owner_scope or "").strip().lower().encode()).hexdigest() if owner_scope else ""
+    try:
         if not isinstance(payload, dict) or payload.get("version") != TODAY_QUEUE_LOGIC_VERSION:
             return empty
         if payload.get("owner_hash") != owner_hash:
@@ -215,6 +229,28 @@ def load_today_queue_summary_snapshot(
     except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError, RecursionError) as exc:
         _LOG.warning("Today Queue snapshot load failed (%s)", type(exc).__name__)
         return empty
+
+
+def hydrate_snapshot_payload(payload, *, owner_scope, path=None):
+    """Atomically materialize an already decoded durable snapshot for local readers."""
+    if decode_snapshot_payload(payload, owner_scope=owner_scope)[0].empty:
+        raise ValueError("Invalid durable snapshot")
+    location, _ = _snapshot_location(path, owner_scope)
+    if location is None:
+        raise ValueError("Missing snapshot owner")
+    location.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=location.parent,
+                                         prefix=".today_restore_", suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            json.dump(payload, handle, ensure_ascii=False, allow_nan=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, location)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def load_previous_today_summary(*, owner_scope="", path=None):

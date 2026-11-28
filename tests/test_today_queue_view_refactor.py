@@ -239,6 +239,11 @@ stored_guard = original_observation_input.attrs.get("today_saved_market_guard") 
 if run_summary:
     save_completed_display(st.session_state, original_observation_input, summary_df,
         signature=queue_sig, owner=snapshot_owner, save=save_today_queue_summary_snapshot, market_guard=market_guard)
+if run_summary:
+    save_completed_display(st.session_state, original_observation_input, summary_df,
+        signature=queue_sig, owner=snapshot_owner, save=snapshot_io.save, market_guard=market_guard)
+if snapshot_io.notice():
+    st.caption(snapshot_io.notice())
 summary_df = reuse_or_build_market_observation(summary_df, original_observation_input,
     observation_meta, st.session_state, signature=queue_sig, context=portfolio_signal_input_context())
 from stock_lab_core.today_result_observation import render_result_observation

@@ -33590,6 +33590,13 @@ def _render_today_queue_tab(mode):
         financial_revision = financial_input_signature(load_fin_scores_db())
     queue_logic_version = f"{TODAY_QUEUE_LOGIC_VERSION}:{financial_revision}"
     snapshot_owner = "" if IS_PUBLIC_DEMO else str(CURRENT_USER_EMAIL or "").strip().lower()
+    from stock_lab_core.today_snapshot_store import TodaySnapshotIO
+    snapshot_io = TodaySnapshotIO(
+        st.session_state, owner=snapshot_owner, accounts=st.session_state.get("acc_filter", []),
+        client=globals().get("supabase") if snapshot_owner else None,
+        load=load_today_queue_summary_snapshot, save=save_today_queue_summary_snapshot,
+        clear=clear_today_queue_summary_snapshot,
+    )
     with measure("phase", "watchlist_prepare"):
         raw_watch_items = tuple(st.session_state.get("watchlist", []))
         flow_snapshot_for_queue = get_cached_today_market_flow_snapshot()
@@ -33598,7 +33605,7 @@ def _render_today_queue_tab(mode):
             st.session_state, owner=snapshot_owner, raw_watch_items=raw_watch_items,
             mode=mode, logic_version=queue_logic_version, account_context=portfolio_signal_input_context(),
             flow_snapshot=flow_snapshot_for_queue, build_items=build_today_queue_items,
-            signature=build_today_queue_signature, load=load_today_queue_summary_snapshot,
+            signature=build_today_queue_signature, load=snapshot_io.load,
             account_context_for_scores=portfolio_signal_input_context,
         )
         flow_snapshot_for_queue = get_cached_today_market_flow_snapshot()
@@ -33653,7 +33660,7 @@ def _render_today_queue_tab(mode):
     with measure("phase", "queue_restore_summary"):
         cached_summary = restore_cached_summary(
             st.session_state, snapshot_owner, queue_sig,
-            load_today_queue_summary_snapshot=load_today_queue_summary_snapshot,
+            load_today_queue_summary_snapshot=snapshot_io.load,
         )
 
     c1, c2, c3 = st.columns([1.4, 1.0, 3.6])
@@ -33670,8 +33677,10 @@ def _render_today_queue_tab(mode):
 
     if not cached_summary.empty:
         if c2.button("결과 지우기", key="today_queue_clear_cached", width='stretch'):
+            if not snapshot_io.clear(owner_scope=snapshot_owner):
+                st.warning(snapshot_io.notice())
+                return
             clear_cached_summary(st.session_state)
-            clear_today_queue_summary_snapshot(owner_scope=snapshot_owner)
             st.rerun()
         last_run = st.session_state.get(last_key)
         if last_run:
@@ -33706,6 +33715,7 @@ def _render_today_queue_tab(mode):
 
     if run_summary:
         from stock_lab_core.today_queue_session import refresh_today_summary
+        snapshot_io.begin_calculation()
         summary_df, watch_items, queue_sig = refresh_today_summary(
             st, mode, raw_watch_items, refresh_flow_candidates, queue_logic_version,
             build_today_queue_items=build_today_queue_items,
@@ -33721,7 +33731,7 @@ def _render_today_queue_tab(mode):
         summary_df = finalize_summary(
             st.session_state, summary_df, queue_sig, run_summary, snapshot_owner,
             dedupe_dashboard_summary_df=dedupe_dashboard_summary_df,
-            save_today_queue_summary_snapshot=save_today_queue_summary_snapshot,
+            save_today_queue_summary_snapshot=snapshot_io.save,
         )
 
     if summary_df.empty:
@@ -33739,7 +33749,7 @@ def _render_today_queue_tab(mode):
         else:
             st.info("첫 로딩 속도를 위해 아직 종목 신호를 계산하지 않았습니다. 버튼을 누르면 관심/보유 종목의 가격과 벤치마크를 조회해 마지막 결과로 저장합니다.")
             from stock_lab_core.today_snapshot import snapshot_storage_notice
-            storage_notice = snapshot_storage_notice(owner_scope=snapshot_owner)
+            storage_notice = snapshot_io.notice() or snapshot_storage_notice(owner_scope=snapshot_owner)
             if storage_notice:
                 st.caption(storage_notice)
         st.divider()
@@ -33806,8 +33816,10 @@ def _render_today_queue_tab(mode):
     if run_summary:
         save_completed_display(
             st.session_state, original_observation_input, summary_df, signature=queue_sig,
-            owner=snapshot_owner, save=save_today_queue_summary_snapshot, market_guard=market_guard,
+            owner=snapshot_owner, save=snapshot_io.save, market_guard=market_guard,
         )
+    if snapshot_io.notice():
+        st.caption(snapshot_io.notice())
     with measure("phase", "queue_record_gate_sync"):
         attach_today_gate_to_records(summary_df, portfolio_signal_input_context())
     if portfolio_signal_attrs.get("portfolio_signal_context") == portfolio_signal_input_context():

@@ -308,7 +308,12 @@ def test_cache_refresh_contract_and_unchanged_paths_match(sources, kind):
     expected_error = {"disk_failure": "RuntimeError", "clear": "Rerun", "clear_failure": "RuntimeError",
                       "refresh_compute_failure": "RuntimeError", "refresh_interrupt": "StopCalculation"}.get(kind)
     assert (error[0] if error else None) == expected_error
-    if kind in {"clear", "clear_failure"}:
+    if kind == "clear_failure":
+        # A failed durable/local clear must not announce success or discard memory.
+        assert state[KEY].iloc[0]["티커"] == "WATCH"
+        assert "owner@example.invalid" not in state.get(CLEARED_OWNERS_KEY, ())
+        assert "clear_snapshot" in events
+    elif kind == "clear":
         assert all(key not in state for key in (KEY, SIG, LAST, NONEMPTY, NONEMPTY_SIG, "portfolio_today_signal_df"))
         assert "owner@example.invalid" in state[CLEARED_OWNERS_KEY]
         assert "clear_snapshot" in events
