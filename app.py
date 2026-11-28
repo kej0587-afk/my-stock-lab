@@ -27030,8 +27030,11 @@ def fetch_yfinance_distribution_snapshot(ticker):
     latest_amount = float(divs.iloc[-1])
     annual_total = float(recent.sum())
     annual_count = int(len(recent))
-    price = clean_float(load_display_live_price(ticker), 0.0)
-    if price <= 0:
+    try:
+        price = clean_float(load_display_live_price(ticker), 0.0)
+    except Exception:
+        price = 0.0
+    if not finite_num(price) or price <= 0:
         try:
             hist = yf.download(ticker, period="5d", interval="1d", progress=False, auto_adjust=False, **yahoo_session_kwargs())
             if hist is not None and not hist.empty:
@@ -27043,6 +27046,9 @@ def fetch_yfinance_distribution_snapshot(ticker):
         except Exception:
             price = 0.0
 
+    if not finite_num(price) or price <= 0:
+        price = 0.0
+
     latest_rate = (latest_amount / price * 100) if price > 0 else np.nan
     annual_rate = (annual_total / price * 100) if price > 0 else np.nan
 
@@ -27050,6 +27056,7 @@ def fetch_yfinance_distribution_snapshot(ticker):
         "ok": True,
         "ticker": ticker,
         "latest_date": latest_date.strftime("%Y-%m-%d"),
+        "latest_ex_date": latest_date.strftime("%Y-%m-%d"),
         "latest_amount": latest_amount,
         "annual_total": annual_total,
         "annual_count": annual_count,
@@ -27066,7 +27073,8 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         raise ValueError("기존 ETF 데이터가 없습니다.")
 
     preview_df = current_df.copy()
-    for col in ("distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status"):
+    for col in ("distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status",
+                "distribution_base_ex_date", "distribution_price_status"):
         if col not in preview_df.columns:
             preview_df[col] = ""
     targets = get_distribution_refresh_targets(preview_df, scope, max_items)
@@ -27110,15 +27118,37 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
 
         preview_df.at[idx, "source_distribution"] = "Y"
         preview_df.at[idx, "distribution_type"] = "자동조회"
-        preview_df.at[idx, "latest_distribution_rate_pct"] = kr_etf_format_numeric(snapshot.get("latest_rate"), 2)
-        preview_df.at[idx, "distribution_ex_date"] = snapshot.get("latest_date", "")
-        preview_df.at[idx, "distribution_base_date"] = snapshot.get("latest_date", "")
+        # Yahoo history supplies ex-dates, not record dates or cash payment dates.
+        ex_date = str(snapshot.get("latest_ex_date") or snapshot.get("latest_date") or "")[:10]
+        old_ex = str(preview_df.at[idx, "distribution_ex_date"] or "")[:10]
+        base_ex = str(preview_df.at[idx, "distribution_base_ex_date"] or "")[:10]
+        old_flag = str(preview_df.at[idx, "raw_monthly_dividend_flag"] or "").upper()
+        same_record = bool(ex_date and preview_df.at[idx, "distribution_base_date"] and (
+            base_ex == ex_date or (old_ex == ex_date and old_flag != "YF")
+        ))
+        preview_df.at[idx, "distribution_ex_date"] = ex_date
+        if same_record:
+            preview_df.at[idx, "distribution_base_ex_date"] = ex_date
+        else:
+            preview_df.at[idx, "distribution_base_date"] = ""
+            preview_df.at[idx, "distribution_base_ex_date"] = ""
         preview_df.at[idx, "distribution_per_share_krw"] = kr_etf_format_krw(snapshot.get("latest_amount"))
-        preview_df.at[idx, "annual_distribution_rate_pct"] = kr_etf_format_numeric(snapshot.get("annual_rate"), 2)
         preview_df.at[idx, "annual_distribution_total_krw"] = kr_etf_format_krw(snapshot.get("annual_total"))
         preview_df.at[idx, "annual_distribution_count"] = str(snapshot.get("annual_count", ""))
         preview_df.at[idx, "raw_monthly_dividend_flag"] = "YF"
-        preview_df.at[idx, "current_price_krw"] = kr_etf_format_krw(snapshot.get("price"))
+        price = clean_float(snapshot.get("price"), 0.0)
+        if finite_num(price) and price > 0:
+            preview_df.at[idx, "current_price_krw"] = kr_etf_format_krw(price)
+            missing_rate = False
+            for rate_key, column in (("latest_rate", "latest_distribution_rate_pct"), ("annual_rate", "annual_distribution_rate_pct")):
+                rate = clean_float(snapshot.get(rate_key), np.nan)
+                if finite_num(rate):
+                    preview_df.at[idx, column] = kr_etf_format_numeric(rate, 2)
+                else:
+                    missing_rate = True
+            preview_df.at[idx, "distribution_price_status"] = "분배율 미산출 · 해당 기존값 유지" if missing_rate else "수신 가격으로 분배율 계산"
+        else:
+            preview_df.at[idx, "distribution_price_status"] = "가격 미수신 · 기존 가격·분배율 유지(이번 분배금으로 재계산 안 됨)"
         if fetched_at:
             preview_df.at[idx, "data_generated_at"] = fetched_at
         source_files = str(preview_df.at[idx, "source_files"] or "")
@@ -27141,7 +27171,9 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         changed_rows.append({
             "ticker": ticker,
             "name": preview_df.at[idx, "name"],
-            "최근분배일": snapshot.get("latest_date", ""),
+            "배당락일": preview_df.at[idx, "distribution_ex_date"],
+            "지급기준일(보유기준)": preview_df.at[idx, "distribution_base_date"] or "미확인",
+            "가격·분배율 상태": preview_df.at[idx, "distribution_price_status"],
             "최근분배금": preview_df.at[idx, "distribution_per_share_krw"],
             "연분배율(기존)": old_annual_rate,
             "연분배율(갱신)": preview_df.at[idx, "annual_distribution_rate_pct"],
@@ -27159,6 +27191,7 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         f"조회 실패/이력 없음 {len(failed_df):,}개",
         "출처: Yahoo Finance 분배금 이력, 실패·미조회 종목의 기존값과 자료시각 유지",
         "수신시각은 캐시 원수집 시각, 검토시각은 이번 검토 시각(재조회 보장 아님)",
+        "Yahoo 이력 날짜는 배당락일입니다. 지급기준일은 동일 배당락일의 별도 자료만 유지하며 실제 입금 지급일은 미수신입니다.",
     ]
     return preview_df, changed_df, failed_df, messages
 
@@ -27402,7 +27435,10 @@ def render_kr_etf_lab_tab():
         "etf_small_type": "소유형",
         "annual_distribution_rate_pct": "연분배율(%)",
         "latest_distribution_rate_pct": "최근월분배율(%)",
+        "distribution_price_status": "가격·분배율 상태",
         "distribution_per_share_krw": "최근 분배금",
+        "distribution_ex_date": "배당락일",
+        "distribution_base_date": "지급기준일(보유기준)",
         "annual_distribution_count": "지급횟수",
         "real_fee_pct": "실부담(%)",
         "aum_krw_100m": "운용규모(억)",

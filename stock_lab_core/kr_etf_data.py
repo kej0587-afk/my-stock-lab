@@ -77,6 +77,7 @@ STANDARD_COLUMNS = [
     "top_1", "top_1_weight_pct", "top_2", "top_2_weight_pct", "top_3", "top_3_weight_pct", "top_4", "top_4_weight_pct", "top_5", "top_5_weight_pct",
     "data_generated_at", "source_files",
     "distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status",
+    "distribution_base_ex_date", "distribution_price_status",
 ]
 
 
@@ -245,6 +246,7 @@ def build_kr_etf_lab_dataframe(master_df: pd.DataFrame, monthly_df: pd.DataFrame
             "latest_distribution_rate_pct": text_value(pay_row, PAYMENT_COLUMNS["latest_distribution_rate"]),
             "distribution_ex_date": text_value(pay_row, PAYMENT_COLUMNS["distribution_ex_date"]),
             "distribution_base_date": text_value(pay_row, PAYMENT_COLUMNS["distribution_base_date"]),
+            "distribution_base_ex_date": text_value(pay_row, PAYMENT_COLUMNS["distribution_ex_date"]) if text_value(pay_row, PAYMENT_COLUMNS["distribution_base_date"]) else "",
             "distribution_per_share_krw": text_value(pay_row, PAYMENT_COLUMNS["distribution_per_share"]),
             "annual_distribution_rate_pct": text_value(pay_row, PAYMENT_COLUMNS["annual_distribution_rate"]),
             "annual_distribution_total_krw": text_value(pay_row, PAYMENT_COLUMNS["annual_distribution_total"]),
@@ -303,6 +305,8 @@ def apply_kr_etf_partial_updates(base_df: pd.DataFrame, monthly_df: pd.DataFrame
             out.at[idx, "monthly_dividend"] = "Y"
             for out_col, pay_col in payment_map.items():
                 out.at[idx, out_col] = text_value(pay_row, pay_col)
+            out.at[idx, "distribution_base_ex_date"] = out.at[idx, "distribution_ex_date"] if out.at[idx, "distribution_base_date"] else ""
+            out.at[idx, "distribution_price_status"] = "업로드 자료 · 가격기준 별도 확인"
             # Uploaded distribution data must not inherit an older Yahoo timestamp.
             out.at[idx, "distribution_fetched_at"] = ""
             out.at[idx, "distribution_checked_at"] = ""
