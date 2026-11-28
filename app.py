@@ -26034,13 +26034,39 @@ def render_short_trend_tab(holdings_table, watchlist_items):
     if not should_run_heavy_analysis(
         "short_trend_lazy",
         "단기 흐름 점검은 보유/관심 종목 가격을 종목별로 조회하므로 필요할 때만 계산합니다.",
+        last_run_label="마지막 버튼 요청",
     ):
         return
-    trend_df, chart_map = build_short_trend_report(holdings_table, watchlist_items, period)
+    from stock_lab_core.short_trend_state import short_trend_input_key, reconcile_short_trend
+    input_key = short_trend_input_key(holdings_table, watchlist_items, period)
+    previous = st.session_state.get("short_trend_last_success")
+    attempted_at = datetime.now(timezone(timedelta(hours=9))).strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        trend_df, chart_map = build_short_trend_report(holdings_table, watchlist_items, period)
+    except Exception:
+        # A batch/prefetch failure must not erase the same input's last result.
+        universe = build_short_trend_universe(holdings_table, watchlist_items)
+        trend_df = pd.DataFrame([{
+            "티커": row["ticker"], "자산명": row["name"], "구분": row["source"],
+            "현재비중": row["weight"], "단기전망": "데이터부족", "점수": 0,
+            "핵심근거": "단기흐름 전체 조회/계산 실패",
+        } for _, row in universe.iterrows()])
+        chart_map = {}
+    snapshot = reconcile_short_trend(trend_df, chart_map, previous,
+                                    input_key=input_key, attempted_at=attempted_at)
+    st.session_state["short_trend_last_success"] = snapshot
+    trend_df, chart_map = snapshot["rows"], snapshot["charts"]
+    st.caption(f"이번 계산: {attempted_at} KST · 화면 재표시 시 자동 재계산(닫힌 화면의 주기 실행 아님). "
+               "가격 원자료 캐시 5분 유지: 버튼 재요청도 외부 재수신을 보장하지 않습니다. "
+               "현재가 열은 일봉 마지막값이며 장중 봉은 미완성일 수 있습니다. 계산시각은 체결/수신시각이 아닙니다.")
 
     if trend_df.empty:
         st.info("분석할 보유자산 또는 관심종목이 없습니다.")
         return
+
+    stale_count = int(trend_df["자료상태"].str.contains("이전 정상값\\(현재 아님\\)", regex=True).sum())
+    if stale_count:
+        st.warning(f"{stale_count}개 조회/계산 실패: 같은 입력의 이전 정상값을 보존했습니다. 아래 전망 집계·표·차트에 과거값이 포함됩니다. 현재 신호로 사용하지 마세요.")
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("상승우위", int((trend_df["단기전망"] == "상승우위").sum()))
@@ -26051,12 +26077,14 @@ def render_short_trend_tab(holdings_table, watchlist_items):
     selected_labels = st.multiselect(
         "전망 필터",
         ["상승우위", "상승시도", "중립", "하락주의", "하락우위", "데이터부족"],
-        default=["상승우위", "상승시도", "중립", "하락주의", "하락우위"],
+        default=["상승우위", "상승시도", "중립", "하락주의", "하락우위", "데이터부족"],
         key="short_trend_filter",
     )
     filtered_df = trend_df[trend_df["단기전망"].isin(selected_labels)] if selected_labels else trend_df.iloc[0:0]
 
     show_df = filtered_df.copy()
+    front = ["자산명", "티커", "자료상태", "일봉기준일", "원계산시각(KST)", "이번계산시각(KST)"]
+    show_df = show_df.reindex(columns=front + [col for col in show_df.columns if col not in front])
     for col in ["현재비중", "5일", "20일", "60일"]:
         if col in show_df.columns:
             show_df[col] = show_df[col].apply(lambda v: "" if not np.isfinite(clean_float(v, np.nan)) else f"{clean_float(v):.1f}%")
@@ -26082,6 +26110,7 @@ def render_short_trend_tab(holdings_table, watchlist_items):
         selected_name, selected_ticker = selected.rsplit("|", 1)
         chart_df = chart_map.get(selected_ticker)
         selected_row = trend_df[trend_df["티커"] == selected_ticker].iloc[0]
+        st.caption(f"{selected_row['자료상태']} · 일봉 {selected_row['일봉기준일']} · 원계산 {selected_row['원계산시각(KST)']} KST")
 
         if chart_df is not None and not chart_df.empty:
             fig = go.Figure()
@@ -26125,6 +26154,7 @@ def render_short_trend_tab(holdings_table, watchlist_items):
 - **하락주의**: MA/MACD/단기 수익률 중 약세 신호가 우세합니다.
 - **하락우위**: 여러 약세 신호가 겹친 상태입니다.
 - **예상범위**: 최근 20거래일 변동성으로 계산한 2~4주 참고 범위입니다. 실제 목표가가 아닙니다.
+- **자료상태**: 실패 시 같은 입력의 이전 정상값만 보존합니다. 원계산시각과 일봉기준일을 확인하세요. 이 관찰 점수는 기존 투자판정·시장방어·월적립·L3에 추가되지 않습니다.
         """)
 
 
@@ -26950,7 +26980,7 @@ def render_signal_backtest_tab(holdings_table, watchlist_items):
         """)
 
 
-def should_run_heavy_analysis(key, description, run_label="분석 실행/새로고침"):
+def should_run_heavy_analysis(key, description, run_label="분석 실행/새로고침", *, last_run_label="마지막 실행"):
     ready_key = f"{key}_ready"
     last_key = f"{key}_last_run"
     if ready_key not in st.session_state:
@@ -26973,7 +27003,7 @@ def should_run_heavy_analysis(key, description, run_label="분석 실행/새로�
 
     last_run = st.session_state.get(last_key)
     if last_run:
-        c3.caption(f"마지막 실행: {last_run}")
+        c3.caption(f"{last_run_label}: {last_run}")
     return True
 
 
