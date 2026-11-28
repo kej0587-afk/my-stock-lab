@@ -24,4 +24,9 @@
 
 ## 배포·운영 확인
 
-검증 후 푸시→Cloud Reboot→실제 로드SHA/none설정/관측소 A/B/C·신규진입 표·단기 영역·ZIP 대조. 아직 완료 전이며 최종 결과로 갱신한다.
+- 624501ee main 푸시 후 직접 Cloud Reboot. 운영 ZIP의 로드/디스크 SHA 전체 일치, source_watcher_type=none, restart_required=False.
+- GOOGL7행·SOXL8행의 entry_plan 전체(상태·안내문·가격·수량·금액·R/R·보류 사유), main_decision, execution_readiness가 변경 전과 동일. SOXL final_check도 전체 동일.
+- GOOGL final_check는 재시작 후 Yahoo 목표가/성적표 자료 조회가 회복되어 밸류/가격이 주의→통과, 통과3→4/주의4→3으로 변경. 최종 매수금지·execution_allowed=False 유지. 외부자료가 달라진 운영 비교와 동일 입력 로컬 회귀를 구분한다. 해당 자료 조회/산식은 이번 변경에 포함되지 않았다.
+- 화면: GOOGL A/B/C·신규진입표·단기패널, SOXL B기본요약 및 A/C 전환·신규진입표·단기관찰 펼친 세전략/조회버튼 정상. 단기 자료 새조회·과거 검증은 미실행.
+- 재시작 초기 healthz connection refused1회 이후 로그인/화면 정상 기동. 이번 검증 중 import KeyError·차트 하단 중단 미재현. 장시간 부하·전체 종목 운영 검증으로 확대하지 않는다.
+- 다음 한 건은 위 P1 신호 매핑 감사이며, 매뉴얼/신호/자동갱신 제품 수정까지 완료했다고 기록하지 않는다.
