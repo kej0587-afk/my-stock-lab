@@ -76,6 +76,7 @@ STANDARD_COLUMNS = [
     "raw_monthly_dividend_flag",
     "top_1", "top_1_weight_pct", "top_2", "top_2_weight_pct", "top_3", "top_3_weight_pct", "top_4", "top_4_weight_pct", "top_5", "top_5_weight_pct",
     "data_generated_at", "source_files",
+    "distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status",
 ]
 
 
@@ -268,6 +269,8 @@ def apply_kr_etf_partial_updates(base_df: pd.DataFrame, monthly_df: pd.DataFrame
     if out.empty:
         raise ValueError("기존 ETF 데이터가 없으면 전체 ETF 목록 파일이 필요합니다.")
 
+    original_flags = out[["source_monthly_summary", "monthly_dividend"]].copy()
+    updated = pd.Series(False, index=out.index)
     monthly_codes = get_monthly_codes(monthly_df)
     if monthly_codes:
         out["source_monthly_summary"] = out["code"].apply(lambda x: "Y" if x in monthly_codes else "")
@@ -275,6 +278,7 @@ def apply_kr_etf_partial_updates(base_df: pd.DataFrame, monthly_df: pd.DataFrame
             lambda r: "Y" if r["code"] in monthly_codes or str(r.get("source_distribution", "")) == "Y" else "",
             axis=1,
         )
+        updated |= out["code"].isin(monthly_codes) | out[original_flags.columns].ne(original_flags).any(axis=1)
 
     payment_lookup = build_payment_lookup(payment_df)
     if not payment_lookup.empty:
@@ -294,15 +298,20 @@ def apply_kr_etf_partial_updates(base_df: pd.DataFrame, monthly_df: pd.DataFrame
             if code not in payment_lookup.index:
                 continue
             pay_row = payment_lookup.loc[code]
+            updated.at[idx] = True
             out.at[idx, "source_distribution"] = "Y"
             out.at[idx, "monthly_dividend"] = "Y"
             for out_col, pay_col in payment_map.items():
                 out.at[idx, out_col] = text_value(pay_row, pay_col)
+            # Uploaded distribution data must not inherit an older Yahoo timestamp.
+            out.at[idx, "distribution_fetched_at"] = ""
+            out.at[idx, "distribution_checked_at"] = ""
+            out.at[idx, "distribution_refresh_status"] = "업로드 자료 · 수신시각 미확인"
 
     if monthly_codes or not payment_lookup.empty:
-        out["data_generated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        out.loc[updated, "data_generated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         if source_files:
-            out["source_files"] = source_files
+            out.loc[updated, "source_files"] = source_files
         out["tags"] = out.apply(
             lambda r: derive_kr_etf_tags(
                 r.get("name", ""), r.get("etf_big_type", ""), r.get("etf_small_type", ""),

@@ -27057,6 +27057,7 @@ def fetch_yfinance_distribution_snapshot(ticker):
         "annual_rate": annual_rate,
         "price": price,
         "source": "Yahoo Finance dividend history",
+        "fetched_at": format_kst_now(),
     }
 
 
@@ -27065,6 +27066,9 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         raise ValueError("기존 ETF 데이터가 없습니다.")
 
     preview_df = current_df.copy()
+    for col in ("distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status"):
+        if col not in preview_df.columns:
+            preview_df[col] = ""
     targets = get_distribution_refresh_targets(preview_df, scope, max_items)
     if targets.empty:
         raise ValueError("조회할 ETF가 없습니다.")
@@ -27077,14 +27081,6 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         ticker = sanitize_ticker_value(target.get("ticker", ""))
         code = clean_symbol(ticker)
         snapshot = fetch_yfinance_distribution_snapshot(ticker)
-        if not snapshot.get("ok"):
-            failed_rows.append({
-                "ticker": ticker,
-                "name": target.get("name", ""),
-                "reason": snapshot.get("reason", "조회 실패"),
-            })
-            continue
-
         row_mask = preview_df["ticker"].astype(str).str.upper() == ticker.upper()
         if not row_mask.any():
             row_mask = preview_df["code"].astype(str).str.zfill(6) == code
@@ -27094,6 +27090,21 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
             continue
 
         idx = preview_df[row_mask].index[0]
+        preview_df.at[idx, "distribution_checked_at"] = generated_at
+        if not snapshot.get("ok"):
+            preview_df.at[idx, "distribution_refresh_status"] = "조회 실패 · 기존값 유지"
+            failed_rows.append({
+                "ticker": ticker,
+                "name": target.get("name", ""),
+                "reason": snapshot.get("reason", "조회 실패"),
+                "검토시각(KST)": generated_at,
+                "마지막 수신시각(KST)": preview_df.at[idx, "distribution_fetched_at"],
+            })
+            continue
+        # A cached success keeps its original collection time, not this review time.
+        fetched_at = str(snapshot.get("fetched_at") or "")
+        preview_df.at[idx, "distribution_fetched_at"] = fetched_at
+        preview_df.at[idx, "distribution_refresh_status"] = "수신 자료 반영" if fetched_at else "수신시각 미확인"
         old_annual_rate = preview_df.at[idx, "annual_distribution_rate_pct"]
         old_latest_amount = preview_df.at[idx, "distribution_per_share_krw"]
 
@@ -27108,10 +27119,12 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         preview_df.at[idx, "annual_distribution_count"] = str(snapshot.get("annual_count", ""))
         preview_df.at[idx, "raw_monthly_dividend_flag"] = "YF"
         preview_df.at[idx, "current_price_krw"] = kr_etf_format_krw(snapshot.get("price"))
-        preview_df.at[idx, "data_generated_at"] = generated_at
+        if fetched_at:
+            preview_df.at[idx, "data_generated_at"] = fetched_at
         source_files = str(preview_df.at[idx, "source_files"] or "")
-        refresh_source = f"Yahoo Finance 분배금 자동조회 {generated_at}"
-        preview_df.at[idx, "source_files"] = refresh_source if not source_files else f"{source_files} / {refresh_source}"
+        refresh_source = f"Yahoo Finance 분배금 자동조회 {fetched_at or '수신시각 미확인'}"
+        if refresh_source not in source_files.split(" / "):
+            preview_df.at[idx, "source_files"] = refresh_source if not source_files else f"{source_files} / {refresh_source}"
 
         annual_count = clean_int(snapshot.get("annual_count"), 0) or 0
         if annual_count >= 8:
@@ -27134,10 +27147,9 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
             "연분배율(갱신)": preview_df.at[idx, "annual_distribution_rate_pct"],
             "분배금(기존)": old_latest_amount,
             "지급횟수": preview_df.at[idx, "annual_distribution_count"],
+            "수신시각(KST)": fetched_at,
+            "검토시각(KST)": generated_at,
         })
-
-    if changed_rows:
-        preview_df["data_generated_at"] = generated_at
 
     changed_df = pd.DataFrame(changed_rows)
     failed_df = pd.DataFrame(failed_rows)
@@ -27145,7 +27157,8 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         f"온라인 분배금 조회: 대상 {len(targets):,}개",
         f"갱신 성공 {len(changed_df):,}개",
         f"조회 실패/이력 없음 {len(failed_df):,}개",
-        "출처: Yahoo Finance 분배금 이력, 누락 종목은 기존값 유지",
+        "출처: Yahoo Finance 분배금 이력, 실패·미조회 종목의 기존값과 자료시각 유지",
+        "수신시각은 캐시 원수집 시각, 검토시각은 이번 검토 시각(재조회 보장 아님)",
     ]
     return preview_df, changed_df, failed_df, messages
 
@@ -27251,7 +27264,8 @@ def render_kr_etf_update_panel(current_df):
                     st.dataframe(failed_df.head(200), width='stretch', hide_index=True)
 
             st.dataframe(
-                preview_df[["ticker", "name", "tags", "annual_distribution_rate_pct", "distribution_per_share_krw", "real_fee_pct"]].head(30),
+                preview_df[["ticker", "name", "tags", "annual_distribution_rate_pct", "distribution_per_share_krw", "real_fee_pct",
+                            "data_generated_at", "distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status"]].head(30),
                 width='stretch',
                 hide_index=True,
             )
@@ -27300,8 +27314,9 @@ def render_kr_etf_lab_tab():
     m1.metric("전체 ETF", f"{len(kr_etf_df):,}개")
     m2.metric("월배당 후보", f"{int((kr_etf_df['monthly_dividend'] == 'Y').sum()):,}개")
     m3.metric("분배금 확인", f"{int((kr_etf_df['source_distribution'] == 'Y').sum()):,}개")
-    generated_at = str(kr_etf_df["data_generated_at"].dropna().iloc[0]) if "data_generated_at" in kr_etf_df.columns and not kr_etf_df["data_generated_at"].dropna().empty else "-"
-    m4.metric("데이터 갱신", generated_at[-8:] if generated_at and generated_at != "-" else "-")
+    row_times = pd.to_datetime(kr_etf_df["data_generated_at"], errors="coerce").dropna()
+    m4.metric("최근 행 갱신", row_times.max().strftime("%Y-%m-%d %H:%M") if not row_times.empty else "미확인")
+    st.caption("전체 자료가 동시에 갱신된 것은 아닙니다. 표의 분배금 수신·검토 시각을 확인하세요. 빈 시각은 과거 수집기록 미보존이며, 검토만으로 캐시 원수집 시각을 갱신하지 않습니다.")
 
     filter_cols = st.columns([1.6, 1.2, 1.2, 1.2])
     search_text = filter_cols[0].text_input("검색", placeholder="ETF명, 코드, 기초지수", key="kr_etf_search")
@@ -27396,6 +27411,10 @@ def render_kr_etf_lab_tab():
         "personal_pension": "개인연금",
         "retirement_pension": "퇴직연금",
         "risk_grade": "위험등급",
+        "distribution_fetched_at": "분배금 수신(KST)",
+        "distribution_checked_at": "최근 검토(KST)",
+        "distribution_refresh_status": "분배금 조회상태",
+        "data_generated_at": "행 갱신시각",
     }
     show_cols = [col for col in display_cols if col in view_df.columns]
     show_df = view_df[show_cols].rename(columns=display_cols)
