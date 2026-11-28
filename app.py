@@ -21258,6 +21258,36 @@ def build_source_flow_context(frame, ticker, name=""):
     return {f"돈흐름_{key}": value for key, value in row.items() if not str(key).startswith("_")}
 
 
+@timed_call("phase", "precision_market_context")
+def get_precision_market_snapshot():
+    """Use the same validated flow inputs before and after opening Today."""
+    from stock_lab_core.precision_market_context import resolve_precision_market_snapshot
+    from stock_lab_core.today_snapshot_store import TodaySnapshotIO
+
+    owner = "" if IS_PUBLIC_DEMO else str(CURRENT_USER_EMAIL or "").strip().lower()
+    def load(**kwargs):
+        io = TodaySnapshotIO(
+            st.session_state, owner=owner, accounts=st.session_state.get("acc_filter", []),
+            client=globals().get("supabase") if owner else None,
+            load=load_today_queue_summary_snapshot, save=save_today_queue_summary_snapshot,
+            clear=clear_today_queue_summary_snapshot,
+        )
+        return io.load(**kwargs)
+
+    revision = financial_input_signature(load_fin_scores_db()) if owner else ""
+    snapshot, basis = resolve_precision_market_snapshot(
+        st.session_state, current_snapshot=get_cached_today_market_flow_snapshot(), owner=owner,
+        raw_watch_items=tuple(st.session_state.get("watchlist", [])),
+        mode=globals().get("app_mode", "개인모드"),
+        logic_version=f"{TODAY_QUEUE_LOGIC_VERSION}:{revision}",
+        account_context=portfolio_signal_input_context(), build_items=build_today_queue_items,
+        signature=build_today_queue_signature, load=load,
+        account_context_for_scores=portfolio_signal_input_context,
+    )
+    basis["시장맥락전체계산횟수"] = st.session_state.get("_today_full_calculation_count", 0)
+    return snapshot, basis
+
+
 def build_precision_execution_workflow(name, ticker, decision, is_etf, asset_class, has_pos,
                                        pattern_timing="", pattern_bucket="", pattern_reason="", *, price_df=None):
     benchmark = get_auto_benchmark_info(ticker, name, asset_class, is_etf)
@@ -21281,7 +21311,7 @@ def build_precision_execution_workflow(name, ticker, decision, is_etf, asset_cla
         "섹터RS변화": benchmark.get("sector_rs_change_pct"),
         **benchmark.get("sector_provenance", {}),
     })
-    snapshot = get_cached_today_market_flow_snapshot()
+    snapshot, market_context_basis = get_precision_market_snapshot()
     flow_shortlist = build_today_flow_shortlist_df(snapshot)
     from stock_lab_core.execution_context import prepare_execution_context
     context = prepare_execution_context(
@@ -21294,6 +21324,7 @@ def build_precision_execution_workflow(name, ticker, decision, is_etf, asset_cla
         build_upside_map=build_today_analyst_upside_map, apply_gate=apply_execution_gate_columns,
     )
     result = context.iloc[0].to_dict()
+    result.update(market_context_basis)
     # Carry the already-calculated account weights for the shared brief only.
     # Attach after the existing gate pipeline; never re-score or infer missing weights.
     result.update({
