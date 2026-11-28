@@ -1,5 +1,13 @@
 # Stock Lab Work Handoff
 
+## 2026-11-28 신규진입 계획 표시 조립 분리 · 회귀검증 완료
+
+- 시작 main cf8cf330/미커밋 없음/원격 일치. render_entry_execution_plan434→394줄: 금액·수량/RR/회차 표시와 금액 안내문을 precision_plan_text로 그대로 분리. 투자산정·비율·게이트·시장방어·L3·TTL 변경 없음.
+- 원함수 전체 AST 확장 동일/144고정조합 반환값·표·HTML·안내·입력 불변. 집중216통과 및 빌드/MSFT/원본대조170통과(중복 합산 금지). decision 전1674통과164.665초→후1674통과164.445초,실패·오류·skip0; 전체suite/운영 성능 비교 아님.
+- 변경 전 운영GOOGL 차트 아래A/B/C·신규진입표·단기검증영역 확인/ZIP보존. 시작에 sec_rate import KeyError1회→Rerun 정상; 원인미확정/이번변경전 현상으로 기록,추측수정안함.
+- 새 helper를 precision_build 로드/디스크SHA진단에 추가. 개인 ZIP/재생 cache/precision_plan_text_20261128(Git제외). 상세 docs/maintenance/20261128_precision_plan_text.md.
+- **Next Task Only:** 푸시→필요시 직접Cloud Reboot→GOOGL 하단/새helper SHA/ZIP 전후 확인을 연속 완료하고 실제 운영 범위를 갱신. 그 뒤 남은 진입표 행 조립 분리 검토. 자료4건/두거래일/11월30일13:00ET는 별도대기.
+
 ## 2026-11-28 오늘점검 영구 저장·두 차례 운영 재부트 복원 완료
 
 - 8d5156d9 배포/전용DB 적용 후 새 전체계산21:18/104행(방어103·자료1·실행0) 저장. 원문3,084,078B/압축base64전송645,080B. 서버 영구저장시각12:19:07UTC.
