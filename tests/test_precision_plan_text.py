@@ -29,7 +29,21 @@ def test_expanded_ast_matches_original_entire_function():
     helpers = {n.name: n for n in module.body if isinstance(n, ast.FunctionDef)}
     expanded = []
     calls = []
+    entry_helper = next(n for n in ast.parse((ROOT / "stock_lab_core/precision_plan_rows.py").read_text(
+        encoding="utf-8")).body if isinstance(n, ast.FunctionDef) and n.name == "build_precision_entry_rows")
     for node in current.body:
+        if (isinstance(node, ast.ImportFrom) and node.module == "stock_lab_core.precision_plan_rows"
+                and [n.name for n in node.names] == ["build_precision_entry_rows"]):
+            continue
+        if (isinstance(node, ast.AugAssign) and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name) and node.value.func.id == entry_helper.name):
+            assert not node.value.args
+            assert [(kw.arg, ast.dump(kw.value)) for kw in node.value.keywords] == [
+                (arg.arg, ast.dump(ast.Name(id=arg.arg, ctx=ast.Load()))) for arg in entry_helper.args.kwonlyargs]
+            assert len(entry_helper.body) == 2  # docstring, exact retained rows
+            node.value = deepcopy(entry_helper.body[-1].value)
+            expanded.append(node)
+            continue
         if isinstance(node, ast.ImportFrom) and node.module == "stock_lab_core.precision_plan_text":
             assert [(n.name, n.asname) for n in node.names] == [
                 ("build_plan_formatters", None), ("build_plan_amount_note", None)]
@@ -74,21 +88,23 @@ CASES = [
 @pytest.mark.parametrize("has_pos", [False, True])
 @pytest.mark.parametrize("gate", ["실행가능", "방어우선"])
 @pytest.mark.parametrize("overrides", CASES)
-def test_fixed_input_plan_and_all_ui_equal(display_app, ticker, has_pos, gate, overrides):
+@pytest.mark.parametrize("usdkrw", [0, 1400])
+def test_fixed_input_plan_and_all_ui_equal(display_app, ticker, has_pos, gate, overrides, usdkrw):
     app, ui = display_app
     env = dict(vars(app))
     exec(compile(ast.Module(body=[deepcopy(original())], type_ignores=[]), "<original-plan>", "exec"), env)
     decision = held_decision(buy_amt=140000, target_w=5, current_w=1,
                              effective_total_asset=2000000, decision_code="NEW_ENTRY_LEADER",
-                             execution_workflow={"게이트상태": gate, "게이트근거": "고정 입력"})
+                             execution_workflow={"게이트상태": gate, "게이트근거": "고정 입력"},
+                             chart_final_check={"execution_allowed": True, "block_count": 0, "core_missing_ids": []})
     decision.update(overrides)
     before = deepcopy(decision)
-    expected = env[NAME]("Test", ticker, decision, has_pos=has_pos, usdkrw=0)
+    expected = env[NAME]("Test", ticker, decision, has_pos=has_pos, usdkrw=usdkrw)
     html, messages, frames = list(ui.markdowns), list(ui.messages), list(ui.frames)
     ui.markdowns.clear()
     ui.messages.clear()
     ui.frames.clear()
-    actual = app.render_entry_execution_plan("Test", ticker, decision, has_pos=has_pos, usdkrw=0)
+    actual = app.render_entry_execution_plan("Test", ticker, decision, has_pos=has_pos, usdkrw=usdkrw)
     assert actual == expected
     assert ui.markdowns == html
     assert ui.messages == messages

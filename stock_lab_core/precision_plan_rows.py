@@ -114,3 +114,32 @@ def build_trend_exit_rows(*, ticker, stop, atr, format_currency, size_text="정�
             "조건": f"진입가 - {INITIAL_STOP_ATR:g}ATR. 장중 이탈 시 정리하고 신규진입 시나리오 무효",
         },
     ]
+
+
+def build_precision_entry_rows(*, ticker, has_pos, tranche_weights, entry1, entry2, entry3,
+        plan_buy_amt_krw, rr_entry1_text, rr_entry2_display, rr_entry3_display, entry1_cond, entry2_cond,
+        entry3_cond, entry2_price_text, entry3_price_text, format_currency, order_text, tranche_label):
+    """Assemble the three existing tranches; prices, weights and gate stay in the caller."""
+    return [
+        {
+            "단계": tranche_label("추가 1차" if has_pos else "1차 진입", tranche_weights[0]),
+            "가격": format_currency(entry1, ticker),
+            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[0], entry1),
+            "예상 R/R": rr_entry1_text,
+            "조건": entry1_cond,
+        },
+        {
+            "단계": tranche_label("2차 추가", tranche_weights[1]),
+            "가격": entry2_price_text,
+            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[1], entry2),
+            "예상 R/R": rr_entry2_display,
+            "조건": entry2_cond,
+        },
+        {
+            "단계": tranche_label("3차 예비", tranche_weights[2]),
+            "가격": entry3_price_text,
+            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[2], entry3),
+            "예상 R/R": rr_entry3_display,
+            "조건": entry3_cond,
+        },
+    ]

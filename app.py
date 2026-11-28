@@ -18022,29 +18022,15 @@ def render_entry_execution_plan(name, ticker, c, has_pos=False, usdkrw=1400.0, m
             "예상 R/R": rr_now_text,
             "조건": f"{core_dca_label or f'적립률 {core_dca_rate * 100:.0f}%'} 적용. 전체 부족분을 한 번에 채우지 않고 이번 회차만 나눕니다.",
         })
-    rows += [
-        {
-            "단계": tranche_label("추가 1차" if has_pos else "1차 진입", tranche_weights[0]),
-            "가격": format_currency(entry1, ticker),
-            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[0], entry1),
-            "예상 R/R": rr_entry1_text,
-            "조건": entry1_cond,
-        },
-        {
-            "단계": tranche_label("2차 추가", tranche_weights[1]),
-            "가격": entry2_price_text,
-            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[1], entry2),
-            "예상 R/R": rr_entry2_display,
-            "조건": entry2_cond,
-        },
-        {
-            "단계": tranche_label("3차 예비", tranche_weights[2]),
-            "가격": entry3_price_text,
-            "금액/수량": order_text(plan_buy_amt_krw * tranche_weights[2], entry3),
-            "예상 R/R": rr_entry3_display,
-            "조건": entry3_cond,
-        },
-    ]
+    from stock_lab_core.precision_plan_rows import build_precision_entry_rows
+    rows += build_precision_entry_rows(
+        ticker=ticker, has_pos=has_pos, tranche_weights=tranche_weights,
+        entry1=entry1, entry2=entry2, entry3=entry3,
+        plan_buy_amt_krw=plan_buy_amt_krw, rr_entry1_text=rr_entry1_text, rr_entry2_display=rr_entry2_display,
+        rr_entry3_display=rr_entry3_display, entry1_cond=entry1_cond, entry2_cond=entry2_cond,
+        entry3_cond=entry3_cond, entry2_price_text=entry2_price_text, entry3_price_text=entry3_price_text,
+        format_currency=format_currency, order_text=order_text, tranche_label=tranche_label,
+    )
     from stock_lab_core.precision_plan_rows import build_precision_exit_rows, build_trend_exit_rows
     if trend_exit:
         rows += build_trend_exit_rows(ticker=ticker, stop=stop, atr=atr, format_currency=format_currency,
