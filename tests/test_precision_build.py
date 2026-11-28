@@ -59,3 +59,5 @@ def test_runtime_watcher_setting_is_reported_without_affecting_restart_gate(monk
     result = module.precision_build_info()
     assert result["source_watcher_type"] == mode
     assert result["restart_required"] is False
+    from stock_lab_core.precision_review_export import _source_build
+    assert _source_build(result)["source_watcher_type"] == mode

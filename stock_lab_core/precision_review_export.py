@@ -271,7 +271,7 @@ def _source_build(value):
     if not value:
         return None
     result = {key: value.get(key) for key in (
-        "base_commit", "loaded_source_sha256", "restart_required", "stale_modules",
+        "base_commit", "loaded_source_sha256", "restart_required", "stale_modules", "source_watcher_type",
     )}
     result["sources"] = {
         name: {key: _mapping(row).get(key) for key in ("sha256", "disk_sha256")}
