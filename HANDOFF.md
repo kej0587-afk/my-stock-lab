@@ -1,5 +1,12 @@
 # Stock Lab Work Handoff
 
+## 2026-11-28 저장 시각 감사 완료 · 표 분리 진행
+
+- 21:18은 보존한 전체계산21:17:30~21:19:27/계산CSV로 생성 확인. 21:37·22:19는 복원 시각 증거만 있고 당시 계산세션·DB과거revision은 없어 생성주체 특정불가.
+- finalize_summary는 재표시에도 호출되지만 저장은run_summary=True만. 완료표저장도동일버튼조건. 로컬hydrate는기존payload복사. 원계산2시간을DB/검토시각으로연장하는오류미재현,제품저장코드변경없음.
+- 고정104행/모의DB: 반복복원은원계산·DB시각·revision·데이터불변/전체계산0,121분후거절. 계산버튼경로는각세션1회계산/새시각·revision,옛세션재표시는DB덮어쓰기없음. 관련55통과/실패0. 운영새계산이나DBrevision실측아님. 상세docs/maintenance/20261128_snapshot_timeline.md.
+- **Next Task Only:** 신규진입1·2·3차행조립분리,고정입력전후및운영A/B/C·진입표·단기관찰검증. 미확인4건/두거래일/11월30일13:00ET별도대기.
+
 ## 2026-11-28 새 세션 시장방어 연결 · 운영 검증 완료
 
 - 구현 **c0379769 main 푸시 / 직접 Cloud Reboot 완료**. 새 모듈 로드·디스크 SHA 일치, 운영 검토 ZIP `restart_required=False`.
