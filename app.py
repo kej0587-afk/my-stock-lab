@@ -26493,50 +26493,39 @@ def infer_signal_backtest_types_from_decision(
     pattern_timing="",
     is_leveraged_product=False,
 ) -> list[str]:
-    """Map current app decisions to the closest historical validation signal types."""
+    """Select a price-only research proxy by code, never by explanatory wording."""
     code = str(decision_code or "").strip().upper()
-    text = " ".join(str(x or "") for x in [decision_label, final_read, pattern_timing])
     signal_types: list[str] = []
 
     def _add(signal_type: str):
         if signal_type in SIGNAL_BACKTEST_TYPES and signal_type not in signal_types:
             signal_types.append(signal_type)
 
-    if code == "BREAKOUT_52W_ENTRY" or "52주 신고가" in text:
+    if code == "BREAKOUT_52W_ENTRY":
         _add("52주 신고가 돌파")
     if (
-        code.startswith("QUALITY_RECOVERY")
-        or "우량주 회복" in text
-        or "회복초입" in text
-        or "회복 후보" in text
+        code in {"QUALITY_RECOVERY_CANDIDATE", "QUALITY_RECOVERY_SCOUT", "QUALITY_RECOVERY_WATCH",
+                 "HOLDING_QUALITY_RECOVERY_CANDIDATE", "HOLDING_QUALITY_RECOVERY_SCOUT"}
     ):
         _add("우량주 회복 후보")
     if (
         is_leveraged_product
-        and (
-            code in {"LEVERAGED_DCA_CONDITIONAL", "LEVERAGED_RECOVERY_DCA_CONDITIONAL"}
-            or ("레버리지" in text and ("DCA" in text or "정찰" in text or "회복" in text))
-        )
+        and code in {"LEVERAGED_DCA_CONDITIONAL", "LEVERAGED_RECOVERY_DCA_CONDITIONAL"}
     ):
         _add("레버리지 DCA 조건부")
-    if code in {"S_PULLBACK_ENTRY", "S_PULLBACK_ADD_ON"} or "S급 눌림" in text:
+    if code in {"S_PULLBACK_ENTRY", "S_PULLBACK_ADD_ON", "HOLDING_S_PULLBACK_ADD_REVIEW"}:
         _add("S급 눌림목")
     if (
-        code in {"NEW_ENTRY_LEADER", "LEADER_MA5_FAST_PULLBACK_ENTRY", "LEADER_MA5_PULLBACK_ENTRY"}
-        or "대장주" in text
-        or "불뿜" in text
+        code in {"NEW_ENTRY_LEADER", "LEADER_MA5_FAST_PULLBACK_ENTRY", "LEADER_MA5_PULLBACK_ENTRY",
+                 "HOLDING_LEADER_ADD_REVIEW"}
     ):
         _add("신규대장 후보")
     if (
-        code.startswith("STRUCTURE_DAMAGE")
-        or code.startswith("PRICE_DRAWDOWN")
-        or code.startswith("SINGLE_DAY_BREAKDOWN")
-        or code.startswith("DRAWDOWN_20")
-        or "구조훼손" in text
-        or "추세방어" in text
-        or "가격방어" in text
-        or "급락방어" in text
-        or "하락추세" in text
+        code in {"STRUCTURE_DAMAGE_NO_ENTRY", "STRUCTURE_DAMAGE_HOLDING_CHECK",
+                 "PRICE_DRAWDOWN_NO_ENTRY", "PRICE_DRAWDOWN_HOLDING_CHECK",
+                 "SINGLE_DAY_BREAKDOWN_NO_ENTRY", "SINGLE_DAY_BREAKDOWN_HOLDING_CHECK",
+                 "DRAWDOWN_20_NO_ENTRY", "DRAWDOWN_20_HOLDING_STOP_CHECK",
+                 "DRAWDOWN_20_HOLDING_CAUSE_CHECK"}
     ):
         _add("구조훼손 경고")
     return signal_types
@@ -26629,9 +26618,23 @@ def render_signal_validation_controls(
         is_leveraged_product=is_leveraged_product,
     )
     options = inferred + [x for x in SIGNAL_BACKTEST_TYPES if x not in inferred]
-    default = inferred[:2] if inferred else options[:1]
+    default = inferred[:2]
+    context = (
+        "code_proxy_v1", ticker, name, asset_class, str(decision_code or ""),
+        str(decision_label or ""), str(final_read or ""), str(pattern_timing or ""),
+    )
+    context_key = f"{key_prefix}_context"
+    ready_key = f"{key_prefix}_ready"
+    if st.session_state.get(context_key) != context:
+        st.session_state.pop(f"{key_prefix}_signals", None)
+        st.session_state[ready_key] = False
+        st.session_state[context_key] = context
+    st.caption(f"현재 기술판정: {decision_label or '미수신'} · 코드: {decision_code or '미수신'}")
+    if inferred:
+        st.caption("가격조건 대리검증: " + " / ".join(inferred) + " · 현재 매수 허용이나 원판정 전체 재현을 뜻하지 않습니다.")
+    else:
+        st.caption("현재 판정에 연결된 가격조건 검증이 없습니다. 별도 연구할 신호를 직접 선택하세요.")
     st.caption(
-        "현재 판정과 가장 가까운 과거 신호를 자동 추천합니다. "
         "다음 봉 시가 진입을 가정한 가격조건 사건연구입니다. 당시 매크로·뉴스·비중을 포함한 실전판정 검증은 저장된 실전 로그를 사용합니다."
     )
     c1, c2, c3 = st.columns([2.0, 0.9, 0.9])
@@ -26647,7 +26650,6 @@ def render_signal_validation_controls(
     with c3:
         min_gap = st.slider("중복간격", 1, 120, 60, key=f"{key_prefix}_gap")
 
-    ready_key = f"{key_prefix}_ready"
     if st.button("이 신호 검증", key=f"{key_prefix}_run", width="stretch"):
         st.session_state[ready_key] = True
     if not st.session_state.get(ready_key, False):
