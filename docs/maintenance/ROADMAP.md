@@ -1,10 +1,11 @@
 # Stock Lab 전체 작업 지도
 
-## 2026-11-28 초기 import 경합 수정
+## 2026-11-28 초기 import 경합 수정 · 운영 완료
 
 1. **확인:**운영배포직후sec_rate/result_cache import완료KeyError. 실제Streamlit 감시의모듈삭제경합3모듈재현,none에서정상.
 2. **수정:**운영소스감시none/재시작배포정책,검토ZIP실제설정추가. 집중313통과,판정·TTL변경없음. 과거모든오류동일원인단정금지.
-3. **다음 한 건:**푸시→Cloud Reboot→새세션/Rerun/하단과판정ZIP검증. 상세20261128_import_watcher_race.md.미확인4건/두거래일/11월30일13:00ET별도대기.
+3. **운영 완료:** d10c0326/4a2046bd 푸시·직접Reboot. 실제 none/로드SHA일치/restart_required=False. 새세션·일반Rerun 정상, 관측소 하단 표시 및 SOXL 전후/GOOGL 배포·Rerun 전후 판정·계획·최종체크 동일. 진단 내보내기 추가86통과/실패0(313과 중복 합산 금지). 전체suite/장시간 부하 검증 아님.
+4. **다음 한 건/P3:** render_entry_execution_plan 남은 상태·안내문 조립의 동작 보존 분리 검토. 이후 실행 코드 배포는 푸시→Cloud Reboot→로드SHA/실제설정 확인 필수. 상세20261128_import_watcher_race.md. 미확인4건/두거래일/11월30일13:00ET 별도대기.
 
 ## 2026-11-28 저장 시각·진입표 운영 확인 완료
 

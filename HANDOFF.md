@@ -1,12 +1,20 @@
 # Stock Lab Work Handoff
 
-## 2026-11-28 초기 import KeyError 재현·수정 / 운영 검증 준비
+## 2026-11-28 초기 import KeyError 수정 · 운영 검증 완료
+
+- **배포:** d10c0326(소스 감시 경합 차단), 4a2046bd(검토 ZIP 설정 필드 보존) main 푸시 및 직접 Cloud Reboot 완료. 최종 운영 ZIP은 source_watcher_type=none, restart_required=False, 로드/디스크 SHA 일치.
+- **운영:** 새 세션 정상 기동 및 일반 Rerun 후 GOOGL 차트 아래 신규진입 표·단기 패널까지 표시. SOXL 변경 전후, GOOGL 최종 배포 및 Rerun 전후 main_decision·entry_plan·final_check·execution_readiness 모두 동일. 이번 검증에서 초기 import 오류 재발 없음. 전체 종목/장시간 부하 검증으로 확대하지 않음.
+- **검증:** 집중313통과, 진단 내보내기 보완 후86통과/각 실패0(중복 합산 금지). 전체 suite는 이번 미실행. 첫 운영 ZIP의 설정 필드 누락은 내보내기 허용목록 문제였고 4a2046bd에서 수정; 실제 설정이 None이었다는 뜻이 아님.
+- **다음 한 건/P3:** render_entry_execution_plan의 남은 상태·안내문 조립을 기존 계약으로 고정한 뒤 작은 단위로 분리 검토. 투자판정·금액·시장방어·월적립·L3·TTL 유지. 미확인4건/두거래일오늘한줄/11월30일13:00ET는 별도 대기.
+- **배포 필수 절차:** 이후 실행 코드 변경은 푸시→Cloud Reboot→로드SHA/실제 설정 검증. 위젯 재실행은 정상이며 소스 자동 교체만 끔. 개인 근거 cache/import_watcher_20261128 Git 제외.
+
+### 이번 원인·수정 기록
 
 - 시작main5ae9f961/미커밋없음. 운영로그UTC14:01:25 pull→14:01:28업데이트 직후sec_rate/result_cache KeyError(_load_unlocked:701) 재현. 이전news_evidence 사례도같은위치지만당시이벤트로그미보존.
 - 실제Streamlit1.56.0 소스감시가import완료전sys.modules를삭제하는경합을실제3모듈/격리process에서재현. auto모드3실패재현/none모드3정상. 모든과거오류가동일원인이라단정하지않음.
 - server.fileWatcherType=none 설정 및검토ZIP source_watcher_type실제값추가. 위젯Rerun/점수·판정·금액·월적립·L3·SEC한도·TTL불변. **앞으로코드배포는푸시후Cloud Reboot필수**,단순새로고침은교체보장못함. 로컬auto옵트인은상세문서참조.
 - 집중313통과/실패0. 전체suite/선택decision전체는이번재실행하지않음. 상세docs/maintenance/20261128_import_watcher_race.md.
-- **Next Task Only:**푸시/직접Reboot후실제watcher none·신규세션/Rerun·관측소하단/ZIP판정동일성검증. 미확인4건/두거래일/11월30일13:00ET는별도대기.
+- 위 배포·운영 검증을 완료했으므로 이 단계 재실행 불필요. 다음 작업은 최상단 한 건을 따른다.
 
 ## 2026-11-28 저장 시각 감사·신규진입 표 분리 완료
 

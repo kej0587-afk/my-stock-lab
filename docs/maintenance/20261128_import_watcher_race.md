@@ -23,6 +23,14 @@
 - 공식 설정: https://docs.streamlit.io/develop/api-reference/configuration/config.toml
 - 설치 소스: .venv311/Lib/site-packages/streamlit/watcher/local_sources_watcher.py 및 watcher/path_watcher.py. 공급처 패키지 코드는 수정하지 않았다.
 
+## 운영 검증 완료
+
+- d10c0326 및 4a2046bd main 푸시, 직접 Cloud Reboot 완료. 후자는 검토 ZIP 허용목록에서 새 source_watcher_type 진단 필드가 빠진 문제만 수정. 최초 ZIP의 필드 부재를 운영 설정 None으로 해석하지 않았다.
+- 최종 운영 ZIP: base_commit=4a2046bd, source_watcher_type=none, restart_required=False, 기록된 로드/디스크 SHA 일치. 새 세션 초기 기동 및 기존 세션 일반 Rerun 후 완료 결과 정상 표시; 초기 import KeyError 미재발(이번 유한 검증 범위).
+- SOXL 변경 전후와 GOOGL 최종 배포 및 일반 Rerun 전후 main_decision, entry_plan, final_check, execution_readiness 모두 동일. 차트 아래 신규진입 표와 단기 패널까지 확인. 전체 종목 재계산이나 단기 백테스트 재실행은 하지 않았다.
+- 추가 집중86통과20.30초/실패0. 앞선313통과36.65초와 겹치므로 합산하지 않는다. 기존288계획조합 및 캐시/SEC 계약을 재사용했고, 전체suite와 장시간 동시 세션 부하 시험은 이번 범위 밖이다.
+- 개인 원본 ZIP·전후 비교는 cache/import_watcher_20261128에만 보존(Git 제외). 기존 투자 임계값·시장방어·월적립·L3·금액·캐시 유효기간 유지.
+
 ## 다음 한 건
 
-커밋·푸시 후 직접 Cloud Reboot, 설정 실제값·신규세션/Rerun·관측소하단·판정ZIP을 검증하고 인계에 운영범위를 확정. 미확인4건/두거래일오늘한줄/11월30일13:00ET는 별도 대기.
+render_entry_execution_plan의 남은 상태·안내문 조립을 기존 계약으로 고정하고 작은 단위로 분리 검토. 미확인4건/두거래일오늘한줄/11월30일13:00ET는 별도 대기.
