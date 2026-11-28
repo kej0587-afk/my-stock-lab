@@ -103,6 +103,9 @@ class TodaySnapshotIO:
                 or row.get("account_key") != self.account or not row.get("revision")
                 or type(row.get("cleared")) is not bool):
             raise SnapshotStoreError("scope_or_revision_mismatch")
+        if (row["cleared"] and row.get("payload") is not None
+                or not row["cleared"] and not isinstance(row.get("payload"), dict)):
+            raise SnapshotStoreError("invalid_payload")
         return row
 
     def _write(self, expected, packed, *, cleared=False):
@@ -171,10 +174,13 @@ class TodaySnapshotIO:
         decoded = decode_snapshot_payload(payload, owner_scope=self.owner)
         frame, sig, at = decoded
         envelope = frame.attrs.get("today_restore_inputs", {})
+        inputs = envelope.get("account_inputs") if isinstance(envelope, dict) else None
+        accounts = inputs.get("acc_filter") if isinstance(inputs, dict) else None
         if (frame.empty or not sig or not at or not isinstance(envelope, dict)
+                or not isinstance(inputs, dict) or accounts is not None and not isinstance(accounts, (list, tuple))
                 or not isinstance(frame.attrs.get("today_saved_display"), pd.DataFrame)
                 or envelope.get("calculated_at") != at
-                or account_key(envelope.get("account_inputs", {}).get("acc_filter")) != self.account):
+                or account_key(accounts) != self.account):
             raise SnapshotStoreError("incomplete_or_scope_mismatch")
         return decoded
 

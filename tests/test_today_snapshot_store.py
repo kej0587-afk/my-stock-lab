@@ -228,3 +228,24 @@ def test_sql_is_private_and_has_no_destructive_account_operations():
     assert "from public, anon, authenticated" in sql
     assert "grant select, insert, update" in sql
     assert "drop table" not in sql.lower() and "delete from" not in sql.lower()
+
+
+@pytest.mark.parametrize("broken", [None, [], {"acc_filter": 3}])
+def test_malformed_account_inputs_fail_closed_without_ui_exception(tmp_path, broken):
+    _, _, frame, sig, at = completed(tmp_path / "source")
+    frame.attrs["today_restore_inputs"]["account_inputs"] = broken
+    io = adapter(tmp_path / "server", DB())
+    io.begin_calculation()
+    io.save(frame, sig, at, owner_scope="user")
+    assert io.state[STATUS_KEY]["status"] == "incomplete_or_scope_mismatch"
+    assert not io.client.rows
+
+
+def test_missing_remote_payload_is_reported_not_raised(tmp_path):
+    _, _, frame, sig, at = completed(tmp_path / "source")
+    db = DB()
+    persist(adapter(tmp_path / "server1", db), frame, sig, at)
+    next(iter(db.rows.values())).pop("payload")
+    fresh = adapter(tmp_path / "server2", db)
+    assert fresh.load(owner_scope="user")[0].empty
+    assert fresh.state[STATUS_KEY]["status"] == "invalid_payload"

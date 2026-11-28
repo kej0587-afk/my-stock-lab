@@ -1,5 +1,14 @@
 # Stock Lab Work Handoff
 
+## 2026-11-28 영구 저장 운영 리부트 복원 성공 · 손상자료 경계 최종 검증
+
+- 8d5156d9 배포/전용DB 적용 후 새 전체계산21:18/104행(방어103·자료1·실행0) 저장. 원문3,084,078B/압축base64전송645,080B. 서버 영구저장시각12:19:07UTC.
+- Cloud Reboot 직접 수행,21:21 새세션에서 계산버튼 누르지 않고104행/21:18/입력일치 복원. 진단7e06b9b2…completed/render_only/7.338초,calculation_completed=false/full=false,build8d5156d9/restart_required=False. 원전체계산f86eea54…116.619초; 서로 다른 작업이라 속도 개선율 비교 금지.
+- 18CSV 구조/실제값 동일. 차이3열만: 점검결과출처·상태(새전체계산→저장결과복원),시장만모의해제_증거출처(관찰재사용). 미확인 판정·남은사유·금액은 그대로. 08/09/10/11/99/notes/manifest 완전동일. 원계산시각 유지;DB updated_at도복원후같아 재저장/유효기간연장 없음.
+- 합성재생:104원frame/attrs·계좌·금액완전동일,121분만료/입력변경차단,owner/계좌격리,동시갱신/clear충돌,통신실패fallback. decision1674통과/실패0,집중199통과/실패0;전체suite 아님. 손상account_inputs/누락remote payload가 예외로 화면을 멈추지 않도록 추가4경계 검증중.
+- 소실된19:16원본을 복구한 것은 아니다. 이번 운영기준은 새21:18계산이며 원자료는 cache/today_durable_20261128 Git제외.
+- **Next Task Only:** 손상자료 경계 검증 후 푸시·재부트하고 동일21:18 원계산이 계속복원되는지 확인,최종 문서 갱신. 그후 기존 큰UI함수 분리 순서로 복귀.
+
 ## 2026-11-28 오늘점검 영구 저장 연결 · 운영 재부트 대조 준비
 
 - 전용 today_queue_snapshots 테이블 적용 완료. 기존 계좌/시황 테이블 변경 없음. 운영 SQL 확인: RLS/forceRLS true,anon/authenticated SELECT false,service SELECT/INSERT/UPDATE true.
