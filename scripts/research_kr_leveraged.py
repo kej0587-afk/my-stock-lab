@@ -78,9 +78,10 @@ def load(sym: str) -> tuple[pd.DataFrame, dict]:
 
 
 NAVER = DIRECTORY / "naver"
-# 2026-07-17 (제헌절, public holiday again from 2026) is absent from both Yahoo and Naver; the installed
-# exchange_calendars XKRX still lists it as a session. Treated as a calendar gap, not a missing bar.
-CALENDAR_NOT_TRADED = {pd.Timestamp("2026-07-17")}
+# KRX holidays some exchange_calendars versions still list as sessions (absent from both Yahoo and Naver):
+# 2026-07-17 제헌절 (public holiday again from 2026; listed by 4.11.3 and 4.13.3), 2026-05-25 부처님오신날 대체공휴일 and
+# 2026-06-03 지방선거일 (listed by 4.11.3, the version pinned in requirements.txt). Calendar gaps, not missing bars.
+CALENDAR_NOT_TRADED = {pd.Timestamp("2026-07-17"), pd.Timestamp("2026-05-25"), pd.Timestamp("2026-06-03")}
 
 
 def load_kr(sym: str) -> tuple[pd.DataFrame, dict]:
