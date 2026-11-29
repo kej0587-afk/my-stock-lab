@@ -36,7 +36,8 @@ def apply_verified_release_dates(rows, now):
 @timed_call("external_data", "report_context")
 def collect_report_context(summary_rows=None, event_rows=None, *, now=None, price_frames=None,
                            economic_releases=None, calendar=None, btc_frame=None, live_frames=None, scenario_frames=None, flow_snapshot=None, include_news=False,
-                           quote_data=None, news_categories=(), news_per_category=5, include_company_prices=False):
+                           quote_data=None, news_categories=(), news_per_category=5, include_company_prices=False,
+                           on_prices_ready=None):
     set_report_stage('prices')
     from stock_lab_core.economic_releases import _api_key, load_economic_releases
     from stock_lab_core.prices import load_price_df, load_price_frames_batch
@@ -158,6 +159,13 @@ def collect_report_context(summary_rows=None, event_rows=None, *, now=None, pric
         window = {"date": sessions["US"], "previous_date": observations.get("^GSPC", {}).get("previous_date", "")}
         observations["BTC-US-CLOSE"] = btc_at_us_close(load_btc_close_frame() if btc_frame is None else btc_frame,
                                                       window["date"], window["previous_date"])
+    if on_prices_ready is not None:
+        # Display-only hook for the generating-state summary; it can never change or stop collection.
+        try:
+            on_prices_ready({"prices": observations, "sessions": dict(sessions), "market_states": states,
+                             "quote_checked_at": quote_now.isoformat(), "summary_rows": summary_rows})
+        except Exception as exc:
+            logging.warning("Interim report summary unavailable (%s)", type(exc).__name__)
     set_report_stage('macro_official')
     if economic_releases is None and calendar is None:
         # The release collector already fetched the calendar, including failure status.
