@@ -24608,42 +24608,13 @@ def get_cached_portfolio_signal_details():
 
 
 def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, risk_contrib_df, monthly_logs_df):
+    from stock_lab_core import portfolio_risk_figures as risk_figures
+
     st.markdown("#### 리스크 기여도")
     st.caption("운용비중이 아니라 포트폴리오 전체 변동성에 실제로 얼마나 영향을 주는지 보는 표입니다.")
     if risk_contrib_df is not None and not risk_contrib_df.empty:
-        contrib_show = risk_contrib_df.copy()
-        for col in ["운용비중", "연환산변동성", "리스크기여도"]:
-            contrib_show[col] = contrib_show[col].apply(lambda v: "" if not np.isfinite(clean_float(v, np.nan)) else f"{clean_float(v):.1f}%")
-        contrib_show["비중대비리스크"] = contrib_show["비중대비리스크"].apply(lambda v: "" if not np.isfinite(clean_float(v, np.nan)) else f"{clean_float(v):.2f}x")
-        st.dataframe(contrib_show, width='stretch', hide_index=True)
-
-        top_contrib = risk_contrib_df.head(12).copy()
-        fig_contrib = go.Figure()
-        fig_contrib.add_trace(go.Bar(
-            x=top_contrib["리스크기여도"],
-            y=top_contrib["자산명"].where(top_contrib["자산명"].astype(str).str.strip().ne(""), top_contrib["티커"]),
-            orientation="h",
-            name="리스크기여도",
-            marker_color="#f97316",
-        ))
-        fig_contrib.add_trace(go.Bar(
-            x=top_contrib["운용비중"],
-            y=top_contrib["자산명"].where(top_contrib["자산명"].astype(str).str.strip().ne(""), top_contrib["티커"]),
-            orientation="h",
-            name="운용비중",
-            marker_color="#38bdf8",
-        ))
-        fig_contrib.update_layout(
-            template="plotly_dark",
-            height=max(360, min(620, 120 + len(top_contrib) * 34)),
-            barmode="group",
-            xaxis_title="비중/기여도(%)",
-            yaxis=dict(autorange="reversed"),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        )
-        st.plotly_chart(fig_contrib, width='stretch')
+        st.dataframe(risk_figures.risk_contribution_table(risk_contrib_df), width='stretch', hide_index=True)
+        st.plotly_chart(risk_figures.risk_contribution_figure(risk_contrib_df), width='stretch')
     else:
         st.info("리스크 기여도는 가격 데이터가 있는 운용자산이 2개 이상일 때 표시됩니다.")
 
@@ -24654,72 +24625,14 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
         has_actual_curve = actual_perf_df is not None and not actual_perf_df.empty and "month_end" in actual_perf_df.columns
         has_price_curve = portfolio_curve is not None and not portfolio_curve.empty
         if has_actual_curve or has_price_curve:
-            fig_curve = go.Figure()
-
-            curve_start_date = None
-            if has_actual_curve:
-                actual_curve_df = actual_perf_df.copy()
-                actual_curve_df["month_end"] = pd.to_datetime(actual_curve_df["month_end"], errors="coerce")
-                actual_curve_df = actual_curve_df.dropna(subset=["month_end"])
-                curve_start_date = actual_curve_df["month_end"].iloc[0] if not actual_curve_df.empty else None
-                fig_curve.add_trace(go.Scatter(
-                    x=actual_curve_df["month_end"],
-                    y=actual_curve_df["relative_return_pct"],
-                    mode="lines+markers",
-                    name="월별 원금대비 손익률 변화(%p)",
-                    line=dict(color="#22c55e", width=3),
-                    marker=dict(size=7),
-                    hovertemplate="%{x|%Y-%m}<br>첫 기록월 대비 손익률 변화: %{y:.2f}%p<extra></extra>",
-                ))
-
-            if has_price_curve:
-                pc = portfolio_curve.copy()
-                # 초록선 시작 월 이후 데이터만 사용하고, 그 시점 기준 0%로 재기준
-                if curve_start_date is not None:
-                    pc = pc[pc.index >= curve_start_date]
-                if not pc.empty:
-                    pc = (pc / pc.iloc[0] - 1) * 100
-                    fig_curve.add_trace(go.Scatter(
-                        x=pc.index,
-                        y=pc.values,
-                        mode="lines",
-                        name="현재 보유 종목 가격 흐름",
-                        line=dict(color="#38bdf8", width=2, dash="dot"),
-                        opacity=0.8,
-                        hovertemplate="%{x|%Y-%m-%d}<br>가격 흐름: %{y:.2f}%<extra></extra>",
-                    ))
-
-            fig_curve.add_hline(y=0, line_dash="dash", line_color="#64748b", line_width=1)
-            fig_curve.update_layout(
-                template="plotly_dark",
-                height=360,
-                yaxis_title="가격 수익률(%) / 손익률 변화(%p)",
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
-            st.plotly_chart(fig_curve, width='stretch')
+            st.plotly_chart(risk_figures.cumulative_flow_figure(actual_perf_df, portfolio_curve, has_actual_curve, has_price_curve), width='stretch')
             st.caption("초록선 = 월별 원금대비 손익률의 첫 기록월 대비 차이(%p). 입출금 시점이 없어 시간가중 투자성과(TWR)가 아닙니다. 파란 점선 = 현재 비중 고정 가격 수익률(%). 두 선의 차이는 초과수익이 아닙니다.")
         else:
             st.info("누적 흐름을 계산할 월별 기록 또는 가격 데이터가 부족합니다.")
 
     with chart_r:
         st.markdown("#### 현재 비중")
-        fig_weight = go.Figure(go.Bar(
-            x=asset_df["전체비중"],
-            y=asset_df["자산명"].where(asset_df["자산명"].astype(str).str.strip().ne(""), asset_df["티커"]),
-            orientation="h",
-            marker_color="#22c55e",
-        ))
-        fig_weight.update_layout(
-            template="plotly_dark",
-            height=360,
-            xaxis_title="전체비중(%)",
-            yaxis=dict(autorange="reversed"),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-        )
-        st.plotly_chart(fig_weight, width='stretch')
+        st.plotly_chart(risk_figures.current_weight_figure(asset_df), width='stretch')
 
     st.markdown("#### 상관관계")
     st.caption(
@@ -24728,44 +24641,7 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
         "분산 효과는 상관계수가 낮을수록 더 큽니다."
     )
     if corr_df is not None and not corr_df.empty and len(corr_df.columns) >= 2:
-        fig_corr = go.Figure(data=go.Heatmap(
-            z=corr_df.values,
-            x=corr_df.columns,
-            y=corr_df.index,
-            zmin=-1,
-            zmax=1,
-            zmid=0,
-            colorscale=[
-                [0.0, "#2563eb"],
-                [0.35, "#93c5fd"],
-                [0.5, "#f8fafc"],
-                [0.65, "#fecaca"],
-                [1.0, "#dc2626"],
-            ],
-            xgap=1,
-            ygap=1,
-            hovertemplate="%{y} vs %{x}<br>상관계수: %{z:.2f}<extra></extra>",
-            colorbar=dict(
-                title="상관",
-                tickmode="array",
-                tickvals=[-1, -0.3, 0, 0.3, 1],
-                ticktext=["반대", "-0.3", "약함", "+0.3", "같이"],
-            ),
-        ))
-        fig_corr.update_layout(
-            template="plotly_dark",
-            height=max(360, min(720, 80 + len(corr_df.columns) * 38)),
-            xaxis=dict(
-                title="빨강=같이 움직임 / 흰색=관계 약함 / 파랑=반대 움직임",
-                tickangle=-35,
-                automargin=True,
-            ),
-            yaxis=dict(autorange="reversed", automargin=True),
-            margin=dict(l=120, r=40, t=30, b=110),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-        )
-        st.plotly_chart(fig_corr, width='stretch')
+        st.plotly_chart(risk_figures.correlation_figure(corr_df), width='stretch')
         render_correlation_interpretation(corr_df, metrics.get("avg_corr", np.nan))
     else:
         st.info("상관관계는 가격 데이터가 있는 운용자산이 2개 이상일 때 표시됩니다.")
@@ -24785,28 +24661,7 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
         dd_c4.metric("낙폭 구간 수",  f"{n_dd}회")
         underwater = dd["underwater"]
         if not underwater.empty:
-            fig_uw = go.Figure()
-            fig_uw.add_trace(go.Scatter(
-                x=underwater.index,
-                y=underwater.values,
-                mode="lines",
-                fill="tozeroy",
-                fillcolor="rgba(239,68,68,0.25)",
-                line=dict(color="#ef4444", width=1.5),
-                hovertemplate="%{x|%Y-%m-%d}<br>낙폭: %{y:.2f}%<extra></extra>",
-                name="수중(Underwater)",
-            ))
-            fig_uw.add_hline(y=0, line_color="rgba(255,255,255,0.3)", line_dash="dot")
-            fig_uw.update_layout(
-                template="plotly_dark",
-                height=220,
-                yaxis_title="낙폭(%)",
-                margin=dict(t=10, b=30),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                showlegend=False,
-            )
-            st.plotly_chart(fig_uw, width='stretch')
+            st.plotly_chart(risk_figures.underwater_figure(underwater), width='stretch')
             st.caption("Underwater 차트: 고점 대비 현재 포트폴리오가 얼마나 아래에 있는지 보여줍니다. 0선 위로 올라오면 전 고점 회복입니다.")
 
     # ── 롤링 지표 ─────────────────────────────────────────────────────────
@@ -24814,39 +24669,7 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
     if rolling_df_local is not None and not rolling_df_local.empty:
         st.markdown("#### 롤링 지표 (63일 이동창)")
         st.caption("분석 기간 내 3개월(63거래일) 이동창으로 본 변동성·Sharpe 추이입니다. 지표가 꾸준히 개선·유지되는지 확인하세요.")
-        fig_roll = go.Figure()
-        if "rolling_vol" in rolling_df_local.columns:
-            fig_roll.add_trace(go.Scatter(
-                x=rolling_df_local.index,
-                y=rolling_df_local["rolling_vol"],
-                mode="lines",
-                name="롤링 변동성(%)",
-                line=dict(color="#f97316", width=2),
-                yaxis="y1",
-                hovertemplate="%{x|%Y-%m-%d}<br>변동성: %{y:.1f}%<extra></extra>",
-            ))
-        if "rolling_sharpe" in rolling_df_local.columns:
-            fig_roll.add_trace(go.Scatter(
-                x=rolling_df_local.index,
-                y=rolling_df_local["rolling_sharpe"],
-                mode="lines",
-                name="롤링 Sharpe",
-                line=dict(color="#38bdf8", width=2),
-                yaxis="y2",
-                hovertemplate="%{x|%Y-%m-%d}<br>Sharpe: %{y:.2f}<extra></extra>",
-            ))
-        fig_roll.add_hline(y=0, line_color="rgba(255,255,255,0.2)", line_dash="dot", row=1, col=1)
-        fig_roll.update_layout(
-            template="plotly_dark",
-            height=280,
-            yaxis=dict(title="변동성(%)", side="left", showgrid=False),
-            yaxis2=dict(title="Sharpe", side="right", overlaying="y", showgrid=True, gridcolor="rgba(255,255,255,0.08)"),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            margin=dict(t=10, b=30),
-        )
-        st.plotly_chart(fig_roll, width='stretch')
+        st.plotly_chart(risk_figures.rolling_figure(rolling_df_local), width='stretch')
 
     # ── 벤치마크 비교 ─────────────────────────────────────────────────────
     bm_blended = metrics.get("benchmark_blended", {})
@@ -24897,41 +24720,10 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
             "가격 데이터가 있는 자산은 실제 구간 가격 변동, 없는 자산은 자산유형별 프록시 충격을 적용합니다. "
             "참고용 추정치이며 실제 손실과 다를 수 있습니다."
         )
-        sc_rows = []
-        for r in stress:
-            pnl = r.get("포트 추정 손익(%)", 0.0)
-            loss_krw = r.get("추정 손실액(원)", 0)
-            sc_rows.append({
-                "시나리오": r["시나리오"],
-                "기간": r["기간"],
-                "설명": r["설명"],
-                "추정 손익(%)": f"{pnl:+.1f}%",
-                "추정 손실액": f"{loss_krw:,.0f}원" if loss_krw > 0 else "이익",
-            })
-        sc_df = pd.DataFrame(sc_rows)
-        st.dataframe(sc_df, width='stretch', hide_index=True)
+        st.dataframe(risk_figures.stress_table(stress), width='stretch', hide_index=True)
 
         # 시나리오별 바 차트
-        fig_stress = go.Figure()
-        colors = ["#ef4444" if r.get("포트 추정 손익(%)", 0) < 0 else "#22c55e" for r in stress]
-        fig_stress.add_trace(go.Bar(
-            x=[r["시나리오"] for r in stress],
-            y=[r.get("포트 추정 손익(%)", 0) for r in stress],
-            marker_color=colors,
-            text=[f"{r.get('포트 추정 손익(%)', 0):+.1f}%" for r in stress],
-            textposition="outside",
-            hovertemplate="%{x}<br>추정 손익: %{y:.1f}%<extra></extra>",
-        ))
-        fig_stress.update_layout(
-            template="plotly_dark",
-            height=280,
-            yaxis_title="추정 손익(%)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            plot_bgcolor="rgba(0,0,0,0)",
-            showlegend=False,
-            margin=dict(t=30, b=10),
-        )
-        st.plotly_chart(fig_stress, width='stretch')
+        st.plotly_chart(risk_figures.stress_figure(stress), width='stretch')
 
         # 자산별 기여도 상세 (펼치기)
         with st.expander("자산별 충격 기여도 상세"):
@@ -24940,10 +24732,7 @@ def _render_portfolio_risk_charts(metrics, asset_df, corr_df, portfolio_curve, r
                 if not bd:
                     continue
                 st.markdown(f"**{r['시나리오']}** ({r['기간']}) — 포트 추정 {r.get('포트 추정 손익(%)', 0):+.1f}%")
-                bd_df = pd.DataFrame(bd).sort_values("기여(%)")
-                bd_df["개별충격(%)"] = bd_df["개별충격(%)"].apply(lambda v: f"{v:+.1f}%")
-                bd_df["기여(%)"] = bd_df["기여(%)"].apply(lambda v: f"{v:+.2f}%")
-                st.dataframe(bd_df, width='stretch', hide_index=True)
+                st.dataframe(risk_figures.stress_breakdown_table(bd), width='stretch', hide_index=True)
 
     # ── 종합 평가 ──────────────────────────────────────────────────────────
 
