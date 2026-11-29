@@ -9,6 +9,25 @@ import pytest
 from stock_lab_core import precision_build as module
 
 
+@pytest.mark.parametrize("short_name", ["precision_check_evidence", "extended_check_review"])
+def test_review_evidence_sources_detect_stale_loaded_code(tmp_path, monkeypatch, short_name):
+    path = tmp_path / (short_name + ".py")
+    path.write_text("loaded evidence rule", encoding="utf8")
+    name = "stock_lab_core." + short_name
+    loaded_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    monkeypatch.setattr(module.report_build, "get_report_build_info", lambda entrypoint: {
+        "sources": {}, "stale_modules": [], "restart_required": False,
+    })
+    monkeypatch.setitem(module.report_build._LOADED, name, {"path": str(path), "sha256": loaded_hash})
+    monkeypatch.setitem(module.sys.modules, name, SimpleNamespace(__file__=str(path)))
+    result = module.precision_build_info()
+    assert result["sources"][name]["sha256"] == loaded_hash
+    assert name not in result["stale_modules"]
+    path.write_text("updated evidence rule", encoding="utf8")
+    result = module.precision_build_info()
+    assert name in result["stale_modules"] and result["restart_required"]
+
+
 @pytest.mark.parametrize("state", ["matching", "changed", "unregistered", "missing_file", "not_loaded"])
 def test_loaded_precision_sources_are_verified_without_importing_them(tmp_path, monkeypatch, state):
     path = tmp_path / "scorecard.py"
