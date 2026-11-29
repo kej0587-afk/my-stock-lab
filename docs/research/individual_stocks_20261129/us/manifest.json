@@ -1,0 +1,547 @@
+{
+ "source": "Yahoo Finance via yfinance",
+ "fetched_at_utc": "2026-11-29T13:36:20+00:00",
+ "params": {
+  "start": "2010-01-01",
+  "end_inclusive": "2026-11-27",
+  "auto_adjust": false,
+  "repair": false,
+  "actions": true
+ },
+ "dropped": {
+  "GOOG": "GOOGL과 같은 회사(중복)"
+ },
+ "symbols": {
+  "MSFT": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "9e3c7dade5ebcd46b0e9e198b5a9038dea415001ffe435dd30b01bacb5ae9f4c",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-18 16:00:00-04:00",
+   "earnings_sha256": "93e45cc99f632e2fb24ea4cb699a03e544e6aa7328746d550b4936c950e022b6"
+  },
+  "LITE": {
+   "rows": 2855,
+   "first": "2015-07-23",
+   "missing": [],
+   "extra": [],
+   "sha256": "fbc42ea583d011504918b68254b85d81d537762c5f88b6517b91453c968d7b1f",
+   "earnings_rows": 46,
+   "earnings_first": "2015-08-12 07:00:00-04:00",
+   "earnings_sha256": "5b49b0efb131a2a46daf62286bd63ba87494a3aec11cfc47c4cfe1cbbd9d9168"
+  },
+  "CIEN": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "4de3e3e71c5d17ba0ef5e6657a322d0b53a9a8da0eeec6d1168e943207df398c",
+   "earnings_rows": 99,
+   "earnings_first": "2002-02-21 09:00:00-05:00",
+   "earnings_sha256": "9d8d7e0ddaf1c586f7fe804e6a7c3f41f9371e7fd69c8c4637d4bb94243052ad"
+  },
+  "ANET": {
+   "rows": 3139,
+   "first": "2014-06-06",
+   "missing": [],
+   "extra": [],
+   "sha256": "9303041129f5a47feeca78fa9e24eaa230700d722bd4b2b6154750029f721c27",
+   "earnings_rows": 50,
+   "earnings_first": "2014-08-07 16:00:00-04:00",
+   "earnings_sha256": "218865026348a80b8e50cc90ec8f6c30ef09872bbf9d0345f060971ec283ae4f"
+  },
+  "AAPL": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "3d7554106102a3954feb8653f3e0c7542e2cf29ad3164330dceb20a63b2e6485",
+   "earnings_rows": 99,
+   "earnings_first": "2002-07-16 16:00:00-04:00",
+   "earnings_sha256": "c4a999789b2c46e9359140e142091eb84a5236f6fe7ebf864af94fe73d60c348"
+  },
+  "ADBE": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "aa90c6417bcfc4415e72e31103e4f7ab64dbda5e0b97df7a26bdc59eaee6d7b0",
+   "earnings_rows": 99,
+   "earnings_first": "2002-03-14 16:00:00-05:00",
+   "earnings_sha256": "84f7631e9942458b852f4099fcd5363c9503a6caf6dbb82a8c06679cb05c0e60"
+  },
+  "CRM": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "5c051c4efb05b8d723ffe5ff1fdd3ed89e952202686985b19afc5a59b55ab58c",
+   "earnings_rows": 89,
+   "earnings_first": "2004-08-19 16:00:00-04:00",
+   "earnings_sha256": "c175928103153b3e86ecdcd620a7fa25932c0fee09cb45499c3616f0c2079a61"
+  },
+  "ORCL": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "e386e9cc2fc631b4119d8fa83312cf15875155c02b27cf431fc0b064716938b2",
+   "earnings_rows": 99,
+   "earnings_first": "2002-06-18 16:00:00-04:00",
+   "earnings_sha256": "caa91469e59b6e16c0fc8807862413d32b09144c6acd1d781039fcf093390d10"
+  },
+  "NOW": {
+   "rows": 3624,
+   "first": "2012-06-29",
+   "missing": [],
+   "extra": [],
+   "sha256": "d85061193aa91751200640d8b51345642852302c4b0a902db4f55ead9ff7a75b",
+   "earnings_rows": 58,
+   "earnings_first": "2012-08-01 16:00:00-04:00",
+   "earnings_sha256": "0a99054421ba0c8d0542be47a426b34b6e556ed12e04812128b03928dc33ed0b"
+  },
+  "SNOW": {
+   "rows": 1558,
+   "first": "2020-09-16",
+   "missing": [],
+   "extra": [],
+   "sha256": "10d6bd702ead144ea76e4b418f23c1d109e711c2a38e2792e91b717862bd0ab5",
+   "earnings_rows": 24,
+   "earnings_first": "2020-12-03 08:00:00-05:00",
+   "earnings_sha256": "a600391ffdce3b40a015e862472d0b3bd29dd8f8cfbc01d6418bdca5b20ac542"
+  },
+  "PANW": {
+   "rows": 3610,
+   "first": "2012-07-20",
+   "missing": [],
+   "extra": [],
+   "sha256": "cd39b8da3d8aa03c6648c5a5513bbc93a03855338111ccc776b403c8e7752382",
+   "earnings_rows": 58,
+   "earnings_first": "2012-09-10 16:00:00-04:00",
+   "earnings_sha256": "c600547f7d1471833ce76e9619d2e48d2f2fe0137a883013582932083a70bb03"
+  },
+  "PLTR": {
+   "rows": 1548,
+   "first": "2020-09-30",
+   "missing": [],
+   "extra": [],
+   "sha256": "c16d9e4399d173df4692fd845b07c10c3bf662cae306fd2df6a94c83eb146805",
+   "earnings_rows": 25,
+   "earnings_first": "2020-11-12 16:00:00-05:00",
+   "earnings_sha256": "bbd4f1154678db89205390f76115cfbd11bf5905daa8ef51b9ab1a45286c633d"
+  },
+  "IONQ": {
+   "rows": 1483,
+   "first": "2021-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "7a4a43a88821969ad9c84884315319d3a70bb392cfa9836551ce1b906376ac83",
+   "earnings_rows": 21,
+   "earnings_first": "2021-11-15 16:00:00-05:00",
+   "earnings_sha256": "872eafaa07f46198816b719095e62afd0267efa92de976d9e65eb4e9ae0aef43"
+  },
+  "NBIS": {
+   "rows": 528,
+   "first": "2024-10-21",
+   "missing": [],
+   "extra": [],
+   "sha256": "bbb2095677bc6b3711a3e0780b16d31e31dbf59d82c538100bfd79dbf84b4704",
+   "earnings_rows": 53,
+   "earnings_first": "2011-07-28 07:00:00-04:00",
+   "earnings_sha256": "d225854b9243ca7d2a8dfeecbc80475e0496b92bec2351d4e8d21314aa19bdfb"
+  },
+  "VIAV": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "02f0d2015889352fdfe93a7dc7105fac07f50d2bb23a610cb108f5b195aed4be",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-25 16:00:00-04:00",
+   "earnings_sha256": "53852453bfbf1527d0f9f26068b1eb0dc7300617e8b3efa2a93216fab310ed37"
+  },
+  "DDOG": {
+   "rows": 1808,
+   "first": "2019-09-19",
+   "missing": [],
+   "extra": [],
+   "sha256": "07e1c865ced176948c5204500ca32837757d39ed2a126a8326af47441f328407",
+   "earnings_rows": 29,
+   "earnings_first": "2019-11-12 16:00:00-05:00",
+   "earnings_sha256": "4f227b4c153f3e34f7a40e9b2b69868176b7aec669816d292b9de8bc3f8b5c56"
+  },
+  "DELL": {
+   "rows": 2585,
+   "first": "2016-08-17",
+   "missing": [],
+   "extra": [],
+   "sha256": "470497805319f168b7eadca8a9e0614b0f2cdf0fca3c4f4bbcfe3ec86cfa1134",
+   "earnings_rows": 32,
+   "earnings_first": "2019-03-29 16:00:00-04:00",
+   "earnings_sha256": "5c6bdab56b763e5601f14cb1acee8a73c7129568e93ffb6f690aff11c8d1c7cc"
+  },
+  "HPE": {
+   "rows": 2794,
+   "first": "2015-10-19",
+   "missing": [],
+   "extra": [],
+   "sha256": "7c84af3923f43efd64fad334ea200db84a3428a3091f6d578c71ba77f85ee477",
+   "earnings_rows": 45,
+   "earnings_first": "2015-12-17 17:00:00-05:00",
+   "earnings_sha256": "b9ba161a589ee1a12e5ef34dee7f7236673b7bd2fc06c4e8df3636e8c4524104"
+  },
+  "CRWD": {
+   "rows": 1877,
+   "first": "2019-06-12",
+   "missing": [],
+   "extra": [],
+   "sha256": "77ec6d5fa9fd96d87f65f1fb14da12354e2662e3cafe5aba8159c1e86315d802",
+   "earnings_rows": 31,
+   "earnings_first": "2019-07-18 16:00:00-04:00",
+   "earnings_sha256": "08c3192f743b178e4a7b2ef0eb974673cb2798da30626ba639c2085302c50508"
+  },
+  "TSM": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "6d9750d8c8e4b824d9415578fa9bf825f225e69103270ab7d9c4acf9612ddd53",
+   "earnings_rows": 99,
+   "earnings_first": "2000-07-31 02:00:00-04:00",
+   "earnings_sha256": "5746968fd322f7c575bff860a505d6c95518e4cbc5256b437f4f51210006dcbc"
+  },
+  "AVGO": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "2948c5fa1e89a6ad58f896bb42441b431065c532627948b90f06e964e9442208",
+   "earnings_rows": 69,
+   "earnings_first": "2009-12-03 16:00:00-05:00",
+   "earnings_sha256": "2b3dc9c6e3ec277ce208169bb96d163e9cbac4efee6b9a43244b83a2b7a92589"
+  },
+  "MRVL": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "597ba77544610a3a328688c139acbf792ebd4b1785e05ac64c1787406fd36b2b",
+   "earnings_rows": 99,
+   "earnings_first": "2002-02-28 16:00:00-05:00",
+   "earnings_sha256": "1e9ce580e9d82d02157b405ca5046bb816e8d0bd6d4bcbd626aca46ad0b35ed5"
+  },
+  "MU": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "c8032fc1be3415e33550be635bf8299590e59ab9717a48678a2b7df5784b5bb1",
+   "earnings_rows": 99,
+   "earnings_first": "2002-03-21 17:00:00-05:00",
+   "earnings_sha256": "6a7b67f246bf4f4333728142f2336e4766d2cc42568eecf558e5c754283741fd"
+  },
+  "SNDK": {
+   "rows": 447,
+   "first": "2025-02-13",
+   "missing": [
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25"
+   ],
+   "extra": [],
+   "sha256": "419754ad321576d1daa153c03e21ce6e1b47aa9f0adf48708a5190e91f32d9c8",
+   "earnings_rows": 7,
+   "earnings_first": "2025-05-07 16:00:00-04:00",
+   "earnings_sha256": "e97bbcb2d52f6f90ef0479b1de35581a7fda64d129ff0d25aeb0e5df5287406f"
+  },
+  "AMD": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "559c7fa31be2848272a255d110aac5dc5283dd2a6cd26dac431f5f21ba2b07d2",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-17 17:00:00-04:00",
+   "earnings_sha256": "17a4b0531a0869e7b1630576a45e5adedeca6de485f5fbee02ddd49dffa8890c"
+  },
+  "NVDA": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "ff09b03cbb03d2b9c9103378e0fc27eab1e0e750c55371d911c446d105c4aedf",
+   "earnings_rows": 99,
+   "earnings_first": "2002-08-15 16:00:00-04:00",
+   "earnings_sha256": "47f60360c9c2dcb3821dac3f944b6921f395b460a052b642e45715921f39583f"
+  },
+  "ASML": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "58f043acd3483a0d7160af6f5e80a6581e6ef609513ee5e70930040912404e8a",
+   "earnings_rows": 99,
+   "earnings_first": "2001-10-22 00:00:00-04:00",
+   "earnings_sha256": "51754ad2589034ef298b5eb751d99c7ce0dc95b4df0095ce9c7cdf4c2fea214f"
+  },
+  "ARM": {
+   "rows": 805,
+   "first": "2023-09-14",
+   "missing": [],
+   "extra": [],
+   "sha256": "0bb0fc240701719392ff9e9bfacaaf5b16e3c0a717e573843330df369f3f0002",
+   "earnings_rows": 13,
+   "earnings_first": "2023-11-09 16:00:00-05:00",
+   "earnings_sha256": "56f7425e12e4cec1f1f131208340bfdcd841cdf1b39db6cad5e425a4511f2372"
+  },
+  "QCOM": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "19cb287f9d3d895186cc592a5803dfacd6880d2a4b43be27e67d40e626584c1e",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-24 07:00:00-04:00",
+   "earnings_sha256": "dcebe0df4b40690077e41f387f84f34ba9fe4e37e488c6065f906a58c9d18ba2"
+  },
+  "SMCI": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "78c41bec0277c653c88947ccee9c13b0d70981b4d54b281e3db305a82a88d0f4",
+   "earnings_rows": 76,
+   "earnings_first": "2007-05-09 16:00:00-04:00",
+   "earnings_sha256": "ff8d3885863c016e8bc11315d227ce7f15c9f323e85c75404ea18c044840d456"
+  },
+  "ALAB": {
+   "rows": 676,
+   "first": "2024-03-20",
+   "missing": [],
+   "extra": [],
+   "sha256": "9883a241329b0552f381460254d322c7fdcf56b9ca1ebfcb3244232773c73a3c",
+   "earnings_rows": 11,
+   "earnings_first": "2024-05-08 06:00:00-04:00",
+   "earnings_sha256": "7272613a00064e33231664f6d2ed871604eb5cba81267d7a41040d54d497b679"
+  },
+  "CRDO": {
+   "rows": 1214,
+   "first": "2022-01-27",
+   "missing": [],
+   "extra": [],
+   "sha256": "a4a14a9ea981646c3dc6522f5c5bf9f0fbb6e6994964416e60bdfb158043208a",
+   "earnings_rows": 19,
+   "earnings_first": "2022-03-09 16:00:00-05:00",
+   "earnings_sha256": "2d69142a363544f16d391e0d816f5229ad6ac4c2c0469de6c1e09e47dba5c77d"
+  },
+  "INTC": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "bb7ce0fbeabd6deabc3d2508255870a8e798924be8301c290f2993e42ece3d48",
+   "earnings_rows": 99,
+   "earnings_first": "2002-07-16 16:00:00-04:00",
+   "earnings_sha256": "383588bd0ab6953489f395aebd460d239688cf049b69e9e9c0154b044e2276a8"
+  },
+  "POET": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "e305c47aa4263879e8044d4b19df698a4f127ae88437ae72e7a3b49d00ee6fdb",
+   "earnings_rows": 38,
+   "earnings_first": "2017-08-10 15:00:00-04:00",
+   "earnings_sha256": "d94b098c8e66605e4a7d352ec64b2f6fcbc1574471a4a5d93727d0d7cce84a44"
+  },
+  "GFS": {
+   "rows": 1276,
+   "first": "2021-10-28",
+   "missing": [],
+   "extra": [],
+   "sha256": "05e3720ac6e64ee2747026354deea5b7ecc231701db507350be09e559114b489",
+   "earnings_rows": 21,
+   "earnings_first": "2021-11-30 16:00:00-05:00",
+   "earnings_sha256": "fc765d12cc0d8b8938e5d8d5cafa6101651921c88ac242c241e6b8cf1d1392ff"
+  },
+  "AMAT": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "080079428eed3cf20f943763ff8f7be0c70809144471104ae097c1d6fd0b70c5",
+   "earnings_rows": 99,
+   "earnings_first": "2002-05-14 16:00:00-04:00",
+   "earnings_sha256": "64abe80fab1ad22901e6d3428996ee28fe71a16d1529aae464a1f3290e89fbfa"
+  },
+  "AEHR": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "eea9ba042c39ab1bcade05dde2b03ed9d9693843e1dc13380a3c55713805a29b",
+   "earnings_rows": 75,
+   "earnings_first": "1999-02-27 19:00:00-05:00",
+   "earnings_sha256": "6e6d86f139139f01b0f5b60d04ebc73903719920e664e7ea2b2eb17cb9fc7302"
+  },
+  "QRVO": {
+   "rows": 1,
+   "first": "2026-10-02",
+   "missing": [
+    "2026-10-05",
+    "2026-10-06",
+    "2026-10-07",
+    "2026-10-08",
+    "2026-10-09",
+    "2026-10-12",
+    "2026-10-13",
+    "2026-10-14",
+    "2026-10-15",
+    "2026-10-16",
+    "2026-10-19",
+    "2026-10-20",
+    "2026-10-21",
+    "2026-10-22",
+    "2026-10-23",
+    "2026-10-26",
+    "2026-10-27",
+    "2026-10-28",
+    "2026-10-29",
+    "2026-10-30",
+    "2026-11-02",
+    "2026-11-03",
+    "2026-11-04",
+    "2026-11-05",
+    "2026-11-06",
+    "2026-11-09",
+    "2026-11-10",
+    "2026-11-11",
+    "2026-11-12",
+    "2026-11-13",
+    "2026-11-16",
+    "2026-11-17",
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-27"
+   ],
+   "extra": [],
+   "sha256": "25be656dfd2927a8c6d9f75e50b0c591af2d6fcc0ee30f337ae99799451cfb5c",
+   "earnings_rows": 1,
+   "earnings_first": "2026-11-09 15:00:00-05:00",
+   "earnings_sha256": "12782b2417e004b3d9449b37b85c22784e5910327efca1e4cf754c120f9a90aa"
+  },
+  "VRT": {
+   "rows": 2092,
+   "first": "2018-08-02",
+   "missing": [],
+   "extra": [],
+   "sha256": "885d782b91693fe8b1a9bfd8792cf152eb9b1fb619d7de99e7dd2b1135b98eca",
+   "earnings_rows": 27,
+   "earnings_first": "2020-05-05 18:00:00-04:00",
+   "earnings_sha256": "60861f123ceeaf53da96effaf0764caafbefed3457c85ccd85601bfdd340af01"
+  },
+  "BE": {
+   "rows": 2098,
+   "first": "2018-07-25",
+   "missing": [],
+   "extra": [],
+   "sha256": "6485366d824a4cb769971edd600c5fde40dd3c28c4f328acca5bd4dce4647ee0",
+   "earnings_rows": 33,
+   "earnings_first": "2018-11-06 14:00:00-05:00",
+   "earnings_sha256": "31f70f03e14f9da7f0279984d789ac3b7d60a2528b3282d8f8a8f4a209413fa7"
+  },
+  "STLD": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "68d983d4710a1c06549c135b6a557b38991095818d5dfef3a82e7366d9ce05e5",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-16 19:00:00-04:00",
+   "earnings_sha256": "72b4598a1b9537fc66d692008e920604a65b7da17c18aa158040487e283fcb6c"
+  },
+  "FCX": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "8ae6115b68e6b6c08775b7d765bda4f9c8a2851b70a0df1331fb77c9720eb3a7",
+   "earnings_rows": 99,
+   "earnings_first": "2002-04-18 08:00:00-04:00",
+   "earnings_sha256": "42392230973eb94c73947bec1aade01d4dee847d284aaf6e8db8ee78b97226ae"
+  },
+  "MRNA": {
+   "rows": 2004,
+   "first": "2018-12-07",
+   "missing": [],
+   "extra": [],
+   "sha256": "3178006aaadba6321471f734e385080f0f9853f50768556f7a6a4e6cb217d317",
+   "earnings_rows": 32,
+   "earnings_first": "2019-03-13 16:00:00-04:00",
+   "earnings_sha256": "6ee0445a19af05841f38086a4808d121ca77e0867950fd11aa8c34c94119575c"
+  },
+  "AMZN": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "489b2cac01cd84cc2aba5c98fd25201eb1071c2bb66c7b141836bc0f62974ea5",
+   "earnings_rows": 99,
+   "earnings_first": "2002-07-23 17:00:00-04:00",
+   "earnings_sha256": "2b39d1a1d3f37eeb5e953d475bf0f6071b5e630efd954285304d483928ee0666"
+  },
+  "TSLA": {
+   "rows": 4130,
+   "first": "2010-06-29",
+   "missing": [],
+   "extra": [],
+   "sha256": "cec1d5dab9ee2289af0b1147b5cab83dff570d53651ee2dfecc660cfd7ef38cd",
+   "earnings_rows": 65,
+   "earnings_first": "2010-11-09 16:00:00-05:00",
+   "earnings_sha256": "636f0cfa2c470bce25181885c51fee2a20754837111a33ce175b34a1e272e873"
+  },
+  "GOOGL": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "78f7ca5623aeb23fa0dbcf1a673957dd310ef882d122cdbd0dea9c9c537c0c77",
+   "earnings_rows": 89,
+   "earnings_first": "2004-10-21 16:00:00-04:00",
+   "earnings_sha256": "0b175b323d2920cd9a63a2edd7a801d1817e8478dea3eba7a3e9dcd24102dd60"
+  },
+  "META": {
+   "rows": 3653,
+   "first": "2012-05-18",
+   "missing": [],
+   "extra": [],
+   "sha256": "99182ec5a25069736fb29ee39afd3e7a774ef159e0e3f0d98ba771e3ed5b32a8",
+   "earnings_rows": 58,
+   "earnings_first": "2012-07-26 16:00:00-04:00",
+   "earnings_sha256": "52f9112e9aabcf83cf581f15d3dadb9fdc3f5e086894322e318fc88437ccf372"
+  },
+  "NFLX": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "1b01329e2784e8bde4122eb6e83af363a928710bcee25802705b10d3072f52b1",
+   "earnings_rows": 98,
+   "earnings_first": "2002-07-24 16:00:00-04:00",
+   "earnings_sha256": "5971a25471e848d817f30e0c4e53fd082fb4959ab5ab8fe614c095b810c7f1f5"
+  },
+  "SPY": {
+   "rows": 4252,
+   "first": "2010-01-04",
+   "missing": [],
+   "extra": [],
+   "sha256": "3627eec450449d950103130367245b1254bc8489c27247831527af5f76802d43"
+  }
+ }
+}
