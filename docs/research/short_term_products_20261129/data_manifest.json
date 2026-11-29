@@ -1,0 +1,61 @@
+{
+  "source": "Yahoo Finance via yfinance",
+  "fetched_at_utc": "2026-11-29T10:35:01.738845+00:00",
+  "params": {
+    "auto_adjust": false,
+    "back_adjust": false,
+    "repair": false,
+    "actions": true,
+    "prepost": false
+  },
+  "price_basis": "split-adjusted OHLC, not dividend-adjusted",
+  "window": [
+    "2010-03-11",
+    "2026-11-27"
+  ],
+  "symbols": {
+    "TQQQ": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "b2b9231a89e669109351b691eb94cbec203dca5f39f837793efcbb2def6ec1e7"
+    },
+    "SOXL": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "2e0bd86d2560eafdcbd59616f714f55f75f35e44a4545789444c9042ddceacf5"
+    },
+    "QLD": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "46e0cfb951bfeac654c2bc17eca7c0f1e75e7f840bd5fe66dc467889c16f937d"
+    },
+    "UPRO": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "6ee4f021e9972a4eb32343eb771c6c5a202a159fba71c73cf7330f1b2e776f01"
+    },
+    "QQQ": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "4beae09bf1c158e7a4628c7c7a4b80fd3c661474746581040958aec77edbc91c"
+    },
+    "SOXX": {
+      "rows": 4206,
+      "first": "2010-03-11",
+      "last": "2026-11-27",
+      "sha256": "13a2f2af9b819e7e49cd3956fd32561ea2787177849827d038e6f20772c467ad"
+    }
+  },
+  "versions": {
+    "pandas": "3.0.5",
+    "numpy": "2.5.3",
+    "yfinance": "1.8.0",
+    "exchange-calendars": "4.13.3"
+  },
+  "protocol_sha256": "ee70beb28cf49addda1961aaf84cfdf1ecec61b974043154031f5a527d7fd3bf"
+}
