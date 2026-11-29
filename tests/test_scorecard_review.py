@@ -81,6 +81,7 @@ def app_definitions():
         "get_fin_meta_parts", "get_fin_latest_record", "_valuation_missing",
         "_merge_missing_valuation_fields", "build_valuation_fields_from_fin_meta",
         "render_precision_scorecard", "build_pre_buy_final_checks",
+        "_leveraged_final_check_row", "_select_pre_buy_final_verdict",  # split out 2026-11-30
     }
     tree = ast.parse(APP_PATH.read_text(encoding="utf-8-sig"))
     nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
