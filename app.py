@@ -378,6 +378,7 @@ from stock_lab_core.decision_inputs import prepare_decision_price_inputs, prepar
 from stock_lab_core.decision_quote_eligibility import prepare_eligible_live_context as apply_live_price_with_indicators
 from stock_lab_core.decision_signals import build_entry_signal_context
 from stock_lab_core.decision_finalization import finalize_decision_sizing
+from stock_lab_core.decision_context import checked_decision_context
 from stock_lab_core.decision_smc import build_decision_smc_context
 from stock_lab_core.leveraged_watch import build_leveraged_watch_rows
 from stock_lab_core.quote_html import read_quote_html
@@ -17049,10 +17050,58 @@ def calc_scores_and_decision(name, ticker, is_etf, asset_class, df, my_price, ha
         decision_outcome = mark_macro_unknown_reasons(decision_outcome)
         dec, col = decision_outcome.label, decision_outcome.color
 
+    _decision_context = checked_decision_context({
+        "_atr": _atr, "_entry_risk_code": _entry_risk_code, "_entry_risk_label": _entry_risk_label, "_fmr": _fmr,
+        "_holding_risk_code": _holding_risk_code, "_holding_risk_label": _holding_risk_label, "_mp": _mp,
+        "_sd_reasons_t": _sd_reasons_t, "_single_day_only_entry_risk": _single_day_only_entry_risk,
+        "adj_tech_score": adj_tech_score, "app_mode": app_mode, "asset_class": asset_class,
+        "buy_amount": buy_amount, "core_dca_context": core_dca_context, "core_dca_rate": core_dca_rate,
+        "cur_p": cur_p, "curr_w": curr_w, "current_dd": current_dd, "daily_close": daily_close, "day_ret": day_ret,
+        "day_ret_label": day_ret_label, "decision_outcome": decision_outcome, "df": df, "eff_total": eff_total,
+        "effective_bucket": effective_bucket, "ext_event": ext_event, "ext_structure": ext_structure,
+        "fin_score": fin_score, "fvg_info": fvg_info, "grade": grade, "has_pos": has_pos,
+        "indicator_data_issue": indicator_data_issue, "int_event": int_event, "int_structure": int_structure,
+        "is_52w_breakout": is_52w_breakout, "is_breakout_extreme": is_breakout_extreme,
+        "is_breakout_normal": is_breakout_normal, "is_capitulation_selloff": is_capitulation_selloff,
+        "is_clean_leader_entry": is_clean_leader_entry, "is_concentrated_upper_wait": is_concentrated_upper_wait,
+        "is_core_dca_allowed": is_core_dca_allowed, "is_core_etf": is_core_etf, "is_early_entry": is_early_entry,
+        "is_etf": is_etf, "is_etf_accumulation_ok": is_etf_accumulation_ok,
+        "is_exception_entry": is_exception_entry, "is_free": is_free,
+        "is_holding_upper_pullback_wait": is_holding_upper_pullback_wait,
+        "is_leveraged_daily_drop": is_leveraged_daily_drop,
+        "is_leveraged_dca_conditional": is_leveraged_dca_conditional,
+        "is_leveraged_dca_wait_high": is_leveraged_dca_wait_high,
+        "is_leveraged_or_inverse": is_leveraged_or_inverse, "is_live_gap_shock": is_live_gap_shock,
+        "is_quality_recovery_candidate": is_quality_recovery_candidate,
+        "is_quality_recovery_scout": is_quality_recovery_scout,
+        "is_quality_recovery_watch": is_quality_recovery_watch,
+        "is_stock_add_on_strength": is_stock_add_on_strength,
+        "is_structure_damage_entry_risk": is_structure_damage_entry_risk, "is_tdf_or_fund": is_tdf_or_fund,
+        "is_zero_target_holding": is_zero_target_holding, "last": last, "last_volume": last_volume,
+        "leveraged_drop_ret": leveraged_drop_ret, "liq_state": liq_state, "live_gap_move": live_gap_move,
+        "live_price_used": live_price_used, "live_rebound_holding_label": live_rebound_holding_label,
+        "live_rebound_holding_note": live_rebound_holding_note, "live_rebound_label": live_rebound_label,
+        "live_rebound_note": live_rebound_note, "live_ref_ret": live_ref_ret, "ma20_now": ma20_now,
+        "ma5_now": ma5_now, "macd_s": macd_s, "macd_state": macd_state,
+        "macro_missing_components": macro_missing_components, "macro_state": macro_state, "main_score": main_score,
+        "mfi_now": mfi_now, "mfi_s": mfi_s, "my_price": my_price, "pct_b_now": pct_b_now, "pd_zone": pd_zone,
+        "position_context": position_context, "price_vs_avg": price_vs_avg, "regular_day_ret": regular_day_ret,
+        "ret_1m": ret_1m, "ret_3m": ret_3m, "ret_6m": ret_6m, "rr_ratio": rr_ratio, "rr_stop_atr": rr_stop_atr,
+        "rr_stop_source": rr_stop_source, "rr_target_is_projection": rr_target_is_projection,
+        "rr_target_price": rr_target_price, "rr_target_source": rr_target_source, "rr_tp1_price": rr_tp1_price,
+        "rr_tp2_price": rr_tp2_price, "rr_tp3_price": rr_tp3_price, "rs_label": rs_label, "rs_s": rs_s,
+        "rs_slope_label": rs_slope_label, "rs_slope_s": rs_slope_s, "rs_slope_val": rs_slope_val,
+        "rsi_now": rsi_now, "rt_macd_label": rt_macd_label, "safety_state": safety_state,
+        "sector_flow_state": sector_flow_state, "short_history": short_history, "sizing_hint": sizing_hint,
+        "smc_action": smc_action, "smc_insight": smc_insight, "sqz_s": sqz_s, "sqz_status": sqz_status,
+        "t_score": t_score, "targ_w": targ_w, "tech_total": tech_total, "ticker": ticker, "trend": trend,
+        "trend_s": trend_s, "vol_ma20": vol_ma20, "vol_ratio": vol_ratio, "vol_valid_count": vol_valid_count,
+        "weight_gap": weight_gap,
+    })
     if isinstance(_observation_sink, dict):
         from stock_lab_core.market_guard_observation import capture_decision_branch_trace
-        _observation_sink.update(capture_decision_branch_trace(locals()))
-    return build_decision_result(locals())
+        _observation_sink.update(capture_decision_branch_trace(_decision_context))
+    return build_decision_result(_decision_context)
 
 TICKER_MAP = {
     "나스닥": ("379810.KS", True, "us_etf_nasdaq"), "QQQM": ("QQQM", True, "us_etf_nasdaq"), "QLD": ("QLD", True, "us_etf_nasdaq"), "TQQQ": ("TQQQ", True, "us_etf_nasdaq"),
@@ -19697,6 +19746,7 @@ def get_precision_build_info():
                         if name.startswith("stock_lab_core.account_performance") or name in {
                             "stock_lab_core.decision_priority", "stock_lab_core.decision_followup", "stock_lab_core.decision_inputs", "stock_lab_core.decision_signals", "stock_lab_core.leveraged_watch",
                             "stock_lab_core.decision_finalization",
+                            "stock_lab_core.decision_context",
                             "stock_lab_core.decision_smc",
                             "stock_lab_core.quote_html"})
     precision_build.MODULES = tuple(dict.fromkeys((*precision_build.MODULES, *registered)))
