@@ -65,6 +65,11 @@ def recover_tail(frame, ticker, result, *, now=None):
             row = bars.loc[at]
             o, h, l, c, v = (float(row[k]) for k in keys)
             if not all(math.isfinite(x) and x > 0 for x in (o, h, l, c)) or not math.isfinite(v) or v < 0:
+                frame.attrs.setdefault("daily_tail_attempt", {})["invalid_bar"] = {
+                    "date": str(at)[:10],
+                    "fields": [k for k, x in zip(keys, (o, h, l, c, v))
+                               if not math.isfinite(x) or (x <= 0 if k != "Volume" else x < 0)],
+                }
                 return reject("invalid_ohlcv")
             if not l <= min(o, c) <= max(o, c) <= h:
                 return reject("invalid_price_range")
