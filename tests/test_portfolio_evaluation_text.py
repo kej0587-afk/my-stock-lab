@@ -8,6 +8,7 @@ leverage on and off, concentration bands, and stress results with a gain and a l
 
 import ast
 from copy import deepcopy
+import re
 from functools import lru_cache
 from pathlib import Path
 import subprocess
@@ -20,6 +21,23 @@ from tests.test_portfolio_renderer_refactor import UI, freeze, report
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "d612bba6c98d84159c59adde89e3cf5a714fa8b5"
 NAME = "_render_portfolio_detailed_evaluation"
+
+
+# Approved wording change (2026-11-30 user decision): the volatility body sentence now agrees with
+# the title's grade and calls 약 16% a 참고 기준. Only that one sentence is masked on both sides;
+# every other call, number and threshold must still match the frozen renderer exactly.
+_OLD_VOL = re.compile(r"S&P500 장기 평균이 약 16%이므로, [^\n]*?은 시장 평균과 비교해 (낮은|높은) 수준입니다\.")
+_NEW_VOL = re.compile(r"연간 변동성은 (계산되지 않아 미확인입니다\.|[^\n]*?참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다\.\))")
+
+
+def mask_volatility_sentence(value):
+    if isinstance(value, str):
+        return _NEW_VOL.sub("<VOL>", _OLD_VOL.sub("<VOL>", value))
+    if isinstance(value, tuple):
+        return tuple(mask_volatility_sentence(item) for item in value)
+    if isinstance(value, list):
+        return [mask_volatility_sentence(item) for item in value]
+    return value
 
 
 def _node(text):
@@ -68,7 +86,7 @@ def test_blocks_identical_to_frozen_inline_renderer(app_module, kind, variant, r
     metrics = _metrics(kind, variant)
     before = _run(base_source(), app_module, metrics, reserve)
     after = _run((ROOT / "app.py").read_text(encoding="utf-8"), app_module, metrics, reserve)
-    assert freeze(after) == freeze(before)
+    assert mask_volatility_sentence(freeze(after)) == mask_volatility_sentence(freeze(before))
     assert len(after) >= 4
 
 
@@ -90,3 +108,31 @@ def test_text_module_is_pure_and_renderer_shrank():
     old, new = _node(base_source()), _node((ROOT / "app.py").read_text(encoding="utf-8"))
     assert old.end_lineno - old.lineno + 1 == 319
     assert new.end_lineno - new.lineno + 1 < 30
+
+
+@pytest.mark.parametrize("vol,level,expected", [
+    (16.3, "보통(균형형)", "연간 변동성은 16.3%로 참고 기준 약 16%와 유사한 수준이며, 현행 위험등급은 보통(균형형)입니다."),
+    (13.9, "보통(균형형)", "13.9%로 참고 기준 약 16%보다 낮은 수준이며, 현행 위험등급은 보통(균형형)입니다."),
+    (18.0, "보통(균형형)", "18.0%로 참고 기준 약 16%와 유사한 수준"),
+    (25.0, "높음(공격적)", "25.0%로 참고 기준 약 16%보다 높은 수준이며, 현행 위험등급은 높음(공격적)입니다."),
+])
+def test_volatility_sentence_agrees_with_grade(vol, level, expected):
+    from stock_lab_core.portfolio_evaluation_text import _volatility_reference_sentence
+    text = _volatility_reference_sentence(vol, level)
+    assert expected in text and "시장 평균과 비교해" not in text and "S&P500 장기 평균" not in text
+
+
+def test_volatility_sentence_missing_value_is_unconfirmed():
+    from stock_lab_core.portfolio_evaluation_text import _volatility_reference_sentence
+    assert _volatility_reference_sentence(np.nan, "-") == "연간 변동성은 계산되지 않아 미확인입니다."
+
+
+def test_prod_case_title_and_body_agree(app_module):
+    """11-29 23:37 KST prod: 16.3% titled 보통(균형형) but body said 시장 평균보다 높은. Now both say 보통/유사."""
+    metrics = _metrics("rich", "base")
+    metrics.update(portfolio_vol=16.3, portfolio_mdd=-21.1)
+    log = _run((ROOT / "app.py").read_text(encoding="utf-8"), app_module, metrics, 5.)
+    panel = next(str(call) for call in log if "변동성 16.3%" in str(call))
+    assert "변동성 16.3% (보통(균형형))" in panel
+    assert "참고 기준 약 16%와 유사한 수준이며, 현행 위험등급은 보통(균형형)입니다." in panel
+    assert "높은 수준" not in panel

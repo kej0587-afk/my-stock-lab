@@ -186,7 +186,8 @@ def test_portfolio_ui_values_figures_keys_and_state_are_identical(sources, app_m
     payload = report(kind)
     expected = run(sources[0], app_module, payload, detail=detail, ready=True, monthly=monthly)
     actual = run(sources[1], app_module, payload, detail=detail, ready=True, monthly=monthly)
-    assert freeze(actual) == freeze(expected)
+    from tests.test_portfolio_evaluation_text import mask_volatility_sentence  # approved 11-30 wording
+    assert mask_volatility_sentence(freeze(actual)) == mask_volatility_sentence(freeze(expected))
 
 
 def test_lazy_early_return_is_identical(sources, app_module):
