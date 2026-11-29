@@ -1,5 +1,11 @@
 # Stock Lab 전체 작업 지도
 
+## 2026-11-29 남은 문제 통합 · 빠졌던 속도 과제 복원
+
+1. **복원:** 11-26~27 속도 남은 일(재부팅 첫 실행 Yahoo 메타데이터·SEC 대기, 시황 조립·이력 저장 17~20초씩, 새 시황 빠른 요약 먼저 표시)을 다시 우선순위에 올림. 영역별 전체표는 HANDOFF 같은 날짜 섹션.
+2. **리팩토링 진행표:** 아래 '이후 리팩토링 후보' 표를 11-29 main(f3e448a) AST로 갱신. 300줄 넘는 함수가 아직 12개 이상이라 전면 분리는 미완료.
+3. **권장 순서:** 13:00ET 확인(11-30) → 시황 조립·저장 원인 → 빠른 요약 먼저 → 큰 함수 분리 → TQQQ 수치 검증 설계. Yahoo 메타데이터·공시 원문 보관은 사용자 결정 필요.
+
 ## 2026-11-29 단기매매 재설계 1단계 · SOXL 급락 반등
 
 1. **완료:** 사용자 네 기준 고정(=#108 20일최고종가/종가확인), 신규 신호 모의 기록 모듈·스크립트·읽기전용 화면(세 전략 구분, 수치는 급락반등만, 상품군 공통 기록항목). #108 전체이력 완전 재현, 4709/decision1674 통과. [기록](20261129_soxl_drop_rebound_forward.md).
@@ -714,16 +720,23 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 
 ## 이후 리팩토링 후보 선정 근거
 
-2026-11-21, `f915d5ee` 기준 AST로 최상위 함수를 측정했다. 줄 수는 책임 분리 후보를
-찾는 기준이고 실행시간 순위가 아니다. 중첩 함수나 앱 전체 블록 길이 순위도 아니다.
+2026-11-21 `f915d5ee` 기준으로 시작했고, 2026-11-29 `f3e448a` AST로 다시 쟀다. 줄 수는 책임 분리 후보를
+찾는 기준이고 실행시간 순위가 아니다.
 
-| 함수 | 파일 | 줄 수 | 분리 검토 방향 |
+| 함수 | 파일 | 줄 수 | 상태 · 다음 |
 | --- | --- | ---: | --- |
-| report_sections | stock_lab_core/report_evidence.py | 488 → 168 (11-27) | 블록 호출 순서·공유 상태 전달만 남음. 분리 종료 |
-| calc_scores_and_decision | app.py | 463 | 기존 helper 이후 남은 조합 책임; 판정 동등성 우선 |
-| render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분류 분리 완료. 남은 것은 시장 필터·요약카드·전광판 추가 UI |
-| build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 계산 근거와 설명 조합. 보유자산 행·위험지수 구성·위험 메모 분리 완료([기록](20261127_refactor_portfolio_asset_rows.md)) |
-| render_entry_execution_plan | app.py | 389 | 계획 근거와 표시 |
+| report_sections | stock_lab_core/report_evidence.py | 488 → 168 (11-27) | 분리 종료 |
+| render_today_unified_briefing_panel | app.py | 477 → 312 (11-28) | 보유자산·요약문 분리 완료. 남은 것은 화면 배치 |
+| render_entry_execution_plan | app.py | 434 → 282 (11-28) | 1·2·3차 행·표시문구 분리 완료. 남은 것은 상태·안내문 |
+| build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 보유자산 행·위험지수·위험 메모 분리 완료 |
+| render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
+| calc_scores_and_decision | app.py | 476 | 미착수. 판정 동등성 우선이라 별도 승인 범위 |
+| render_full_print_report | app.py | 387 | 미착수. 다음 후보(차트·표 생성부) |
+| build_fin_judgements | app.py | 368 | 미착수 |
+| _render_portfolio_risk_charts | app.py | 337 | 미착수. 다음 후보(차트 생성부) |
+| build_pre_buy_final_checks | app.py | 334 | 미착수(최종체크 근거 보존 작업과 겹침) |
+| _render_today_queue_tab, _render_portfolio_detailed_evaluation, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |
+| build_auto_market_memo, build_precision_narrative | stock_lab_core | 349, 347 | 미착수 |
 
 이 목록의 함수를 지금 동시에 옮기지 않는다. 해당 시점의 코드와 병목을 다시 확인해
 한 함수의 한 책임만 선택하고 관련 `scripts/check_refactor.py` 범위를 전후 실행한다.
