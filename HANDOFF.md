@@ -3,7 +3,7 @@
 ## 2026-11-29 단기매매 후속 2 · QLD 종료 · UPRO 모의 장부 · TQQQ/UPRO 자동 갱신 통합 (연구만)
 
 - 사용자 11-29 20:15 KST 결정. QLD는 `근거 부족` 종료(문서 보존, 장부·신호 없음). UPRO 모의 장부만(실전 허용 미승인). TQQQ를 기존 SOXL 예약에 통합.
-- **변경:** `scripts/mock_drop_ledger.py`(TQQQ·UPRO 공통, 종목별 독립 원장·재진입 제한·`app_status.csv`(앱 허용/보류+시장방어, 사람이 화면 보고 `--record`)), `tqqq_deep_drop_forward.py`는 이것으로 대체(미병합 PR 안에서). `docs/research/upro_drop_rebound_forward/` 신설. 테스트 `tests/test_mock_drop_ledger.py`(12). 예약 `SOXL 급락 반등 모의 원장 갱신` 프롬프트에 TQQQ·UPRO 단계 추가(일정·SOXL 단계 그대로).
+- **변경:** `scripts/mock_drop_ledger.py`(TQQQ·UPRO 공통, 종목별 독립 원장·재진입 제한·`app_status.csv`(앱 허용/보류+시장방어, 사람이 화면 보고 `--record`)), `tqqq_deep_drop_forward.py`는 이것으로 대체(미병합 PR 안에서). `docs/research/upro_drop_rebound_forward/` 신설. 테스트 `tests/test_mock_drop_ledger.py`(12). 예약: 기존 SOXL 예약은 프롬프트 수정이 도구로 불가해 같은 일정(화~토 07:17 KST)의 `SOXL·TQQQ·UPRO 급락 반등 모의 원장 갱신`(trig_01GKVWXqjCrVCvYjhdFvamN5)으로 교체하고 옛 예약(trig_01RqVXVbrtcpbAUj9hx1ykPA, 실행 이력 없음)은 삭제 → 예약은 1개. SOXL 단계 문구·재진입 제한 그대로, 종목별 실패 격리.
 
 | 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
 |---|---|---|---|---|
