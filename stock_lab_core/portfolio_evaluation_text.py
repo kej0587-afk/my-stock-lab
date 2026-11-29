@@ -13,6 +13,25 @@ from stock_lab_core.report_build import register_loaded_source
 register_loaded_source(__name__, __file__)
 
 
+VOLATILITY_REFERENCE_PCT = 16.0
+VOLATILITY_SIMILAR_BAND_PCT = 2.0
+
+
+def _volatility_reference_sentence(vol_pct, vol_level):
+    """Body sentence that agrees with the title's risk grade (2026-11-30 user decision).
+
+    The grade (vol_level) comes from the unchanged thresholds above. 약 16% is a fixed reference
+    for wording only, not a measured market average with a source date, so it is called 참고 기준.
+    Within ±2%p of it reads "유사한"; this band affects wording only, never the grade or any score.
+    """
+    if not np.isfinite(vol_pct):
+        return "연간 변동성은 계산되지 않아 미확인입니다."
+    gap = vol_pct - VOLATILITY_REFERENCE_PCT
+    relation = "와 유사한" if abs(gap) <= VOLATILITY_SIMILAR_BAND_PCT else ("보다 낮은" if gap < 0 else "보다 높은")
+    return (f"연간 변동성은 {vol_pct:.1f}%로 참고 기준 약 {VOLATILITY_REFERENCE_PCT:.0f}%{relation} 수준이며, "
+            f"현행 위험등급은 {vol_level}입니다. (참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다.)")
+
+
 def detailed_evaluation_blocks(metrics, reserve_target_weight):
     """Ordered (kind, text) blocks; kind is warning, info, html or caption."""
     blocks = []
@@ -114,7 +133,7 @@ def detailed_evaluation_blocks(metrics, reserve_target_weight):
 
 **변동성 {_vol_str} ({_vol_level}) / MDD {_mdd_str} ({_mdd_level})**
 
-변동성은 "이 포트가 얼마나 흔들리는지"입니다. S&P500 장기 평균이 약 16%이므로, {_vol_str}은 시장 평균과 비교해 {"낮은" if np.isfinite(_pvol) and _pvol < 16 else "높은"} 수준입니다.
+변동성은 "이 포트가 얼마나 흔들리는지"입니다. {_volatility_reference_sentence(_pvol, _vol_level)}
 
 MDD는 "분석기간 중 고점에서 얼마까지 빠졌나"입니다. {_mdd_str}은 현재 구간에서 최대 {abs(_pmdd):.1f}% 하락을 겪었다는 뜻입니다.{"  평균 낙폭은 " + f"{_avg_dd:.1f}%" if np.isfinite(_avg_dd) else ""}{"이고, MDD 후 회복에 " + _rec_str + " 걸렸습니다." if np.isfinite(_rec) else "."}
 
