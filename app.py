@@ -4883,6 +4883,150 @@ def get_financial_profile_from_fin(fin, latest_a=None, latest_q=None):
             return value
     return "general"
 
+def _build_annual_fin_judgements(*, annual, latest_a, rev_growth, prev_rev_growth, op_growth, net_growth, ocf_growth,
+                                 cash_growth, equity_growth, liability_growth, order_profile, op_margin_min,
+                                 debt_limit, revenue_drop_limit, high_growth_min, op_growth_min, scale_floor):
+    """Annual judgements (3-year trend, growth, profitability, cash, debt, hard risk), in display order.
+    Moved verbatim from build_fin_judgements (2026-11-29); thresholds arrive already set for the
+    order-based / financial-business profile."""
+    annual_j = {}
+
+    revenues = [r.get("revenue") for r in annual[-3:]]
+    op_incomes = [r.get("op_income") for r in annual[-3:]]
+    avg_revenue = np.nanmean([x for x in revenues if finite_num(x)]) if any(finite_num(x) for x in revenues) else np.nan
+
+    if len(revenues) >= 3 and all(finite_num(x) for x in revenues):
+        if revenues[0] < revenues[1] < revenues[2]:
+            annual_j["annual_3y_revenue_uptrend"] = judge_text("💎", "⚠️", "3년연속우상향", "최근 3개년 매출이 연속 증가")
+        elif order_profile and revenues[2] > revenues[0] and revenues[2] >= revenues[1] * 0.9:
+            annual_j["annual_3y_revenue_uptrend"] = judge_text("✅", "⚠️", "3년연속우상향", "수주형 완화 기준 통과")
+        else:
+            annual_j["annual_3y_revenue_uptrend"] = judge_text("⚠️", "⚠️", "3년연속우상향", "최근 3개년 매출 연속 증가 실패")
+    else:
+        annual_j["annual_3y_revenue_uptrend"] = "➖ 3년연속우상향: 데이터 부족"
+
+    if len(op_incomes) >= 3 and all(finite_num(x) for x in op_incomes):
+        if op_incomes[0] < op_incomes[1] < op_incomes[2]:
+            annual_j["annual_op_income_uptrend"] = "💎 영업이익우상향: 최근 3개년 영업이익 연속 증가"
+        elif latest_a.get("op_income", np.nan) > 0 and (order_profile or finite_num(op_growth) and op_growth >= 0):
+            annual_j["annual_op_income_uptrend"] = "✅ 영업이익우상향: 최근 영업이익 양호"
+        else:
+            annual_j["annual_op_income_uptrend"] = "⚠️ 영업이익우상향: 영업이익 추세 둔화"
+    else:
+        annual_j["annual_op_income_uptrend"] = "➖ 영업이익우상향: 데이터 부족"
+
+    if (finite_num(rev_growth) and rev_growth >= high_growth_min) or (finite_num(op_growth) and op_growth >= op_growth_min) or (finite_num(latest_a.get("op_margin")) and latest_a.get("op_margin") >= op_margin_min + 4):
+        annual_j["annual_recent_high_growth"] = f"✅ 최근고성장: 매출성장 {fmt_pct(rev_growth)}, 영업이익성장 {fmt_pct(op_growth)}"
+    else:
+        annual_j["annual_recent_high_growth"] = f"⚠️ 최근고성장: 고성장 기준 미달, 매출성장 {fmt_pct(rev_growth)}"
+
+    annual_j["annual_profitability_good"] = (
+        f"✅ 수익성 양호: 영업이익률 {fmt_pct(latest_a.get('op_margin'))}"
+        if finite_num(latest_a.get("op_margin")) and latest_a.get("op_margin") >= op_margin_min and latest_a.get("net_income", 0) >= 0
+        else f"⚠️ 수익성 양호: 영업이익률 {fmt_pct(latest_a.get('op_margin'))}"
+    )
+
+    annual_j["annual_ocf_strength"] = (
+        f"✅ 영업현금흐름 양호: OCF {fmt_num(latest_a.get('ocf'))}"
+        if finite_num(latest_a.get("ocf")) and latest_a.get("ocf") > 0
+        else f"❌ 영업현금흐름 양호: OCF {fmt_num(latest_a.get('ocf'))}"
+    )
+
+    annual_j["annual_recent_revenue_growth"] = (
+        f"✅ 최근매출증가: 전년 대비 {fmt_pct(rev_growth)}"
+        if finite_num(rev_growth) and rev_growth > 0
+        else f"⚠️ 최근매출증가: 전년 대비 {fmt_pct(rev_growth)}"
+    )
+
+    annual_j["annual_net_income_positive"] = (
+        f"✅ 순이익흑자: 순이익 {fmt_num(latest_a.get('net_income'))}"
+        if finite_num(latest_a.get("net_income")) and latest_a.get("net_income") > 0
+        else f"❌ 순이익흑자: 순이익 {fmt_num(latest_a.get('net_income'))}"
+    )
+
+    annual_j["annual_cash_increase"] = (
+        f"✅ 현금증가: 현금성자산 증가율 {fmt_pct(cash_growth)}"
+        if finite_num(cash_growth) and cash_growth > 0
+        else ("➖ 현금증가: 현금성자산 데이터 부족" if not finite_num(cash_growth) else f"⚠️ 현금증가: 현금성자산 증가율 {fmt_pct(cash_growth)}")
+    )
+
+    cash_buffer_ratio = calc_ratio(latest_a.get("cash"), latest_a.get("revenue"))
+    annual_j["annual_cash_buffer"] = (
+        f"✅ 현금확보(유지): 현금/매출 {fmt_pct(cash_buffer_ratio)}"
+        if (finite_num(cash_buffer_ratio) and cash_buffer_ratio >= 8) or (finite_num(latest_a.get("ocf")) and latest_a.get("ocf") > 0)
+        else f"⚠️ 현금확보(유지): 현금/매출 {fmt_pct(cash_buffer_ratio)}"
+    )
+
+    annual_j["annual_equity_growth"] = (
+        f"✅ 자본증가: 자본 증가율 {fmt_pct(equity_growth)}"
+        if finite_num(equity_growth) and equity_growth >= 0
+        else f"⚠️ 자본증가: 자본 증가율 {fmt_pct(equity_growth)}"
+    )
+
+    annual_j["annual_debt_stability"] = (
+        f"✅ 부채안정: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
+        if finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") <= debt_limit
+        else f"⚠️ 부채안정: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
+    )
+
+    annual_j["annual_average_scale_maintained"] = (
+        f"✅ 평균규모유지: 최근 매출 {fmt_num(latest_a.get('revenue'))}, 3년 평균 {fmt_num(avg_revenue)}"
+        if finite_num(avg_revenue) and finite_num(latest_a.get("revenue")) and latest_a.get("revenue") >= avg_revenue * scale_floor
+        else f"⚠️ 평균규모유지: 최근 매출 {fmt_num(latest_a.get('revenue'))}, 3년 평균 {fmt_num(avg_revenue)}"
+    )
+
+    annual_j["annual_growth_slowdown"] = (
+        f"⚠️ 성장둔화: 최근 성장률 {fmt_pct(rev_growth)}, 직전 성장률 {fmt_pct(prev_rev_growth)}"
+        if finite_num(rev_growth) and finite_num(prev_rev_growth) and rev_growth < prev_rev_growth - 10 and rev_growth < 5
+        else f"✅ 성장둔화: 뚜렷한 둔화 없음, 최근 성장률 {fmt_pct(rev_growth)}"
+    )
+
+    annual_j["annual_scale_loss"] = (
+        f"❌ 매출규모감소: 매출 증가율 {fmt_pct(rev_growth)}"
+        if finite_num(rev_growth) and rev_growth <= revenue_drop_limit
+        else f"✅ 매출규모감소: 급격한 매출 감소 없음, 증가율 {fmt_pct(rev_growth)}"
+    )
+
+    annual_j["annual_body_decline"] = (
+        f"❌ 체력감소: 순이익성장 {fmt_pct(net_growth)}, OCF성장 {fmt_pct(ocf_growth)}"
+        if finite_num(net_growth) and finite_num(ocf_growth) and net_growth < 0 and ocf_growth < 0
+        else f"✅ 체력감소: 순이익/OCF 동반 악화 아님"
+    )
+
+    annual_j["annual_margin_quality"] = (
+        f"✅ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}"
+        if finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
+        else f"⚠️ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}"
+    )
+
+    annual_j["annual_roe_quality"] = (
+        f"✅ ROE양호: ROE {fmt_pct(latest_a.get('roe'))}"
+        if finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 6
+        else f"⚠️ ROE양호: ROE {fmt_pct(latest_a.get('roe'))}"
+    )
+
+    annual_j["annual_debt_ratio_quality"] = (
+        f"✅ 부채비율품질: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}, 부채증가율 {fmt_pct(liability_growth)}"
+        if finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") <= debt_limit
+        else f"⚠️ 부채비율품질: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
+    )
+
+    hard_risk = (
+        finite_num(latest_a.get("net_income")) and latest_a.get("net_income") < 0 and
+        finite_num(latest_a.get("ocf")) and latest_a.get("ocf") < 0
+    ) or (
+        finite_num(latest_a.get("equity")) and latest_a.get("equity") <= 0
+    ) or (
+        finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") >= 500
+    )
+
+    annual_j["annual_hard_risk"] = (
+        "🚨 하드리스크: 순이익 적자와 영업현금흐름 적자 또는 자본잠식/초고부채"
+        if hard_risk else "✅ 하드리스크: 핵심 하드리스크 미발생"
+    )
+    return annual_j
+
+
 def _build_quarter_fin_judgements(latest_q, q_rev_growth, q_op_growth, q_ocf_growth, q_equity_growth,
                                   order_profile, q_margin_min, q_debt_limit):
     """Latest single-quarter judgements, in display order. Moved verbatim from build_fin_judgements
@@ -5094,140 +5238,24 @@ def build_fin_judgements(fin: dict, order_profile: bool = False):
         revenue_drop_limit = -20
         scale_floor = 0.80
 
-    annual_j = {}
-
-    revenues = [r.get("revenue") for r in annual[-3:]]
-    op_incomes = [r.get("op_income") for r in annual[-3:]]
-    avg_revenue = np.nanmean([x for x in revenues if finite_num(x)]) if any(finite_num(x) for x in revenues) else np.nan
-
-    if len(revenues) >= 3 and all(finite_num(x) for x in revenues):
-        if revenues[0] < revenues[1] < revenues[2]:
-            annual_j["annual_3y_revenue_uptrend"] = judge_text("💎", "⚠️", "3년연속우상향", "최근 3개년 매출이 연속 증가")
-        elif order_profile and revenues[2] > revenues[0] and revenues[2] >= revenues[1] * 0.9:
-            annual_j["annual_3y_revenue_uptrend"] = judge_text("✅", "⚠️", "3년연속우상향", "수주형 완화 기준 통과")
-        else:
-            annual_j["annual_3y_revenue_uptrend"] = judge_text("⚠️", "⚠️", "3년연속우상향", "최근 3개년 매출 연속 증가 실패")
-    else:
-        annual_j["annual_3y_revenue_uptrend"] = "➖ 3년연속우상향: 데이터 부족"
-
-    if len(op_incomes) >= 3 and all(finite_num(x) for x in op_incomes):
-        if op_incomes[0] < op_incomes[1] < op_incomes[2]:
-            annual_j["annual_op_income_uptrend"] = "💎 영업이익우상향: 최근 3개년 영업이익 연속 증가"
-        elif latest_a.get("op_income", np.nan) > 0 and (order_profile or finite_num(op_growth) and op_growth >= 0):
-            annual_j["annual_op_income_uptrend"] = "✅ 영업이익우상향: 최근 영업이익 양호"
-        else:
-            annual_j["annual_op_income_uptrend"] = "⚠️ 영업이익우상향: 영업이익 추세 둔화"
-    else:
-        annual_j["annual_op_income_uptrend"] = "➖ 영업이익우상향: 데이터 부족"
-
-    if (finite_num(rev_growth) and rev_growth >= high_growth_min) or (finite_num(op_growth) and op_growth >= op_growth_min) or (finite_num(latest_a.get("op_margin")) and latest_a.get("op_margin") >= op_margin_min + 4):
-        annual_j["annual_recent_high_growth"] = f"✅ 최근고성장: 매출성장 {fmt_pct(rev_growth)}, 영업이익성장 {fmt_pct(op_growth)}"
-    else:
-        annual_j["annual_recent_high_growth"] = f"⚠️ 최근고성장: 고성장 기준 미달, 매출성장 {fmt_pct(rev_growth)}"
-
-    annual_j["annual_profitability_good"] = (
-        f"✅ 수익성 양호: 영업이익률 {fmt_pct(latest_a.get('op_margin'))}"
-        if finite_num(latest_a.get("op_margin")) and latest_a.get("op_margin") >= op_margin_min and latest_a.get("net_income", 0) >= 0
-        else f"⚠️ 수익성 양호: 영업이익률 {fmt_pct(latest_a.get('op_margin'))}"
-    )
-
-    annual_j["annual_ocf_strength"] = (
-        f"✅ 영업현금흐름 양호: OCF {fmt_num(latest_a.get('ocf'))}"
-        if finite_num(latest_a.get("ocf")) and latest_a.get("ocf") > 0
-        else f"❌ 영업현금흐름 양호: OCF {fmt_num(latest_a.get('ocf'))}"
-    )
-
-    annual_j["annual_recent_revenue_growth"] = (
-        f"✅ 최근매출증가: 전년 대비 {fmt_pct(rev_growth)}"
-        if finite_num(rev_growth) and rev_growth > 0
-        else f"⚠️ 최근매출증가: 전년 대비 {fmt_pct(rev_growth)}"
-    )
-
-    annual_j["annual_net_income_positive"] = (
-        f"✅ 순이익흑자: 순이익 {fmt_num(latest_a.get('net_income'))}"
-        if finite_num(latest_a.get("net_income")) and latest_a.get("net_income") > 0
-        else f"❌ 순이익흑자: 순이익 {fmt_num(latest_a.get('net_income'))}"
-    )
-
-    annual_j["annual_cash_increase"] = (
-        f"✅ 현금증가: 현금성자산 증가율 {fmt_pct(cash_growth)}"
-        if finite_num(cash_growth) and cash_growth > 0
-        else ("➖ 현금증가: 현금성자산 데이터 부족" if not finite_num(cash_growth) else f"⚠️ 현금증가: 현금성자산 증가율 {fmt_pct(cash_growth)}")
-    )
-
-    cash_buffer_ratio = calc_ratio(latest_a.get("cash"), latest_a.get("revenue"))
-    annual_j["annual_cash_buffer"] = (
-        f"✅ 현금확보(유지): 현금/매출 {fmt_pct(cash_buffer_ratio)}"
-        if (finite_num(cash_buffer_ratio) and cash_buffer_ratio >= 8) or (finite_num(latest_a.get("ocf")) and latest_a.get("ocf") > 0)
-        else f"⚠️ 현금확보(유지): 현금/매출 {fmt_pct(cash_buffer_ratio)}"
-    )
-
-    annual_j["annual_equity_growth"] = (
-        f"✅ 자본증가: 자본 증가율 {fmt_pct(equity_growth)}"
-        if finite_num(equity_growth) and equity_growth >= 0
-        else f"⚠️ 자본증가: 자본 증가율 {fmt_pct(equity_growth)}"
-    )
-
-    annual_j["annual_debt_stability"] = (
-        f"✅ 부채안정: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
-        if finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") <= debt_limit
-        else f"⚠️ 부채안정: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
-    )
-
-    annual_j["annual_average_scale_maintained"] = (
-        f"✅ 평균규모유지: 최근 매출 {fmt_num(latest_a.get('revenue'))}, 3년 평균 {fmt_num(avg_revenue)}"
-        if finite_num(avg_revenue) and finite_num(latest_a.get("revenue")) and latest_a.get("revenue") >= avg_revenue * scale_floor
-        else f"⚠️ 평균규모유지: 최근 매출 {fmt_num(latest_a.get('revenue'))}, 3년 평균 {fmt_num(avg_revenue)}"
-    )
-
-    annual_j["annual_growth_slowdown"] = (
-        f"⚠️ 성장둔화: 최근 성장률 {fmt_pct(rev_growth)}, 직전 성장률 {fmt_pct(prev_rev_growth)}"
-        if finite_num(rev_growth) and finite_num(prev_rev_growth) and rev_growth < prev_rev_growth - 10 and rev_growth < 5
-        else f"✅ 성장둔화: 뚜렷한 둔화 없음, 최근 성장률 {fmt_pct(rev_growth)}"
-    )
-
-    annual_j["annual_scale_loss"] = (
-        f"❌ 매출규모감소: 매출 증가율 {fmt_pct(rev_growth)}"
-        if finite_num(rev_growth) and rev_growth <= revenue_drop_limit
-        else f"✅ 매출규모감소: 급격한 매출 감소 없음, 증가율 {fmt_pct(rev_growth)}"
-    )
-
-    annual_j["annual_body_decline"] = (
-        f"❌ 체력감소: 순이익성장 {fmt_pct(net_growth)}, OCF성장 {fmt_pct(ocf_growth)}"
-        if finite_num(net_growth) and finite_num(ocf_growth) and net_growth < 0 and ocf_growth < 0
-        else f"✅ 체력감소: 순이익/OCF 동반 악화 아님"
-    )
-
-    annual_j["annual_margin_quality"] = (
-        f"✅ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}"
-        if finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
-        else f"⚠️ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}"
-    )
-
-    annual_j["annual_roe_quality"] = (
-        f"✅ ROE양호: ROE {fmt_pct(latest_a.get('roe'))}"
-        if finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 6
-        else f"⚠️ ROE양호: ROE {fmt_pct(latest_a.get('roe'))}"
-    )
-
-    annual_j["annual_debt_ratio_quality"] = (
-        f"✅ 부채비율품질: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}, 부채증가율 {fmt_pct(liability_growth)}"
-        if finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") <= debt_limit
-        else f"⚠️ 부채비율품질: 부채비율 {fmt_pct(latest_a.get('debt_ratio'))}"
-    )
-
-    hard_risk = (
-        finite_num(latest_a.get("net_income")) and latest_a.get("net_income") < 0 and
-        finite_num(latest_a.get("ocf")) and latest_a.get("ocf") < 0
-    ) or (
-        finite_num(latest_a.get("equity")) and latest_a.get("equity") <= 0
-    ) or (
-        finite_num(latest_a.get("debt_ratio")) and latest_a.get("debt_ratio") >= 500
-    )
-
-    annual_j["annual_hard_risk"] = (
-        "🚨 하드리스크: 순이익 적자와 영업현금흐름 적자 또는 자본잠식/초고부채"
-        if hard_risk else "✅ 하드리스크: 핵심 하드리스크 미발생"
+    annual_j = _build_annual_fin_judgements(
+        annual=annual,
+        latest_a=latest_a,
+        rev_growth=rev_growth,
+        prev_rev_growth=prev_rev_growth,
+        op_growth=op_growth,
+        net_growth=net_growth,
+        ocf_growth=ocf_growth,
+        cash_growth=cash_growth,
+        equity_growth=equity_growth,
+        liability_growth=liability_growth,
+        order_profile=order_profile,
+        op_margin_min=op_margin_min,
+        debt_limit=debt_limit,
+        revenue_drop_limit=revenue_drop_limit,
+        high_growth_min=high_growth_min,
+        op_growth_min=op_growth_min,
+        scale_floor=scale_floor,
     )
 
     quarter_j = _build_quarter_fin_judgements(latest_q, q_rev_growth, q_op_growth, q_ocf_growth, q_equity_growth,
