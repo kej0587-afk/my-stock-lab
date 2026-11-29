@@ -204,7 +204,10 @@ def analyze_market_memo(*args): return {"has_content": False}
     app.button(key="today_market_memo_auto_generate").click().run()
     assert not app.exception
     assert app.session_state["stock_count_used"] == 7
-    assert app.session_state["collected"] == {"include_news": True, "news_categories": ("조선", "금융·은행"), "news_per_category": 1}
+    collected = dict(app.session_state["collected"])
+    # Display-only interim summary hook (2026-11-29); it never changes collection arguments.
+    assert callable(collected.pop("on_prices_ready"))
+    assert collected == {"include_news": True, "news_categories": ("조선", "금융·은행"), "news_per_category": 1}
     app.checkbox(key="today_market_memo_include_market_rss").uncheck().run()
     assert app.multiselect(key="today_market_memo_story_categories").disabled
     app.button(key="today_market_memo_auto_generate").click().run()

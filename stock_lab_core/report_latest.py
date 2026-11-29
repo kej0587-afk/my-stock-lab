@@ -228,6 +228,12 @@ def last_report_caption(state):
     return f"마지막 시황 완성본: {_label(last)} · ‘시황’ 보기에서 바로 읽을 수 있습니다."
 
 
+def last_complete_label(state):
+    """Label (with its time) of the last complete report in this session, or ''."""
+    last = str(state.get(LAST_KEY) or "")
+    return _label(last) if is_complete_report(last) else ""
+
+
 def restored_notice(state):
     """Text for the banner while the restored copy is still the one on screen, else ''."""
     text = str(state.get(MEMO_KEY) or "")

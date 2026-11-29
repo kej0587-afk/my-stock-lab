@@ -306,6 +306,8 @@ def test_dart_transport_snapshot_identity_does_not_supply_financial_values(monke
     ("dart_corporate_mapping_api_error_020", "API 오류"),
     ("dart_no_reports", "정기보고서 없음"),
     ("dart_ticker_mapping_unavailable", "식별자 미연결"),
+    ("request_transport_error", "공식 출처 접속 실패(응답 없음)"),
+    ("request_timeout", "공식 원문 조회 시간초과"),
 ])
 def test_dart_failure_stage_is_visible_without_credentials(reason, expected):
     from stock_lab_core.earnings_pipeline import _source_reason
@@ -378,3 +380,22 @@ def test_accession_documents_are_reused_after_issuer_cache_expiry():
     urls = [call.args[0] for call in get.call_args_list]
     assert urls[-1].startswith("https://data.sec.gov/submissions/")
     sources.clear_cache()
+
+
+def test_dart_connection_failure_is_counted_by_exception_class_and_never_filled(monkeypatch):
+    """2026-11-29 prod: all 28 DART list requests failed before any response (transport error)."""
+    import hashlib
+    import requests
+    from stock_lab_core.performance import PerformanceTrace
+    from stock_lab_core.earnings_pipeline import _source_reason
+    sources.clear_cache()
+    auth = hashlib.sha256(b"\0test").hexdigest()
+    sources._cached(("dart_codes", auth), NOW, lambda: ({"123456": "00123456"}, {}))
+    get = Mock(side_effect=requests.ConnectionError("connection reset"))
+    with PerformanceTrace(scope="test") as trace:
+        collected = sources.collect_filing_earnings(["123456.KS"], NOW, sec_user_agent="", dart_api_key="test", get=get)
+    row = collected["sources"][0]
+    assert row["reason"] == "request_transport_error" and row["attempted"] is True
+    assert collected["events"] == [] and collected["results"] == []
+    assert trace.report()["transport_events"]["earnings_discovery.transport_class.ConnectionError"] == 1
+    assert _source_reason("123456.KS", dict(earnings_sources=[row])) == "공식 출처 접속 실패(응답 없음)"

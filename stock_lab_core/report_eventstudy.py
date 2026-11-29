@@ -1,5 +1,6 @@
 """Bounded official-result/event-calendar bridge; never fetch prices or results."""
 
+from datetime import date
 from functools import lru_cache
 import threading
 
@@ -29,13 +30,31 @@ def _exchange_schedule(market, start, end):
         return _exchange_schedule_cached(market, start, end)
 
 
-@lru_cache(maxsize=8)
+@lru_cache(maxsize=4)
 @timed_call("report_calendar", "exchange_calendar_build")
+def _wide_calendar_schedule(market, start, end):
+    """One exchange_calendars build per market and year span (each XKRX build took ~1 s on Cloud).
+
+    2026-11-29 prod: 21 builds for distinct (start, end) windows cost 22 s in one report.
+    Sessions do not depend on the requested bounds, so slicing one wide build returns the
+    same rows; tests compare slices with direct builds.
+    """
+    import exchange_calendars as calendars
+
+    return calendars.get_calendar(CALENDARS[market], start=start, end=end).schedule
+
+
+def _covering_bounds(start, end, today=None):
+    year = (today or date.today()).year
+    return f"{min(int(start[:4]), year - 2)}-01-01", f"{max(int(end[:4]), year + 1)}-12-31"
+
+
+@lru_cache(maxsize=64)
 def _exchange_schedule_cached(market, start, end):
     import exchange_calendars as calendars
 
-    raw = calendars.get_calendar(CALENDARS[market], start=start, end=end).schedule
-    frame = raw.loc[start:end, ["open", "close"]].rename(
+    raw = _wide_calendar_schedule(market, *_covering_bounds(start, end))
+    frame = raw.loc[start:end, ["open", "close"]].copy().rename(
         columns={"open": "market_open", "close": "market_close"})
     checked = _schedule(frame)
     if checked is None:
@@ -50,7 +69,12 @@ def _exchange_schedule_cached(market, start, end):
     return checked
 
 
-_exchange_schedule.cache_clear = _exchange_schedule_cached.cache_clear
+def _clear_exchange_schedules():
+    _exchange_schedule_cached.cache_clear()
+    _wide_calendar_schedule.cache_clear()
+
+
+_exchange_schedule.cache_clear = _clear_exchange_schedules
 
 
 def collect_event_study_context(context, now, *, window=5):

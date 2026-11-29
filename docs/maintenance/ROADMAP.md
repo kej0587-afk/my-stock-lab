@@ -16,6 +16,15 @@
 2. **결과:** TQQQ는 SOXL 규칙 복사(+0.02%/+0.47%)·변동성 환산·학습 최적 모두 대조군(+0.69%/+1.02%)보다 낫지 않음 → 허용 기준 근거 없음. TQQQ −30%는 관찰 후보(학습 7건). QLD·UPRO는 SOXL 규칙이 대조군보다 높으나 표본 34·48건.
 3. **사용자 결정 대기:** TQQQ 닫기/−30% 모의 원장, QLD·UPRO 지수 합성(2000·2008 포함) 장기 검증, 국내 레버리지·개별주 확장. 앱 규칙·점수·게이트·SOXL 원장 변경 없음.
 
+## 2026-11-29 시황 이력 저장 병목 수정 · 임시 요약 · 한국 공시 재현
+
+1. **원인(운영 측정):** 이력 저장 18.4초 중 16.05초가 거래소 달력 반복 생성(1회차 21회·22.1초). DB 저장·중복처리는 병목 아님, 조립 3.7초.
+2. **수정:** 시장별 달력 1회 생성·기간 슬라이스(87개 기간 동일, 같은 입력 24.4→1.6초). 새 시황 생성 중 임시 요약(완성본 아님, 저장 안 함). DART 접속 실패/시간초과 구분.
+3. **한국 공시:** 운영 2회 모두 DART 28건 접속 실패(원천 미수신) → 실제치 0. 값 대체 없음. [기록](20261129_report_persistence_speed.md).
+4. **운영 확인:** 21:04 Reboot, 이력 저장 18.44→2.17초, 임시 요약 18.5초 만에 표시, 한국 공시 연결 28개(간헐 접속 문제 확정).
+5. **리팩토링:** `render_full_print_report` 387→248줄(차트 → `full_print_report_figures`, 화면 동등성 테스트, 운영 인쇄 모드 21:21 KST 차트 5개·예외 0 확인). `calc_scores_and_decision`은 [설계·검증계획](20261129_calc_scores_structure_plan.md)만 제출.
+6. **다음:** `_render_portfolio_risk_charts` → `build_fin_judgements`. Yahoo·SEC 보관은 [비교 문서](20261129_yahoo_sec_storage_comparison.md)로 사용자 결정 대기.
+
 ## 2026-11-29 남은 문제 통합 · 빠졌던 속도 과제 복원
 
 1. **복원:** 11-26~27 속도 남은 일(재부팅 첫 실행 Yahoo 메타데이터·SEC 대기, 시황 조립·이력 저장 17~20초씩, 새 시황 빠른 요약 먼저 표시)을 다시 우선순위에 올림. 영역별 전체표는 HANDOFF 같은 날짜 섹션.
@@ -747,7 +756,7 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 보유자산 행·위험지수·위험 메모 분리 완료 |
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
 | calc_scores_and_decision | app.py | 476 | 미착수. 판정 동등성 우선이라 별도 승인 범위 |
-| render_full_print_report | app.py | 387 | 미착수. 다음 후보(차트·표 생성부) |
+| render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |
 | build_fin_judgements | app.py | 368 | 미착수 |
 | _render_portfolio_risk_charts | app.py | 337 | 미착수. 다음 후보(차트 생성부) |
 | build_pre_buy_final_checks | app.py | 334 | 미착수(최종체크 근거 보존 작업과 겹침) |
