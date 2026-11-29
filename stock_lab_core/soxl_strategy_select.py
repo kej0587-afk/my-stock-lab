@@ -11,14 +11,31 @@ from stock_lab_core.report_build import register_loaded_source
 
 register_loaded_source(__name__, __file__)
 
-SUPPORT = "SOXX 1시간 지지 반응 · SOXL 눌림 관찰"
-DROP = "SOXL 직전 20일 최고 종가 대비 −20% 급락 반등 연구"
-VOLUME = "거래량 돌파 후보"
+SUPPORT = "SOXX 1시간 지지 반응"
+DROP = "급락 반등 단기 스윙"
+VOLUME = "거래량 돌파"
 STRATEGIES = (SUPPORT, DROP, VOLUME)
 
+# Common record design for later products (user rule 4). Per-product entry/exit numbers are verified separately.
+PRODUCT_SCOPE = (
+    {"상품군": "SOXL", "급락 반등 단기 스윙": "수치 확정(2026-11-29) · 신규 신호 모의 기록", "다른 두 전략": "수치 미확정"},
+    {"상품군": "다른 레버리지 ETF(TQQQ 등)", "급락 반등 단기 스윙": "공통 기록 항목만 · 수치 미검증", "다른 두 전략": "수치 미검증"},
+    {"상품군": "일반 ETF", "급락 반등 단기 스윙": "공통 기록 항목만 · 수치 미검증", "다른 두 전략": "수치 미검증"},
+    {"상품군": "국내·미국 개별주", "급락 반등 단기 스윙": "공통 기록 항목만 · 수치 미검증", "다른 두 전략": "수치 미검증"},
+)
+RECORD_FIELDS = ("상품", "전략", "기준가", "신호일", "모의 진입가", "익절가", "손절가", "최대 보유일",
+                 "당시 앱 허용/보류와 이유", "결과(청산일·사유·비용 후 손익)")
+
 # Fixed research records (#108 protocol 5ada8a50, #110 phase 2). Not recomputed here.
+# 2026-11-29 the user fixed these four numbers for 급락 반등 단기 스윙 only (SOXL); other strategies/products stay unset.
 DROP_RULE = {"threshold": -0.20, "lookback": 20, "stop": -0.10, "targets": (0.10, 0.20), "max_hold": 10,
              "entry": "신호 종가 확인 다음 정규장 시가(+0.10% 슬리피지)"}
+DROP_RULE_LINES = (
+    "① 당일 제외 직전 20거래일 SOXL 정규장 최고 종가 대비 −20% 이하를 종가로 확인 → 다음 정규장 시가 모의 진입",
+    "② 같은 진입가·금액(1만 달러)으로 +10% 기본안 / +20% 비교안 동시 기록 · 손절 −10% · 진입일 포함 최대 10거래일, 미청산은 10번째 종가",
+    "③ 비용·슬리피지(매수·매도 각 0.10%, 수수료 각 0.05%)·갭(손절선 아래 시가는 시가 청산)·재진입 제한(진입일+9세션)은 #108 기준",
+    "④ 기준 확정 2026-11-29 · 신규 신호만 모의 기록(과거 비교·민감도는 #108·#114 재사용)",
+)
 DROP_PHASE2 = {"overlap": 16, "price_mismatch": 12, "missing": 4, "confirmed": 0, "independent": 0}
 
 
@@ -50,11 +67,12 @@ def drop_rebound_status(daily, *, gate_text):
            else f"다음 완료 일봉 종가가 그날 기준 직전 20일 최고 종가의 80% 이하인지 확인")
     prices = []
     if met:
-        prices = [{"항목": "가정 진입 기준", "가격": f"${last:,.2f}", "근거": "신호 종가 · 실제 연구 진입은 다음 시가"},
-                  {"항목": "가정 손절", "가격": f"${last * (1 + DROP_RULE['stop']):,.2f}", "근거": "진입가 −10% · 갭이면 시가 청산(최대손실 보장 아님)"}]
-        prices += [{"항목": f"가정 익절 +{int(t * 100)}%", "가격": f"${last * (1 + t):,.2f}", "근거": "진입가 기준"}
-                   for t in DROP_RULE["targets"]]
-        prices.append({"항목": "최대 보유", "가격": "-", "근거": "10거래일(진입일 포함) 뒤 종가 청산"})
+        # Targets/stop are fixed only after the next open fills; the signal close gives reference levels only.
+        prices = [{"항목": "모의 진입가", "가격": "다음 정규장 시가 대기", "근거": f"시가+0.10% · 참고: 신호 종가 ${last:,.2f}"},
+                  {"항목": "손절가 −10%", "가격": "진입가×0.90", "근거": f"참고(신호 종가 기준) ${last * (1 + DROP_RULE['stop']):,.2f} · 갭이면 시가 청산(최대손실 보장 아님)"}]
+        prices += [{"항목": f"익절가 +{int(t * 100)}%", "가격": f"진입가×{1 + t:.2f}",
+                    "근거": f"참고(신호 종가 기준) ${last * (1 + t):,.2f}"} for t in DROP_RULE["targets"]]
+        prices.append({"항목": "최대 보유", "가격": "-", "근거": "진입일 포함 10거래일 · 미청산은 10번째 종가 청산"})
     return {"met": met, "summary": summary, "next": nxt, "prices": prices, "gate": gate_text}
 
 
@@ -77,12 +95,15 @@ def volume_breakout_status(daily, *, gate_text):
 
 def strategy_rows():
     return [
-        {"전략": SUPPORT, "기준 종목·봉": "지지 확인 SOXX 60분 · 손익 계산 SOXL 60분/5분",
-         "검증 단계": "과거 60분 재생 있음(시장방어 과거 입력 미확보) · 독립 표본 0건"},
         {"전략": DROP, "기준 종목·봉": "SOXL 일봉 종가 · 2차 검증 SOXL 분봉",
-         "검증 단계": f"일봉 연구(#108·#114) · 2차 분봉 중첩 {DROP_PHASE2['overlap']}건 중 가격 불일치 "
+         "수치": "사용자 확정 2026-11-29: −20%(직전 20일 최고 종가)·+10/+20%·손절 −10%·최대 10거래일",
+         "검증 단계": f"일봉 연구(#108·#114) · 신규 신호 모의 기록 시작 · 2차 분봉 중첩 {DROP_PHASE2['overlap']}건 중 가격 불일치 "
                      f"{DROP_PHASE2['price_mismatch']}·결측 {DROP_PHASE2['missing']} → 순서 확정 {DROP_PHASE2['confirmed']}건, "
                      "2차 승률 미산출 · 독립 표본 0건"},
+        {"전략": SUPPORT, "기준 종목·봉": "지지 확인 SOXX 60분 · 손익 계산 SOXL 60분/5분",
+         "수치": "미확정 · 위 네 수치 적용 안 함",
+         "검증 단계": "과거 60분 재생 있음(시장방어 과거 입력 미확보) · 독립 표본 0건"},
         {"전략": VOLUME, "기준 종목·봉": "SOXL 일봉 거래량·패턴·매물대",
+         "수치": "미확정 · 위 네 수치 적용 안 함",
          "검증 단계": "진입·청산 규칙 및 성과 검증 전"},
     ]

@@ -25,8 +25,10 @@ def test_drop_rebound_met_shows_research_prices_only():
     s = ss.drop_rebound_status(daily(39.0), gate_text="g")
     assert s["met"] is True
     names = [p["항목"] for p in s["prices"]]
-    assert names == ["가정 진입 기준", "가정 손절", "가정 익절 +10%", "가정 익절 +20%", "최대 보유"]
-    assert s["prices"][1]["가격"] == "$35.10"
+    # 2026-11-29 user rule: entry is the next open, so targets/stop are formulas until it fills.
+    assert names == ["모의 진입가", "손절가 −10%", "익절가 +10%", "익절가 +20%", "최대 보유"]
+    assert s["prices"][0]["가격"] == "다음 정규장 시가 대기"
+    assert s["prices"][1]["가격"] == "진입가×0.90" and "$35.10" in s["prices"][1]["근거"]
 
 
 def test_short_history_is_not_a_signal():
@@ -43,4 +45,15 @@ def test_phase2_win_rate_stays_uncomputed():
     rows = {r["전략"]: r for r in ss.strategy_rows()}
     assert "순서 확정 0건" in rows[ss.DROP]["검증 단계"] and "2차 승률 미산출" in rows[ss.DROP]["검증 단계"]
     assert rows[ss.VOLUME]["검증 단계"] == "진입·청산 규칙 및 성과 검증 전"
+
+
+def test_three_strategies_named_apart_and_numbers_only_on_drop():
+    assert ss.STRATEGIES == ("SOXX 1시간 지지 반응", "급락 반등 단기 스윙", "거래량 돌파")
+    rows = {r["전략"]: r for r in ss.strategy_rows()}
+    assert "사용자 확정 2026-11-29" in rows[ss.DROP]["수치"]
+    assert rows[ss.SUPPORT]["수치"].startswith("미확정") and rows[ss.VOLUME]["수치"].startswith("미확정")
+    scope = {r["상품군"]: r for r in ss.PRODUCT_SCOPE}
+    assert scope["SOXL"]["급락 반등 단기 스윙"].startswith("수치 확정")
+    assert all("미검증" in r["급락 반등 단기 스윙"] for k, r in scope.items() if k != "SOXL")
+    assert "당시 앱 허용/보류와 이유" in ss.RECORD_FIELDS
     assert ss.DROP_PHASE2["confirmed"] == 0
