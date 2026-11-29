@@ -3,6 +3,7 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from stock_lab_core.report_build import register_loaded_source
+from stock_lab_core.performance import timed_call
 
 register_loaded_source(__name__, __file__)
 
@@ -83,6 +84,7 @@ def display_market_status(now, *, market=None):
     return (labels[market] if market in labels else " / ".join(labels.values())) + " 시간대"
 
 
+@timed_call("report_assembly", "report_mode")
 def report_mode(now, *, is_trading_day=None):
     # Missing quotes alone cannot establish a holiday.
     if is_trading_day is False:

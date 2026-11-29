@@ -16,6 +16,16 @@ from stock_lab_core.report_evidence import first, holding_reasons, is_held, reco
 from stock_lab_core.today_snapshot import _snapshot_location
 from stock_lab_core.report_history_store import ReportHistoryStoreError, validate_session
 from stock_lab_core.today_change_brief import merge_today_briefs
+from stock_lab_core.performance import _trace, count_event, measure
+
+
+def _count_payload_chars(name, value):
+    # Observation only: size in JSON characters, never content; skipped outside a measured run.
+    if _trace.get() is not None:
+        try:
+            count_event(name, len(json.dumps(value, ensure_ascii=False, default=str)))
+        except (TypeError, ValueError):
+            count_event(name + "_unmeasured")
 
 DEFAULT_PATH = Path(__file__).resolve().parents[1] / "cache" / "market_report_history.json"
 
@@ -183,72 +193,86 @@ def update_report_history(rows, sessions, *, owner_scope="", path=None, macro_da
         return dict(result, history_status="거래일/판정 자료 오류: 비교 저장 보류")
     local_available = True
     try:
-        saved = _load_local(location, owner_hash)
+        with measure("report_persistence", "history_local_load"):
+            saved = _load_local(location, owner_hash)
     except (OSError, ValueError, TypeError, KeyError):
         saved, local_available = {}, False
-    _repair_names(saved, current)
+    with measure("report_persistence", "history_repair_names"):
+        _repair_names(saved, current)
     remote_loaded = False
     if store is not None:
         try:
             if not owner_scope:
                 raise ReportHistoryStoreError("owner_scope_mismatch")
-            remote = store.load_sessions(dates, owner_scope=owner_scope)
+            with measure("report_persistence", "history_remote_load"):
+                remote = store.load_sessions(dates, owner_scope=owner_scope)
             if not isinstance(remote, dict) or any(validate_session(value) != k for k, value in remote.items()):
                 raise ReportHistoryStoreError("invalid_data")
+            count_event("report_history.remote_sessions_loaded", len(remote))
+            _count_payload_chars("report_history.remote_payload_chars", remote)
             # A local outage run may be newer than the last successful DB write.
-            for remote_key, value in remote.items():
-                briefs = merge_today_briefs(saved.get(remote_key, {}), value)
-                if remote_key not in saved or _run_time(value) >= _run_time(saved[remote_key]):
-                    saved[remote_key] = deepcopy(value)
-                if briefs:
-                    saved[remote_key]["today_briefs"] = briefs
-            _repair_names(saved, current)
+            with measure("report_persistence", "history_remote_merge"):
+                for remote_key, value in remote.items():
+                    briefs = merge_today_briefs(saved.get(remote_key, {}), value)
+                    if remote_key not in saved or _run_time(value) >= _run_time(saved[remote_key]):
+                        saved[remote_key] = deepcopy(value)
+                    if briefs:
+                        saved[remote_key]["today_briefs"] = briefs
+            with measure("report_persistence", "history_repair_names"):
+                _repair_names(saved, current)
             remote_loaded = True
         except Exception as exc:
             code = exc.code if isinstance(exc, ReportHistoryStoreError) else "store_unavailable"
             result.update(history_fallback=True, history_error=code)
     result["history_read_status"] = "loaded" if remote_loaded or local_available else "failed"
-    if safeguard_news is not None or any(session.get("safeguard_events") for session in saved.values()):
-        from stock_lab_core.market_safeguards import safeguard_events
-        from stock_lab_core.safeguard_history import merge_safeguard_history
+    with measure("report_persistence", "history_safeguard_merge"):
+        if safeguard_news is not None or any(session.get("safeguard_events") for session in saved.values()):
+            from stock_lab_core.market_safeguards import safeguard_events
+            from stock_lab_core.safeguard_history import merge_safeguard_history
 
-        at = _run_time(current)
-        previous_events = [event for session in saved.values() if _run_time(session) <= at
-                           for event in session.get("safeguard_events", [])]
-        current["safeguard_events"] = merge_safeguard_history(
-            safeguard_events(safeguard_news, at), previous_events, safeguard_session_days, at,
-            retain_without_calendar=True)
-        result["safeguard_events"] = deepcopy(current["safeguard_events"])
-    if public_market_evidence is not None or any(session.get("public_market_flows") for session in saved.values()):
-        from stock_lab_core.public_market_flow_history import saved_public_flow_history, validated_flow_snapshot
+            at = _run_time(current)
+            previous_events = [event for session in saved.values() if _run_time(session) <= at
+                               for event in session.get("safeguard_events", [])]
+            current["safeguard_events"] = merge_safeguard_history(
+                safeguard_events(safeguard_news, at), previous_events, safeguard_session_days, at,
+                retain_without_calendar=True)
+            result["safeguard_events"] = deepcopy(current["safeguard_events"])
+    with measure("report_persistence", "history_public_flow_merge"):
+        if public_market_evidence is not None or any(session.get("public_market_flows") for session in saved.values()):
+            from stock_lab_core.public_market_flow_history import saved_public_flow_history, validated_flow_snapshot
 
-        checked = market_evidence_checked_at or current["generated_at"]
-        archived = [session.get("public_market_flows") for session in saved.values()
-                    if _run_time(session) <= _run_time(current)]
-        previous = saved_public_flow_history([saved.get(key, {}).get("public_market_flows")], checked_at=checked)
-        snapshot = validated_flow_snapshot(public_market_evidence, checked_at=checked)
-        if snapshot is None and previous:
-            snapshot = previous[0]
-        if snapshot is not None:
-            current["public_market_flows"] = snapshot
-        result["public_market_flow_history"] = saved_public_flow_history(
-            [*archived, snapshot], checked_at=checked)
+            checked = market_evidence_checked_at or current["generated_at"]
+            archived = [session.get("public_market_flows") for session in saved.values()
+                        if _run_time(session) <= _run_time(current)]
+            previous = saved_public_flow_history([saved.get(key, {}).get("public_market_flows")], checked_at=checked)
+            snapshot = validated_flow_snapshot(public_market_evidence, checked_at=checked)
+            if snapshot is None and previous:
+                snapshot = previous[0]
+            if snapshot is not None:
+                current["public_market_flows"] = snapshot
+            result["public_market_flow_history"] = saved_public_flow_history(
+                [*archived, snapshot], checked_at=checked)
     # Today observations are per account set, unlike the legacy report rows.
     # A normal report regeneration must retain every account's observation.
     if briefs := merge_today_briefs(saved.get(key, {})):
         current["today_briefs"] = briefs
     if remote_loaded:
         try:
-            store.upsert_session(current, owner_scope=owner_scope)
+            with measure("report_persistence", "history_remote_upsert"):
+                store.upsert_session(current, owner_scope=owner_scope)
             result.update(history_backend="supabase", history_durable=True)
         except Exception as exc:
             code = exc.code if isinstance(exc, ReportHistoryStoreError) else "store_unavailable"
             result.update(history_fallback=True, history_error=code)
-    _comparisons(saved, dates, result)
+    with measure("report_persistence", "history_comparisons"):
+        _comparisons(saved, dates, result)
     saved[key] = current
+    count_event("report_history.local_sessions_saved", len(saved))
+    _count_payload_chars("report_history.current_payload_chars", current)
     try:
         if local_available:
-            _save_local(location, owner_hash, saved)
+            with measure("report_persistence", "history_local_save"):
+                _save_local(location, owner_hash, saved)
     except (OSError, ValueError, TypeError):
         local_available = False
     result["history_local_status"] = "saved" if local_available else "unavailable"

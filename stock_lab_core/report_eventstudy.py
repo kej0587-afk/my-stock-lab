@@ -9,6 +9,7 @@ from stock_lab_core.market_observation import (
     _clock, _records, _schedule, build_event_study, historical_earnings_events,
 )
 from stock_lab_core.report_build import register_loaded_source
+from stock_lab_core.performance import timed_call
 
 register_loaded_source(__name__, __file__)
 
@@ -29,6 +30,7 @@ def _exchange_schedule(market, start, end):
 
 
 @lru_cache(maxsize=8)
+@timed_call("report_calendar", "exchange_calendar_build")
 def _exchange_schedule_cached(market, start, end):
     import exchange_calendars as calendars
 

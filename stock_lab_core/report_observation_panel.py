@@ -1,6 +1,7 @@
 """Read-only report extension, isolated from signal grades and market gates."""
 
 from stock_lab_core.report_build import register_loaded_source
+from stock_lab_core.performance import timed_call
 from stock_lab_core.report_evidence import _cell, first, number, records, safe_link, text
 from stock_lab_core.market_observation import (
     build_sector_rotation, build_event_study, tag_candidate_news, build_observation_hypotheses,
@@ -66,6 +67,7 @@ def _event_study_lines(study):
     return lines
 
 
+@timed_call("report_assembly", "observation_report_lines")
 def observation_report_lines(context, summary_rows, news, now):
     sentiment = sentiment_evidence(context)
     rotation = build_sector_rotation(context.get("price_frames", {}), context.get("closed_flow_rows", []),
