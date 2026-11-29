@@ -73,3 +73,30 @@ def test_offline_rerun_identical(tmp_path):
     a = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
     ml.run("kr", offline=True, out=tmp_path)
     assert a == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+
+def _trade(sym, entry, exit_, r, dd=-0.2):
+    return dict(symbol=sym, status="closed", entry_date=pd.Timestamp(entry), exit_date=pd.Timestamp(exit_), net_return=r,
+                entry_fill=100.0, drawdown=dd, drop_threshold=0.1)
+
+
+def test_portfolio_slots_cash_and_skips():
+    idx = pd.bdate_range("2024-01-01", periods=10)
+    frames = {s: pd.DataFrame(dict(Close=100.0), index=idx) for s in "ABC"}
+    rows = [_trade("A", idx[0], idx[2], 0.10), _trade("B", idx[0], idx[3], -0.05, dd=-0.3), _trade("C", idx[1], idx[4], 0.2)]
+    one = ml.portfolio(rows, frames, 1, "us")
+    # B is deeper on the same day, so it takes the single slot; A and C are skipped (slot busy)
+    assert one["trades_taken"] == 1 and one["trades_skipped"] == 2
+    assert one["total_return"] == pytest.approx(-0.05)
+    three = ml.portfolio(rows, frames, 3, "us")
+    assert three["trades_taken"] == 3
+    # C is sized from the previous close equity, which marks A and B net of the buy commission
+    assert three["total_return"] == pytest.approx((0.10 - 0.05 + 0.20) / 3, abs=1e-4)
+    assert -1 < three["mdd"] <= 0
+
+
+def test_manifest_states_no_stop_risk_and_reference_label(tmp_path):
+    m = ml.run("us", offline=True, out=tmp_path)
+    assert "손절" in m["no_stop_risk"] and "연결하지 않음" in m["no_stop_risk"]
+    ref = m["history_portfolio_reference"]
+    assert "합산 금지" in ref["label"] and set(ref) == {"label", "1종목", "3종목", "5종목", "10종목"}
