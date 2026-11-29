@@ -19,7 +19,7 @@ from stock_lab_core.backup import build_review_export_zip
 from stock_lab_core.formatters import clean_float
 
 
-EXPORT_VERSION = "1.2"
+EXPORT_VERSION = "1.3"
 REVIEW_NOTICE = "review not trading change"
 _READY_KEY = "_precision_review_export_ready"
 _REQUIRED_SECTIONS = {
@@ -301,6 +301,7 @@ def build_precision_review_export_zip(
     signal_evidence=None, multi_timeframe=None, ohlcv=None, context=None,
     hold_or_cut=None, source_build=None, captured_at=None, source="precision",
     completion=None, stage="rendered",
+    final_check_evidence=None,
 ):
     """Build an in-memory review ZIP from this render's explicitly supplied values.
 
@@ -353,6 +354,7 @@ def build_precision_review_export_zip(
         "workflow_display": workflow_display,
         "multi_timeframe": timeframes,
         "final_check": final_check,
+        "final_check_evidence": final_check_evidence,
         "valuation": valuation,
         "financial_inputs": {key: value for key, value in _mapping(financial).items() if key in _FINANCIAL_KEYS},
         "entry_plan": entry_plan,

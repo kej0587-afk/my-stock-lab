@@ -20376,8 +20376,10 @@ def render_valuation_price_panel(name, ticker, is_etf, c, fin_score, fin_meta=No
     }
 
 
-def get_valuation_headline_for_final_check(ticker, is_etf, current_price, fin_meta=None):
+def get_valuation_headline_for_final_check(ticker, is_etf, current_price, fin_meta=None, *, _review_sink=None):
     if is_etf:
+        if isinstance(_review_sink, dict):
+            _review_sink.update(status="not_applicable", is_etf=True)
         return "ETF 별도판단", "ETF는 밸류보다 추세/돈흐름/괴리율 중심으로 봅니다.", np.nan
 
     from stock_lab_core.valuation_inputs import resolve_valuation_inputs, valuation_reference_price
@@ -20388,6 +20390,14 @@ def get_valuation_headline_for_final_check(ticker, is_etf, current_price, fin_me
 
     fin_meta = ensure_fin_meta_for_valuation(ticker, is_etf, fin_meta)
     valuation = build_valuation_interpretation(data, current_price, ticker, fin_meta=fin_meta)
+    if isinstance(_review_sink, dict):
+        review_source = snapshot if isinstance(snapshot, dict) else {}
+        _review_sink.update(
+            status="captured", is_etf=False, current_price=current_price,
+            data=_merge_missing_valuation_fields(data, build_valuation_fields_from_fin_meta(fin_meta)),
+            source=review_source.get("source"), asof=review_source.get("asof"),
+            fetched_at=review_source.get("fetched_at"), analyst_context=analyst_context,
+        )
     return valuation["headline"], valuation["note"], valuation["target_upside"]
 
 
@@ -20401,8 +20411,10 @@ def final_check_status_style(status):
     return "#64748b"
 
 
-def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=None):
+def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=None, *, _review_sink=None):
     rows = []
+    verification = None
+    valuation_inputs = {} if isinstance(_review_sink, dict) else None
 
     def add_check(category, status, detail):
         rows.append({"점검항목": category, "상태": status, "해석": detail})
@@ -20522,7 +20534,8 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
         else:
             add_check("신규ETF 2차검증", "차단", f"{verification.get('verdict')}: {verification.get('detail')}")
 
-    valuation_headline, valuation_note, target_upside = get_valuation_headline_for_final_check(ticker, is_etf, c.get("cur_p"), fin_meta=fin_meta)
+    valuation_kwargs = {"_review_sink": valuation_inputs} if valuation_inputs is not None else {}
+    valuation_headline, valuation_note, target_upside = get_valuation_headline_for_final_check(ticker, is_etf, c.get("cur_p"), fin_meta=fin_meta, **valuation_kwargs)
     if valuation_headline in ["가격매력 우수", "조건부 적정", "ETF 별도판단"]:
         val_status = "통과"
     elif valuation_headline in ["성장 프리미엄", "중립", "밸류 데이터 부족", "밸류 확인부족", "업사이드 제한"]:
@@ -20581,6 +20594,7 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
 
     if not finite_num(clean_float(c.get("cur_p"), np.nan)) or clean_float(c.get("cur_p"), 0.0) <= 0:
         add_check("현재가", "미확인", "유효한 현재가를 확인하지 못했습니다.")
+    raw_review_rows = [dict(row) for row in rows] if isinstance(_review_sink, dict) else None
     rows = align_precision_final_check_rows(rows, workflow)
     from stock_lab_core.decision_governance import independent_check_summary
     rows, governance = independent_check_summary(rows, workflow)
@@ -20708,6 +20722,17 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
                   "차단 항목 또는 핵심 미확인 자료가 남아 있습니다. 해소 전 신규·추가매수는 보류합니다.")
 
     from stock_lab_core.scorecard_review import scorecard_decision_context
+    if isinstance(_review_sink, dict):
+        from stock_lab_core.precision_check_evidence import build_precision_check_evidence
+        _review_sink.update(build_precision_check_evidence(
+            decision=c, workflow=workflow, is_etf=is_etf, has_pos=has_pos,
+            fin_score=fin_score, my_price=my_price, macro_risk=macro_risk,
+            leveraged_product=is_leveraged_product, leveraged_state=leveraged_state,
+            leveraged_timing_state=leveraged_timing_state, new_etf_verification=verification,
+            sideways_state=sideways_state, valuation_result=(valuation_headline, valuation_note, target_upside),
+            raw_rows=raw_review_rows, final_rows=rows, governance=governance,
+            valuation_inputs=valuation_inputs,
+        ))
     return rows, {
         "final_label": final_label,
         "final_color": final_color,
@@ -21416,11 +21441,12 @@ def _compute_summary_item(item, mode, snap_macro_penalty, snap_final_macro_risk,
         is_leveraged_product_fn=is_leveraged_or_inverse_product,
     )
 
+    summary_sideways_product = bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(
+        name, tkr, str(c.get("asset_class", "") or "")
+    )
     sideways_state = build_sideways_quality_state(
         c,
-        is_leveraged_product=bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(
-            name, tkr, str(c.get("asset_class", "") or "")
-        ),
+        is_leveraged_product=summary_sideways_product,
         has_pos=has_p,
     )
     sideways_label = sideways_state.get("label", "-") if sideways_state else "-"
@@ -21468,9 +21494,13 @@ def _compute_summary_item(item, mode, snap_macro_penalty, snap_final_macro_risk,
     if isinstance(_record_sink, dict):
         # C-6/C-11 step 1: side channel for the shared record; the returned item is unchanged.
         from stock_lab_core.rr_check_rule import capture_rr_check_inputs
+        from stock_lab_core.extended_check_review import capture_extended_check_inputs
         _record_sink[tkr] = {"tkr": tkr, "row": row, "engine": engine_view, "post": dict(c), "has_pos": bool(has_p),
                              "branch_trace": branch_trace,
                              "rr_check_inputs": capture_rr_check_inputs(c, workflow),
+                             "extended_check_inputs": capture_extended_check_inputs(
+                                 {**c, "sideways_is_leveraged_product": summary_sideways_product},
+                                 workflow, is_etf=is_etf, has_pos=has_p),
                              "financial_check_inputs": {
                                  "is_etf": is_etf, "fin_score": f_score,
                                  **{key: c["input_basis"][key] for key in (
@@ -34050,7 +34080,9 @@ def render_public_demo_fast_shell(settings, holdings_df, holdings_table, dividen
         c["chart_scorecard"] = chart_financial
         if is_etf:
             c["etf_holdings"] = render_etf_constituent_review(tkr, name=name, key_prefix="demo_precision")
-        precision_pre_buy_checks = build_pre_buy_final_checks(name, tkr, is_etf, c, int(fin_score), has_pos_value, my_price)
+        precision_check_evidence = {}
+        precision_pre_buy_checks = build_pre_buy_final_checks(name, tkr, is_etf, c, int(fin_score), has_pos_value, my_price,
+                                                            _review_sink=precision_check_evidence)
         c["chart_final_check"] = precision_pre_buy_checks[1]
         from stock_lab_core.execution_readiness import build_execution_readiness
         c["execution_readiness"] = build_execution_readiness(c.get("execution_workflow"), c["chart_final_check"])
@@ -34073,6 +34105,7 @@ def render_public_demo_fast_shell(settings, holdings_df, holdings_table, dividen
         render_precision_review_download(
             st, selected_ticker=tkr, result_ticker=tkr, decision=c,
             final_check=precision_final_check, financial=fin_meta, multi_timeframe=mtf_pack,
+            final_check_evidence=precision_check_evidence,
             ohlcv={"daily_source": df, "display_chart": chart_df}, source="public_demo",
             source_build=get_precision_build_info(),
             signal_evidence={"pattern_timing": pattern_timing, "pattern_reason": pattern_reason, "pattern_bucket": pattern_bucket},
@@ -35620,7 +35653,9 @@ if main_page == "precision":
         with R:
             chart_financial = render_precision_scorecard(df, tkr, fin_meta, is_etf)
             c["chart_scorecard"] = chart_financial
-            precision_pre_buy_checks = build_pre_buy_final_checks(name, tkr, is_etf, c, fin_score, has_p, my_p, fin_meta=fin_meta)
+            precision_check_evidence = {}
+            precision_pre_buy_checks = build_pre_buy_final_checks(name, tkr, is_etf, c, fin_score, has_p, my_p, fin_meta=fin_meta,
+                                                                _review_sink=precision_check_evidence)
             c["chart_final_check"] = precision_pre_buy_checks[1]
             from stock_lab_core.execution_readiness import build_execution_readiness
             c["execution_readiness"] = build_execution_readiness(c.get("execution_workflow"), c["chart_final_check"])
@@ -35785,6 +35820,7 @@ if main_page == "precision":
         precision_review_download.update(
             selected_ticker=tkr, result_ticker=tkr, decision=c, completion="complete", stage="panels",
             workflow_display=precision_workflow_display, final_check=precision_final_check,
+            final_check_evidence=precision_check_evidence,
             valuation=precision_valuation, financial=fin_meta, entry_plan=precision_entry_plan,
             hold_or_cut=precision_hold_or_cut, source_build=get_precision_build_info(),
             multi_timeframe=mtf_pack, ohlcv={"daily_source": df, "display_chart": chart_df},

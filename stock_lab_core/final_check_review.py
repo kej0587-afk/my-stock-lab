@@ -13,6 +13,10 @@ import pandas as pd
 from stock_lab_core import final_check_rows, today_result_observation as observation
 from stock_lab_core.financial_check_rule import build_financial_check_row
 from stock_lab_core.rr_check_rule import RR_FIELDS, replay_rr_check
+from stock_lab_core.extended_check_review import (
+    DECISION_FIELDS as EXTENDED_DECISION_FIELDS, WORKFLOW_FIELDS as EXTENDED_WORKFLOW_FIELDS,
+    OUTER_FIELDS as EXTENDED_OUTER_FIELDS, replay_extended_check,
+)
 from stock_lab_core.portfolio import portfolio_flow_ticker_key
 from stock_lab_core.today_restore_inputs import encode_snapshot_value, decode_snapshot_value
 from stock_lab_core.report_build import register_loaded_source
@@ -62,7 +66,7 @@ def implementation_id():
     """Loaded function identities, independent of checkout location; no disk reads."""
     pending = [observation.replay_retained_final_checks, observation.retained_final_check_inputs,
                final_check_rows.build_risk_check_rows, final_check_rows.build_portfolio_check_rows,
-               replay_financial_check, build_financial_check_row, replay_rr_check]
+               replay_financial_check, build_financial_check_row, replay_rr_check, replay_extended_check]
     seen = {}
     while pending:
         fn = pending.pop()
@@ -107,6 +111,23 @@ def _scalar(key, value):
 
 def _pick(data, fields):
     return {key: _scalar(key, data[key]) for key in sorted(fields) if key in data}
+
+
+def _extended_inputs(data, *, validate=False):
+    if not isinstance(data, dict):
+        raise ValueError('invalid extended input')
+    if not data:
+        return {}
+    fields = EXTENDED_OUTER_FIELDS | {'schema', 'workflow_stage'}
+    if validate and set(data) - (fields | {'decision', 'workflow'}):
+        raise ValueError('unexpected extended field')
+    result = _pick(data, fields)
+    for key, allowed in (('decision', EXTENDED_DECISION_FIELDS), ('workflow', EXTENDED_WORKFLOW_FIELDS)):
+        source = data.get(key, {})
+        if not isinstance(source, dict) or (validate and set(source) - allowed):
+            raise ValueError('invalid extended section')
+        result[key] = _pick(source, allowed)
+    return result
 
 
 def replay_financial_check(inputs):
@@ -181,14 +202,17 @@ def build_final_check_review(original, displayed):
             clean['decision'] = _pick(envelope.get('decision', {}), DECISION_FIELDS)
             clean['financial_check_inputs'] = _pick(envelope.get('financial_check_inputs', {}), FINANCIAL_FIELDS)
             clean['rr_check_inputs'] = _pick(envelope.get('rr_check_inputs', {}), RR_FIELDS)
+            clean['extended_check_inputs'] = _extended_inputs(envelope.get('extended_check_inputs', {}))
             inputs = {'row': _pick(raw, ROW_FIELDS), 'envelope': clean}
             reason = _eligibility(inputs['row'], clean)
             # A missing field stays missing. Do not normalize/round/default inputs.
             expected = observation.replay_retained_final_checks(clean, inputs['row']) if not reason else None
             financial_expected = replay_financial_check(clean['financial_check_inputs']) if not reason else None
             rr_expected = replay_rr_check(clean['rr_check_inputs']) if not reason else None
+            extended_expected = replay_extended_check(clean['extended_check_inputs']) if not reason else None
             payload = encode_snapshot_value({'inputs': inputs, 'expected': expected, 'financial_expected': financial_expected,
                 'rr_expected': rr_expected,
+                'extended_expected': extended_expected,
                 'calculation': {'measurement_id': measurement_id, 'row_calculated_at': inputs['row'].get('계산시각')}})
             packet = {'schema': SCHEMA, 'implementation': implementation_id(), 'payload': payload,
                       'sha256': hashlib.sha256(_json(payload).encode()).hexdigest()}
@@ -207,6 +231,7 @@ def replay_final_check_review(text):
     result = {'status': '미확인', 'checks': [], 'verified': [], 'execution_allowed': None,
               'financial_check': replay_financial_check({}),
               'rr_check': replay_rr_check({}),
+              'extended_check': replay_extended_check({}),
               'reason': '원입력 미보존/형식 오류'}
     try:
         if not isinstance(text, str) or len(text.encode()) > MAX_BYTES:
@@ -219,7 +244,7 @@ def replay_final_check_review(text):
         decoded = decode_snapshot_value(packet['payload'])
         inputs = decoded['inputs']
         row, envelope = inputs['row'], inputs['envelope']
-        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision', 'financial_check_inputs', 'rr_check_inputs'})
+        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision', 'financial_check_inputs', 'rr_check_inputs', 'extended_check_inputs'})
                 or set(envelope['decision']) - DECISION_FIELDS):
             return result
         financial = envelope.get('financial_check_inputs', {})
@@ -230,6 +255,7 @@ def replay_final_check_review(text):
         if not isinstance(rr_inputs, dict) or set(rr_inputs) - RR_FIELDS:
             return result
         _pick(rr_inputs, RR_FIELDS)
+        extended_inputs = _extended_inputs(envelope.get('extended_check_inputs', {}), validate=True)
         _pick(row, ROW_FIELDS)
         _pick(envelope, OUTER_FIELDS)
         _pick(envelope['decision'], DECISION_FIELDS)
@@ -245,7 +271,10 @@ def replay_final_check_review(text):
         rr_result = replay_rr_check(rr_inputs)
         if encode_snapshot_value(rr_result) != encode_snapshot_value(decoded.get('rr_expected')):
             return dict(result, reason='저장 당시 R/R 산식·규칙 결과 불일치')
+        extended_result = replay_extended_check(extended_inputs)
+        if encode_snapshot_value(extended_result) != encode_snapshot_value(decoded.get('extended_expected')):
+            return dict(result, reason='저장 당시 상품·횡보·단계별 workflow 결과 불일치')
         return dict(result, status='부분체크 일치' if verified else '미확인', checks=checks, verified=verified,
-                    financial_check=financial_result, rr_check=rr_result, reason=gaps)
+                    financial_check=financial_result, rr_check=rr_result, extended_check=extended_result, reason=gaps)
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return result

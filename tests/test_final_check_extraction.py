@@ -55,7 +55,7 @@ def cases():
 CASES = list(cases())
 
 
-def run_case(app, changes, options):
+def run_case(app, changes, options, *, review_sink=None):
     decision = {
         "dec": "신규진입 매수", "cur_p": 100.0, "rr_stop": 90, "rr_target": 116,
         "rr_ratio": 1.6, "trend": "🚀정배열(상승)", "rs_label": "🚀강함",
@@ -79,6 +79,7 @@ def run_case(app, changes, options):
         result = app.build_pre_buy_final_checks(
             "Test", "TEST", options.get("is_etf", False), decision, 4,
             options.get("has_pos", False), 100.0,
+            **({"_review_sink": review_sink} if review_sink is not None else {}),
         )
     assert decision == original
     return result

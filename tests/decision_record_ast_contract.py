@@ -39,6 +39,24 @@ def _strip_get_all_summary(fn):
     return fn
 
 
+def _restore_sideways_product_expression(fn):
+    # Reuse the EXACT existing product expression for evidence capture. Restore
+    # only this named local after the sink is stripped; changed logic must fail.
+    local = [n for n in fn.body if isinstance(n, ast.Assign)
+             and any(isinstance(t, ast.Name) and t.id == 'summary_sideways_product' for t in n.targets)]
+    if local:
+        expected = ast.parse('bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(name, tkr, str(c.get("asset_class", "") or ""))', mode='eval').body
+        assert len(local) == 1 and ast.dump(local[0].value) == ast.dump(expected)
+        calls = [n for n in ast.walk(fn) if isinstance(n, ast.Call)
+                 and isinstance(n.func, ast.Name) and n.func.id == 'build_sideways_quality_state']
+        assert len(calls) == 1
+        keyword = next(k for k in calls[0].keywords if k.arg == 'is_leveraged_product')
+        assert isinstance(keyword.value, ast.Name) and keyword.value.id == 'summary_sideways_product'
+        keyword.value = local[0].value
+        fn.body.remove(local[0])
+    return fn
+
+
 def without_decision_record_capture(fn):
     if isinstance(fn, ast.FunctionDef) and fn.name == "get_all_summary":
         return _strip_get_all_summary(fn)
@@ -56,4 +74,4 @@ def without_decision_record_capture(fn):
             stmts = getattr(node, field, None)
             if isinstance(stmts, list) and stmts and isinstance(stmts[0], ast.stmt):
                 setattr(node, field, [s for s in stmts if not _is_record_stmt(s)])
-    return fn
+    return _restore_sideways_product_expression(fn)

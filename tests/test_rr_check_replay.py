@@ -119,7 +119,7 @@ def test_actual_app_sink_retains_price_and_workflow_without_changing_row():
     c = values(); c.pop('workflow_rr'); c.pop('workflow_kind')
     workflow = {'RR값': 2., 'R/R성격': '추세청산', 'R/R출처': '차트 구조'}
     ns = dict(_record_sink={}, tkr='TEST', row=row, engine_view={}, c=c, workflow=workflow,
-              has_p=False, branch_trace={}, is_etf=False, f_score=4, financial_meta={})
+              has_p=False, branch_trace={}, is_etf=False, f_score=4, financial_meta={}, summary_sideways_product=False)
     before = deepcopy((row, c, workflow))
     exec(compile(ast.Module(body=[capture], type_ignores=[]), '<actual-rr-sink>', 'exec'), ns)
     inputs = ns['_record_sink']['TEST']['rr_check_inputs']

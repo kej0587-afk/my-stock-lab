@@ -36,7 +36,8 @@ def main():
                      '재무기준누락': ', '.join(financial['basis_missing']), '재무검증범위': financial['reason'],
                      'RR재검증': rr['status'], 'RR체크': json.dumps(rr['row'], ensure_ascii=False),
                      'RR원입력': json.dumps(rr['basis'], ensure_ascii=False),
-                     'RR재산출': rr['recomputed_ratio'], 'RR비율출처': rr['ratio_source'], 'RR검증범위': rr['reason']})
+                     'RR재산출': rr['recomputed_ratio'], 'RR비율출처': rr['ratio_source'], 'RR검증범위': rr['reason'],
+                     '추가체크': json.dumps(result['extended_check'], ensure_ascii=False)})
     pd.DataFrame(rows).to_csv(args.output, index=False, encoding='utf-8-sig')
     print(f'{len(rows)}건 검토 완료 · 실제 매수 허가/저장 결과 변경 없음')
 
