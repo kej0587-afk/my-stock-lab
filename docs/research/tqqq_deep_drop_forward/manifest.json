@@ -1,0 +1,231 @@
+{
+  "symbol": "TQQQ",
+  "purpose": "연구용 모의 관찰 장부 · 실제 매수 신호 아님 · 실행게이트 미연결 · 실전 매수 허용 미승인",
+  "decided": "2026-11-29 19:48 KST",
+  "source_report": "docs/maintenance/20261129_short_term_products_report.md §3-4",
+  "rule": {
+    "lookback": 20,
+    "drop": 0.3,
+    "stop": 0.1,
+    "targets": [
+      0.1,
+      0.2
+    ],
+    "hold": 10,
+    "buy_slippage": 0.001,
+    "sell_slippage": 0.001,
+    "commission": 0.0005,
+    "cash": 10000.0
+  },
+  "reference": "신호일 제외 직전 20거래일 최고 정규장 종가",
+  "history_window": [
+    "2010-03-11",
+    "2026-11-27"
+  ],
+  "independent_event": "진입 신호 기준가 대비 종가가 −10% 위로 회복할 때까지 같은 급락 사건",
+  "data": "Yahoo 실제 ETF 일봉(분할 반영·배당 미반영), 미국 정규장 완료 세션만",
+  "fetched_at_utc": "2026-11-29T11:17:32+00:00",
+  "last_completed_bar": "2026-11-27",
+  "rows": 4206,
+  "prices_sha256": "e982fbb7572e9faf4be6a43093fcbabbf2bf462c12597ef5c60be36bc1fe8c69",
+  "last_mock_entry": "2026-11-20",
+  "lockout_last": "미도래",
+  "lockout_sessions_left": 5,
+  "new_signals": 0,
+  "summary": "신규 신호 0건·성과 미산출",
+  "history_by_year_group": [
+    {
+      "group": "2020년",
+      "target": 0.1,
+      "entries": 5,
+      "closed": 5,
+      "independent_events": 2,
+      "trades": {
+        "n": 5,
+        "win": 0.6,
+        "mean": 0.017961529235382332,
+        "median": 0.09780164917541224,
+        "worst": -0.10179865067466272
+      },
+      "first_per_event": {
+        "n": 2,
+        "win": 0.5,
+        "mean": -0.001998500749625147,
+        "median": -0.001998500749625147,
+        "worst": -0.10179865067466272
+      },
+      "stops": 2,
+      "gap_stops": 0,
+      "worst_mae": -0.13830426989751032
+    },
+    {
+      "group": "2020년",
+      "target": 0.2,
+      "entries": 5,
+      "closed": 5,
+      "independent_events": 2,
+      "trades": {
+        "n": 5,
+        "win": 0.4,
+        "mean": 0.017961529235382363,
+        "median": -0.10179865067466272,
+        "worst": -0.10179865067466272
+      },
+      "first_per_event": {
+        "n": 2,
+        "win": 0.5,
+        "mean": 0.047901574212893684,
+        "median": 0.047901574212893684,
+        "worst": -0.10179865067466272
+      },
+      "stops": 3,
+      "gap_stops": 0,
+      "worst_mae": -0.13830426989751032
+    },
+    {
+      "group": "2022년",
+      "target": 0.1,
+      "entries": 12,
+      "closed": 12,
+      "independent_events": 1,
+      "trades": {
+        "n": 12,
+        "win": 0.5833333333333334,
+        "mean": 0.010099440839118992,
+        "median": 0.09780164917541224,
+        "worst": -0.15622365145980785
+      },
+      "first_per_event": {
+        "n": 1,
+        "win": 0.0,
+        "mean": -0.10179865067466272,
+        "median": -0.10179865067466272,
+        "worst": -0.10179865067466272
+      },
+      "stops": 5,
+      "gap_stops": 1,
+      "worst_mae": -0.16476969177837297
+    },
+    {
+      "group": "2022년",
+      "target": 0.2,
+      "entries": 12,
+      "closed": 12,
+      "independent_events": 1,
+      "trades": {
+        "n": 12,
+        "win": 0.5,
+        "mean": 0.03631509069294411,
+        "median": 0.014985227537745414,
+        "worst": -0.15622365145980785
+      },
+      "first_per_event": {
+        "n": 1,
+        "win": 0.0,
+        "mean": -0.10179865067466272,
+        "median": -0.10179865067466272,
+        "worst": -0.10179865067466272
+      },
+      "stops": 6,
+      "gap_stops": 1,
+      "worst_mae": -0.16476969177837297
+    },
+    {
+      "group": "그 외 연도",
+      "target": 0.1,
+      "entries": 15,
+      "closed": 15,
+      "independent_events": 10,
+      "trades": {
+        "n": 15,
+        "win": 0.6666666666666666,
+        "mean": 0.03126821589205404,
+        "median": 0.09780164917541224,
+        "worst": -0.10179865067466272
+      },
+      "first_per_event": {
+        "n": 10,
+        "win": 0.7,
+        "mean": 0.03792155922038987,
+        "median": 0.09780164917541224,
+        "worst": -0.10179865067466272
+      },
+      "stops": 5,
+      "gap_stops": 0,
+      "worst_mae": -0.15674479187357993
+    },
+    {
+      "group": "그 외 연도",
+      "target": 0.2,
+      "entries": 15,
+      "closed": 15,
+      "independent_events": 10,
+      "trades": {
+        "n": 15,
+        "win": 0.5333333333333333,
+        "mean": 0.047522749442262084,
+        "median": 0.1012141922140976,
+        "worst": -0.10179865067466272
+      },
+      "first_per_event": {
+        "n": 10,
+        "win": 0.5,
+        "mean": 0.03236331456819067,
+        "median": 0.014028828685795448,
+        "worst": -0.10179865067466272
+      },
+      "stops": 6,
+      "gap_stops": 0,
+      "worst_mae": -0.15674479187357993
+    },
+    {
+      "group": "전체",
+      "target": 0.1,
+      "entries": 32,
+      "closed": 32,
+      "independent_events": 13,
+      "trades": {
+        "n": 32,
+        "win": 0.625,
+        "mean": 0.02125075545709844,
+        "median": 0.09780164917541224,
+        "worst": -0.15622365145980785
+      },
+      "first_per_event": {
+        "n": 13,
+        "win": 0.6153846153846154,
+        "mean": 0.02103230307922967,
+        "median": 0.09780164917541224,
+        "worst": -0.10179865067466272
+      },
+      "stops": 12,
+      "gap_stops": 1,
+      "worst_mae": -0.16476969177837297
+    },
+    {
+      "group": "전체",
+      "target": 0.2,
+      "entries": 32,
+      "closed": 32,
+      "independent_events": 13,
+      "trades": {
+        "n": 32,
+        "win": 0.5,
+        "mean": 0.038700936753942886,
+        "median": 0.014028828685795448,
+        "worst": -0.15622365145980785
+      },
+      "first_per_event": {
+        "n": 13,
+        "win": 0.46153846153846156,
+        "mean": 0.02443366487946395,
+        "median": -0.0731565348425067,
+        "worst": -0.10179865067466272
+      },
+      "stops": 15,
+      "gap_stops": 1,
+      "worst_mae": -0.16476969177837297
+    }
+  ],
+  "synthetic_stress_reference": null
+}
