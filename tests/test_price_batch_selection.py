@@ -87,7 +87,9 @@ def test_batch_pipeline_preserves_request_cleaning_and_values(monkeypatch, perio
     for ticker, result in actual.items():
         expected = prices._clean_ohlcv_frame(legacy_select(frame, ticker), keep_adj_close=True)
         pd.testing.assert_frame_equal(result, expected, check_exact=True)
-        assert result.attrs == expected.attrs
+        assert {k: v for k, v in result.attrs.items() if k != "history_download"} == expected.attrs
+        assert result.attrs["history_download"]["symbol"] == ticker
+        assert result.attrs["history_download"]["period"] == period
 
 
 def test_column_index_built_once_for_the_batch(monkeypatch):

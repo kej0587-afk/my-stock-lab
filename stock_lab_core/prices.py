@@ -520,11 +520,31 @@ def _fetch_yfinance_ohlcv(ticker: str, period: str = "1y") -> pd.DataFrame:
         df = _select_download_ohlcv(df, yf_ticker)
         if "Close" not in df.columns:
             continue
+        evidence = _history_download_evidence(df, yf_ticker, period, "single")
         df = _repair_missing_us_daily_close(yf_ticker, df)
         df = _clean_ohlcv_frame(df, keep_adj_close=True)
         if not df.empty:
+            df.attrs["history_download"] = evidence
             return _maybe_align_ohlcv_to_live_price(normalize_price_lookup_key(ticker), df)
     return pd.DataFrame()
+
+
+def _history_download_evidence(frame, symbol, period, mode):
+    """Describe the library response, not an HTTP fetch or fresh-trade claim.
+
+    Stored with the frame, so cache hits retain the original response time.
+    No additional requests, invalidation, numeric edits or cache lifetime.
+    """
+    close = pd.to_numeric(frame["Close"], errors="coerce")
+    valid = frame.index[close.notna() & close.gt(0)]
+    return {
+        "source": "Yahoo/yfinance.download", "symbol": symbol, "period": period,
+        "mode": mode, "library_version": yf.__version__,
+        "returned_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        "rows": len(frame), "last_index": str(frame.index[-1]),
+        "last_positive_close_index": str(valid[-1]) if len(valid) else "",
+        "missing_or_invalid_close_rows": int((~(close.notna() & close.gt(0))).sum()),
+    }
 
 
 def _repair_missing_us_daily_close(ticker, frame):
@@ -565,9 +585,13 @@ def load_price_frames_batch(tickers, period="1y") -> dict:
         try:
             provider_symbol = _yahoo_history_symbol(symbol)
             frame = selector.select(provider_symbol)
+            if frame.empty or "Close" not in frame:
+                continue
+            evidence = _history_download_evidence(frame, provider_symbol, period, "batch")
             frame = _repair_missing_us_daily_close(provider_symbol, frame)
             frame = _clean_ohlcv_frame(frame, keep_adj_close=True)
             if not frame.empty:
+                frame.attrs["history_download"] = evidence
                 frames[symbol] = _maybe_align_ohlcv_to_live_price(symbol, frame)
         except Exception:
             continue
