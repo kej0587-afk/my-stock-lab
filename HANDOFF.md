@@ -90,7 +90,9 @@
 - **이어서:** `build_fin_judgements` 2단계: 분기 판정을 `_build_quarter_fin_judgements`로 그대로 분리(300→221줄). 같은 무작위 4,000건 동등, 분기 영업이익률 경계(>=→>)를 바꾸면 실패 확인. 전체 12196통과/실패 5·오류 3(모두 main의 국내 레버리지 연구 KRX 달력 문제, 단기매매 작업 PR #143에서 수정)/skip1.
 - **운영 확인(#144, main 36a65446):** Reboot 22:59:58 KST, 23:02 KST 정밀관측소 GOOGL 4/4·자동4·fmp·가중52, 분기 줄 14개(⚠️ 최근분기이익증가 -0.5% 등) #142 확인 때와 같음. MSFT 4/4·가중58 분기 줄 모두 ✅. 예외 0.
 - **이어서:** `build_fin_judgements` 3단계: 연간 판정을 `_build_annual_fin_judgements`로 그대로 분리(221→105줄, 남은 것은 입력·임계값·조립). 무작위 4,000건 동등, 하드리스크 부채비율 경계(>=500→>500)를 바꾸면 실패 확인. 전체 12196통과/실패는 국내 레버리지 연구 KRX 달력 8건뿐(#143 병합 후 해당 25건 통과).
-- **Next Task Only:** 3단계 운영 확인 후 ROADMAP 큰 함수 표의 다음 후보를 최신 길이로 다시 고름. 사용자 결정 대기: Yahoo 대안 W, calc_scores 실제 분리. 사용자 결정 대기: Yahoo 대안 W 진행 여부, calc_scores 실제 분리 여부. 사용자 결정 대기: Yahoo·SEC 보관(권장 B), calc_scores 설계안.
+- **운영 확인(#145, main d612bba6):** Reboot 23:13 KST, 23:18 KST 정밀관측소 GOOGL·MSFT 연간 판정 19줄 모두 표시(GOOGL 💎2·✅17, MSFT 💎2·✅16·⚠️ 현금증가 -30.8%), 가중 52/58·S/A/B 합 23:02와 같음. 예외 0.
+- **이어서:** 최신 길이로 다시 고른 다음 후보 `_render_portfolio_detailed_evaluation`(319줄): 평가 문구 작성 부분을 새 `portfolio_evaluation_text.detailed_evaluation_blocks`로 그대로 옮기고 화면은 (종류, 문구) 순서대로 그리기만 함(319→16줄). 고정 기준 d612bba6 렌더러와 36케이스(분석기간 매우 짧음·짧음·김·경계값, 벤치마크·총자산 없음, 대기자금 목표 2종) 호출 동일, 집중도 경계(>=35→>35)를 바꾸면 6케이스 실패 확인. 전체 12248통과/실패0/skip1(py3.11).
+- **Next Task Only:** 다음 큰 함수(최신 AST: `build_auto_market_memo` 349, `build_precision_narrative` 347, `build_pre_buy_final_checks` 334 — 실행 확인부라 판정 동등성 우선). 사용자 결정 대기: Yahoo 대안 W, calc_scores 실제 분리. 사용자 결정 대기: Yahoo 대안 W 진행 여부, calc_scores 실제 분리 여부. 사용자 결정 대기: Yahoo·SEC 보관(권장 B), calc_scores 설계안.
 
 ## 2026-11-29 남은 문제 통합표 · 리팩토링 진행표 (문서만)
 
