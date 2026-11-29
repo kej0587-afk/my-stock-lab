@@ -4,8 +4,8 @@
 
 1. **완료:** `render_image_theme_flow_section` 421→306줄(차트3·투자유형 → `theme_flow_view`). 원문장 대조 10건·AST·음성대조, report208→218/decision1674 통과. [기록](20261129_theme_flow_figures_refactor.md).
 2. **발견·수정(테스트만):** e8f65f0e 이후 깨진 오늘점검 고정검사34건 복구. 전체 suite(클라우드 py3.11, 홈PC 미사용) 12117통과·실패0·skip1, 770.9초.
-3. **운영:** 화면 확인 대기(브라우저 미연결).
-4. **다음:** 운영 화면 확인 → 다음 큰함수(`render_full_print_report` 또는 `_render_portfolio_risk_charts`) 차트부 분리. `calc_scores_and_decision`은 판정 동등성 별도. 자료/시간 대기와 단기매매 사용자 결정 대기 유지.
+3. **운영:** 11-29 17:35~17:38 KST 집PC 내장 브라우저 확인 완료. 돈흐름 레이더→테마 원자료(전력·에너지 인프라, 전체)→분석 실행: 하위테마 점수·로테이션·종목 TOP 차트3 렌더, 유형 열 16행 빈칸0, 예외·오류 0. 이전 화면 픽셀 비교는 안 함.
+4. **다음:** 다음 큰함수(`render_full_print_report` 또는 `_render_portfolio_risk_charts`) 차트부 분리. `calc_scores_and_decision`은 판정 동등성 별도. 자료/시간 대기와 단기매매 사용자 결정 대기 유지.
 
 ## 2026-11-29 근거 보존·운영 재검증 마감
 
