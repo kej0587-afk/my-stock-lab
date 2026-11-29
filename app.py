@@ -4883,6 +4883,95 @@ def get_financial_profile_from_fin(fin, latest_a=None, latest_q=None):
             return value
     return "general"
 
+def _build_quarter_fin_judgements(latest_q, q_rev_growth, q_op_growth, q_ocf_growth, q_equity_growth,
+                                  order_profile, q_margin_min, q_debt_limit):
+    """Latest single-quarter judgements, in display order. Moved verbatim from build_fin_judgements
+    (2026-11-29); without a latest quarter every item is the DART-missing placeholder, as before."""
+    quarter_j = {}
+
+    quarter_j["quarter_revenue_momentum"] = (
+        f"✅ 최근분기매출증가: 직전분기 대비 {fmt_pct(q_rev_growth)}"
+        if finite_num(q_rev_growth) and q_rev_growth >= (-5 if order_profile else 0)
+        else f"⚠️ 최근분기매출증가: 직전분기 대비 {fmt_pct(q_rev_growth)}"
+    )
+
+    quarter_j["quarter_profit_momentum"] = (
+        f"✅ 최근분기이익증가: 영업이익 증가율 {fmt_pct(q_op_growth)}"
+        if finite_num(q_op_growth) and q_op_growth >= (-10 if order_profile else 0)
+        else f"⚠️ 최근분기이익증가: 영업이익 증가율 {fmt_pct(q_op_growth)}"
+    )
+
+    quarter_j["quarter_cashflow_quality"] = (
+        f"✅ 최근분기현금흐름양호: OCF {fmt_num(latest_q.get('ocf'))}"
+        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
+        else f"⚠️ 최근분기현금흐름양호: OCF {fmt_num(latest_q.get('ocf'))}"
+    )
+
+    quarter_j["quarter_revenue_increase"] = quarter_j["quarter_revenue_momentum"]
+    quarter_j["quarter_profit_increase"] = quarter_j["quarter_profit_momentum"]
+
+    quarter_j["quarter_ocf_positive"] = (
+        f"✅ 최근분기OCF흑자: OCF {fmt_num(latest_q.get('ocf'))}"
+        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
+        else f"❌ 최근분기OCF흑자: OCF {fmt_num(latest_q.get('ocf'))}"
+    )
+
+    quarter_j["quarter_margin_good"] = (
+        f"✅ 최근분기수익성양호: 영업이익률 {fmt_pct(latest_q.get('op_margin'))}"
+        if finite_num(latest_q.get("op_margin")) and latest_q.get("op_margin") >= q_margin_min
+        else f"⚠️ 최근분기수익성양호: 영업이익률 {fmt_pct(latest_q.get('op_margin'))}"
+    )
+
+    quarter_j["quarter_debt_stability"] = (
+        f"✅ 최근분기부채안정: 부채비율 {fmt_pct(latest_q.get('debt_ratio'))}"
+        if finite_num(latest_q.get("debt_ratio")) and latest_q.get("debt_ratio") <= q_debt_limit
+        else f"⚠️ 최근분기부채안정: 부채비율 {fmt_pct(latest_q.get('debt_ratio'))}"
+    )
+
+    quarter_j["quarter_equity_maintained"] = (
+        f"✅ 최근분기자본유지: 자본증가율 {fmt_pct(q_equity_growth)}"
+        if not finite_num(q_equity_growth) or q_equity_growth >= -5
+        else f"⚠️ 최근분기자본유지: 자본증가율 {fmt_pct(q_equity_growth)}"
+    )
+
+    quarter_j["quarter_revenue_quality"] = (
+        f"✅ 분기매출품질: 매출 {fmt_num(latest_q.get('revenue'))}"
+        if finite_num(latest_q.get("revenue")) and latest_q.get("revenue") > 0
+        else f"❌ 분기매출품질: 매출 {fmt_num(latest_q.get('revenue'))}"
+    )
+
+    quarter_j["quarter_profit_quality"] = (
+        f"✅ 분기이익품질: 순이익 {fmt_num(latest_q.get('net_income'))}"
+        if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
+        else f"⚠️ 분기이익품질: 순이익 {fmt_num(latest_q.get('net_income'))}"
+    )
+
+    quarter_j["quarter_cash_quality"] = (
+        f"✅ 분기현금품질: OCF 증가율 {fmt_pct(q_ocf_growth)}"
+        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
+        else f"⚠️ 분기현금품질: OCF 증가율 {fmt_pct(q_ocf_growth)}"
+    )
+
+    quarter_j["quarter_margin_quality"] = quarter_j["quarter_margin_good"]
+    quarter_j["quarter_debt_ratio_quality"] = quarter_j["quarter_debt_stability"]
+
+    quarter_hard_risk = (
+        finite_num(latest_q.get("net_income")) and latest_q.get("net_income") < 0 and
+        finite_num(latest_q.get("ocf")) and latest_q.get("ocf") < 0
+    ) or (
+        finite_num(q_rev_growth) and q_rev_growth <= -25 and finite_num(latest_q.get("op_income")) and latest_q.get("op_income") < 0
+    )
+
+    quarter_j["quarter_warning"] = (
+        "🚨 분기경고: 분기 순이익 적자와 OCF 적자 또는 급격한 매출감소"
+        if quarter_hard_risk else "✅ 분기경고: 중대 분기 경고 없음"
+    )
+
+    if not latest_q:
+        quarter_j = build_missing_quarter_judgements("DART 단일분기 데이터 부족")
+    return quarter_j
+
+
 def _apply_financial_business_overrides(annual_j, quarter_j, latest_a, latest_q, financial_label):
     """Financial-statement companies (bank/insurance/securities): replace OCF, cash and debt-ratio
     criteria with profit/equity/ROE checks. Moved verbatim from build_fin_judgements (2026-11-29);
@@ -5006,7 +5095,6 @@ def build_fin_judgements(fin: dict, order_profile: bool = False):
         scale_floor = 0.80
 
     annual_j = {}
-    quarter_j = {}
 
     revenues = [r.get("revenue") for r in annual[-3:]]
     op_incomes = [r.get("op_income") for r in annual[-3:]]
@@ -5142,86 +5230,8 @@ def build_fin_judgements(fin: dict, order_profile: bool = False):
         if hard_risk else "✅ 하드리스크: 핵심 하드리스크 미발생"
     )
 
-    quarter_j["quarter_revenue_momentum"] = (
-        f"✅ 최근분기매출증가: 직전분기 대비 {fmt_pct(q_rev_growth)}"
-        if finite_num(q_rev_growth) and q_rev_growth >= (-5 if order_profile else 0)
-        else f"⚠️ 최근분기매출증가: 직전분기 대비 {fmt_pct(q_rev_growth)}"
-    )
-
-    quarter_j["quarter_profit_momentum"] = (
-        f"✅ 최근분기이익증가: 영업이익 증가율 {fmt_pct(q_op_growth)}"
-        if finite_num(q_op_growth) and q_op_growth >= (-10 if order_profile else 0)
-        else f"⚠️ 최근분기이익증가: 영업이익 증가율 {fmt_pct(q_op_growth)}"
-    )
-
-    quarter_j["quarter_cashflow_quality"] = (
-        f"✅ 최근분기현금흐름양호: OCF {fmt_num(latest_q.get('ocf'))}"
-        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
-        else f"⚠️ 최근분기현금흐름양호: OCF {fmt_num(latest_q.get('ocf'))}"
-    )
-
-    quarter_j["quarter_revenue_increase"] = quarter_j["quarter_revenue_momentum"]
-    quarter_j["quarter_profit_increase"] = quarter_j["quarter_profit_momentum"]
-
-    quarter_j["quarter_ocf_positive"] = (
-        f"✅ 최근분기OCF흑자: OCF {fmt_num(latest_q.get('ocf'))}"
-        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
-        else f"❌ 최근분기OCF흑자: OCF {fmt_num(latest_q.get('ocf'))}"
-    )
-
-    quarter_j["quarter_margin_good"] = (
-        f"✅ 최근분기수익성양호: 영업이익률 {fmt_pct(latest_q.get('op_margin'))}"
-        if finite_num(latest_q.get("op_margin")) and latest_q.get("op_margin") >= q_margin_min
-        else f"⚠️ 최근분기수익성양호: 영업이익률 {fmt_pct(latest_q.get('op_margin'))}"
-    )
-
-    quarter_j["quarter_debt_stability"] = (
-        f"✅ 최근분기부채안정: 부채비율 {fmt_pct(latest_q.get('debt_ratio'))}"
-        if finite_num(latest_q.get("debt_ratio")) and latest_q.get("debt_ratio") <= q_debt_limit
-        else f"⚠️ 최근분기부채안정: 부채비율 {fmt_pct(latest_q.get('debt_ratio'))}"
-    )
-
-    quarter_j["quarter_equity_maintained"] = (
-        f"✅ 최근분기자본유지: 자본증가율 {fmt_pct(q_equity_growth)}"
-        if not finite_num(q_equity_growth) or q_equity_growth >= -5
-        else f"⚠️ 최근분기자본유지: 자본증가율 {fmt_pct(q_equity_growth)}"
-    )
-
-    quarter_j["quarter_revenue_quality"] = (
-        f"✅ 분기매출품질: 매출 {fmt_num(latest_q.get('revenue'))}"
-        if finite_num(latest_q.get("revenue")) and latest_q.get("revenue") > 0
-        else f"❌ 분기매출품질: 매출 {fmt_num(latest_q.get('revenue'))}"
-    )
-
-    quarter_j["quarter_profit_quality"] = (
-        f"✅ 분기이익품질: 순이익 {fmt_num(latest_q.get('net_income'))}"
-        if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
-        else f"⚠️ 분기이익품질: 순이익 {fmt_num(latest_q.get('net_income'))}"
-    )
-
-    quarter_j["quarter_cash_quality"] = (
-        f"✅ 분기현금품질: OCF 증가율 {fmt_pct(q_ocf_growth)}"
-        if finite_num(latest_q.get("ocf")) and latest_q.get("ocf") > 0
-        else f"⚠️ 분기현금품질: OCF 증가율 {fmt_pct(q_ocf_growth)}"
-    )
-
-    quarter_j["quarter_margin_quality"] = quarter_j["quarter_margin_good"]
-    quarter_j["quarter_debt_ratio_quality"] = quarter_j["quarter_debt_stability"]
-
-    quarter_hard_risk = (
-        finite_num(latest_q.get("net_income")) and latest_q.get("net_income") < 0 and
-        finite_num(latest_q.get("ocf")) and latest_q.get("ocf") < 0
-    ) or (
-        finite_num(q_rev_growth) and q_rev_growth <= -25 and finite_num(latest_q.get("op_income")) and latest_q.get("op_income") < 0
-    )
-
-    quarter_j["quarter_warning"] = (
-        "🚨 분기경고: 분기 순이익 적자와 OCF 적자 또는 급격한 매출감소"
-        if quarter_hard_risk else "✅ 분기경고: 중대 분기 경고 없음"
-    )
-
-    if not latest_q:
-        quarter_j = build_missing_quarter_judgements("DART 단일분기 데이터 부족")
+    quarter_j = _build_quarter_fin_judgements(latest_q, q_rev_growth, q_op_growth, q_ocf_growth, q_equity_growth,
+                                               order_profile, q_margin_min, q_debt_limit)
 
     if financial_business:
         _apply_financial_business_overrides(annual_j, quarter_j, latest_a, latest_q, financial_label)
