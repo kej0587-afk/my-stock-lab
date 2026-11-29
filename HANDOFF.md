@@ -1,5 +1,17 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 국내 레버리지 ETF 단기매매 검증 (연구만)
+
+- 시작 91783b61(main, #135 포함). 사용자 순서(국내 레버리지 → 개별주). 운영 코드·점수·판정·시장방어·월적립·L3·실제 매수금액 불변.
+- **변경:** 프로토콜 `docs/maintenance/20261129_kr_leveraged_protocol.md`(자료 전 f5eb68b), `scripts/research_kr_leveraged.py`, `docs/research/kr_leveraged_20261129/`(Yahoo .KS + 네이버 일봉 원본·해시, results.json), `tests/test_kr_leveraged_research.py`(9), 보고서 `docs/maintenance/20261129_kr_leveraged_report.md`. 전체 격자는 Git 밖 `/mnt/project-files/reports/short_term_study/kr_leveraged_20261129/`.
+- **자료:** Yahoo .KS가 실제 거래일 32~33일 누락 → 계산 중단 후 집 PC 원격 세션으로 네이버 일봉 수집(7e0d715a, 최대 3,000행이라 2014-09 이전은 결측 없는 Yahoo 구간을 붙임). 2026-07-17은 공급처 모두 없음(제헌절, 달력 라이브러리 미반영).
+
+| 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
+|---|---|---|---|---|
+| KODEX 레버리지·코스닥150레버리지 × 급락 반등/상승추세 눌림/거래량 돌파 | 6개 중 5개 근거 부족(급락 반등 검증 −1.09%/−1.30% vs 대조군 +1.64%/+0.09%). 코스닥150레버리지 상승추세 눌림만 5개 기준 충족: 검증 52건 +1.04%(대조군 −0.13%), 스트레스 +0.77% | 9통과 | 해당 없음(앱 변경 없음) | 코스닥 눌림 모의 장부 여부 사용자 결정, 코스피 거래량 돌파 표본 13건 |
+
+- **Next Task Only:** 사용자 결정 후 (코스닥 눌림 모의 장부 원하면 `mock_drop_ledger.py` 방식으로) → 개별주 연구(실적 발표·기업 악재·구조적 하락 vs 시장 급락 구분 가능성).
+
 ## 2026-11-29 단기매매 후속 2 · QLD 종료 · UPRO 모의 장부 · TQQQ/UPRO 자동 갱신 통합 (연구만)
 
 - 사용자 11-29 20:15 KST 결정. QLD는 `근거 부족` 종료(문서 보존, 장부·신호 없음). UPRO 모의 장부만(실전 허용 미승인). TQQQ를 기존 SOXL 예약에 통합.
