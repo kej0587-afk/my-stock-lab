@@ -1,0 +1,776 @@
+{
+ "005930": {
+  "yahoo": "005930.KS",
+  "quoteType": "EQUITY",
+  "name": "SamsungElec",
+  "exchange": "KSC"
+ },
+ "000660": {
+  "yahoo": "000660.KS",
+  "quoteType": "EQUITY",
+  "name": "SK hynix",
+  "exchange": "KSC"
+ },
+ "200710": {
+  "yahoo": "200710.KQ",
+  "quoteType": "EQUITY",
+  "name": "ADTechnology",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "042700": {
+  "yahoo": "042700.KS",
+  "quoteType": "EQUITY",
+  "name": "HANMISemi",
+  "exchange": "KSC"
+ },
+ "403870": {
+  "yahoo": "403870.KQ",
+  "quoteType": "EQUITY",
+  "name": "HPSP",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "039030": {
+  "yahoo": "039030.KQ",
+  "quoteType": "EQUITY",
+  "name": "EO Technics",
+  "exchange": "KOE"
+ },
+ "058470": {
+  "yahoo": "058470.KQ",
+  "quoteType": "EQUITY",
+  "name": "LEENO",
+  "exchange": "KOE"
+ },
+ "095340": {
+  "yahoo": "095340.KQ",
+  "quoteType": "EQUITY",
+  "name": "ISC",
+  "exchange": "KOE"
+ },
+ "000990": {
+  "yahoo": "000990.KS",
+  "quoteType": "EQUITY",
+  "name": "DB HiTek",
+  "exchange": "KSC"
+ },
+ "007660": {
+  "yahoo": "007660.KS",
+  "quoteType": "EQUITY",
+  "name": "ISUPETASYS",
+  "exchange": "KSC"
+ },
+ "267260": {
+  "yahoo": "267260.KS",
+  "quoteType": "EQUITY",
+  "name": "HD HYUNDAI ELECTRIC",
+  "exchange": "KSC"
+ },
+ "010120": {
+  "yahoo": "010120.KS",
+  "quoteType": "EQUITY",
+  "name": "LS ELECTRIC",
+  "exchange": "KSC"
+ },
+ "298040": {
+  "yahoo": "298040.KS",
+  "quoteType": "EQUITY",
+  "name": "HYOSUNG HEAVY",
+  "exchange": "KSC"
+ },
+ "103590": {
+  "yahoo": "103590.KS",
+  "quoteType": "EQUITY",
+  "name": "ILJIN ELECTRIC",
+  "exchange": "KSC"
+ },
+ "033100": {
+  "yahoo": "033100.KQ",
+  "quoteType": "EQUITY",
+  "name": "CheryongElec",
+  "exchange": "KOE"
+ },
+ "001440": {
+  "yahoo": "001440.KS",
+  "quoteType": "EQUITY",
+  "name": "Taihan Cable & Solution",
+  "exchange": "KSC"
+ },
+ "006260": {
+  "yahoo": "006260.KS",
+  "quoteType": "EQUITY",
+  "name": "LS",
+  "exchange": "KSC"
+ },
+ "083450": {
+  "yahoo": "083450.KQ",
+  "quoteType": "EQUITY",
+  "name": "GST",
+  "exchange": "KOE"
+ },
+ "062040": {
+  "yahoo": "062040.KS",
+  "quoteType": "EQUITY",
+  "name": "SANIL ELECTRIC",
+  "exchange": "KSC"
+ },
+ "278470": {
+  "yahoo": "278470.KS",
+  "quoteType": "EQUITY",
+  "name": "APR",
+  "exchange": "KSC"
+ },
+ "090430": {
+  "yahoo": "090430.KS",
+  "quoteType": "EQUITY",
+  "name": "AMOREPACIFIC",
+  "exchange": "KSC"
+ },
+ "161890": {
+  "yahoo": "161890.KS",
+  "quoteType": "EQUITY",
+  "name": "KOLMAR KOREA",
+  "exchange": "KSC"
+ },
+ "192820": {
+  "yahoo": "192820.KS",
+  "quoteType": "EQUITY",
+  "name": "COSMAX",
+  "exchange": "KSC"
+ },
+ "034020": {
+  "yahoo": "034020.KS",
+  "quoteType": "EQUITY",
+  "name": "Doosan Enerbility",
+  "exchange": "KSC"
+ },
+ "052690": {
+  "yahoo": "052690.KS",
+  "quoteType": "EQUITY",
+  "name": "KEPCO E&C",
+  "exchange": "KSC"
+ },
+ "051600": {
+  "yahoo": "051600.KS",
+  "quoteType": "EQUITY",
+  "name": "KEPCO KPS",
+  "exchange": "KSC"
+ },
+ "329180": {
+  "yahoo": "329180.KS",
+  "quoteType": "EQUITY",
+  "name": "HD HYUNDAI HEAVY INDUSTRIES",
+  "exchange": "KSC"
+ },
+ "009540": {
+  "yahoo": "009540.KS",
+  "quoteType": "EQUITY",
+  "name": "HDKSOE",
+  "exchange": "KSC"
+ },
+ "010140": {
+  "yahoo": "010140.KS",
+  "quoteType": "EQUITY",
+  "name": "SamsungHvyInd",
+  "exchange": "KSC"
+ },
+ "042660": {
+  "yahoo": "042660.KS",
+  "quoteType": "EQUITY",
+  "name": "Hanwha Ocean",
+  "exchange": "KSC"
+ },
+ "012450": {
+  "yahoo": "012450.KS",
+  "quoteType": "EQUITY",
+  "name": "HANWHA AEROSPACE",
+  "exchange": "KSC"
+ },
+ "047810": {
+  "yahoo": "047810.KS",
+  "quoteType": "EQUITY",
+  "name": "KOREA AEROSPACE",
+  "exchange": "KSC"
+ },
+ "064350": {
+  "yahoo": "064350.KS",
+  "quoteType": "EQUITY",
+  "name": "HYUNDAI ROTEM",
+  "exchange": "KSC"
+ },
+ "079550": {
+  "yahoo": "079550.KS",
+  "quoteType": "EQUITY",
+  "name": "LIG Defense&Aerospace",
+  "exchange": "KSC"
+ },
+ "373220": {
+  "yahoo": "373220.KS",
+  "quoteType": "EQUITY",
+  "name": "LG Energy Solution",
+  "exchange": "KSC"
+ },
+ "006400": {
+  "yahoo": "006400.KS",
+  "quoteType": "EQUITY",
+  "name": "SAMSUNG SDI CO.,LTD.",
+  "exchange": "KSC"
+ },
+ "051910": {
+  "yahoo": "051910.KS",
+  "quoteType": "EQUITY",
+  "name": "LGCHEM",
+  "exchange": "KSC"
+ },
+ "003670": {
+  "yahoo": "003670.KS",
+  "quoteType": "EQUITY",
+  "name": "POSCO FUTURE M",
+  "exchange": "KSC"
+ },
+ "247540": {
+  "yahoo": "247540.KQ",
+  "quoteType": "EQUITY",
+  "name": "ECOPROBM",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "086520": {
+  "yahoo": "086520.KQ",
+  "quoteType": "EQUITY",
+  "name": "ECOPRO",
+  "exchange": "KOE"
+ },
+ "066970": {
+  "yahoo": "066970.KS",
+  "quoteType": "EQUITY",
+  "name": "L&F",
+  "exchange": "KSC"
+ },
+ "121600": {
+  "yahoo": "121600.KQ",
+  "quoteType": "EQUITY",
+  "name": "ANP",
+  "exchange": "KOE"
+ },
+ "006280": {
+  "yahoo": "006280.KS",
+  "quoteType": "EQUITY",
+  "name": "GC Biopharma Corp.",
+  "exchange": "KSC"
+ },
+ "092730": {
+  "yahoo": "092730.KQ",
+  "quoteType": "EQUITY",
+  "name": "Neopharm",
+  "exchange": "KOE"
+ },
+ "003490": {
+  "yahoo": "003490.KS",
+  "quoteType": "EQUITY",
+  "name": "KAL",
+  "exchange": "KSC"
+ },
+ "012330": {
+  "yahoo": "012330.KS",
+  "quoteType": "EQUITY",
+  "name": "Mobis",
+  "exchange": "KSC"
+ },
+ "307950": {
+  "yahoo": "307950.KS",
+  "quoteType": "EQUITY",
+  "name": "HyundaiAutoever",
+  "exchange": "KSC"
+ },
+ "001450": {
+  "yahoo": "001450.KS",
+  "quoteType": "EQUITY",
+  "name": "Hyundai M&F INS",
+  "exchange": "KSC"
+ },
+ "098120": {
+  "yahoo": "098120.KQ",
+  "quoteType": "EQUITY",
+  "name": "MCS",
+  "exchange": "KOE"
+ },
+ "000500": {
+  "yahoo": "000500.KS",
+  "quoteType": "EQUITY",
+  "name": "GAONCABLE",
+  "exchange": "KSC"
+ },
+ "096770": {
+  "yahoo": "096770.KS",
+  "quoteType": "EQUITY",
+  "name": "SK Innovation",
+  "exchange": "KSC"
+ },
+ "003160": {
+  "yahoo": "003160.KS",
+  "quoteType": "EQUITY",
+  "name": "DI",
+  "exchange": "KSC"
+ },
+ "222800": {
+  "yahoo": "222800.KQ",
+  "quoteType": "EQUITY",
+  "name": "SIMMTECH",
+  "exchange": "KOE"
+ },
+ "001820": {
+  "yahoo": "001820.KS",
+  "quoteType": "EQUITY",
+  "name": "SamwhaCapacitor",
+  "exchange": "KSC"
+ },
+ "108490": {
+  "yahoo": "108490.KQ",
+  "quoteType": "EQUITY",
+  "name": "ROBOTIS",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "126730": {
+  "yahoo": "126730.KQ",
+  "quoteType": "EQUITY",
+  "name": "KORCHIP",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "056190": {
+  "yahoo": "056190.KQ",
+  "quoteType": "EQUITY",
+  "name": "SFA",
+  "exchange": "KOE"
+ },
+ "059120": {
+  "yahoo": "059120.KQ",
+  "quoteType": "EQUITY",
+  "name": "AJINEXTEK",
+  "exchange": "KOE",
+  "note": ".KS 조회가 MUTUALFUND로 잘못 응답해 .KQ로 재조회"
+ },
+ "030530": {
+  "yahoo": "030530.KQ",
+  "quoteType": "EQUITY",
+  "name": "WONIK HOLDINGS",
+  "exchange": "KOE"
+ },
+ "379810": {
+  "yahoo": "379810.KS",
+  "quoteType": "ETF",
+  "name": "KODEX US NASDAQ100",
+  "exchange": "KSC"
+ },
+ "379800": {
+  "yahoo": "379800.KS",
+  "quoteType": "ETF",
+  "name": "KODEX S&P500",
+  "exchange": "KSC"
+ },
+ "069500": {
+  "yahoo": "069500.KS",
+  "quoteType": "ETF",
+  "name": "KODEX 200",
+  "exchange": "KSC"
+ },
+ "0025N0": {
+  "yahoo": "0025N0.KS",
+  "quoteType": "ETF",
+  "name": "TIGER TDF2045 Qualifying",
+  "exchange": "KSC"
+ },
+ "487240": {
+  "yahoo": "487240.KS",
+  "quoteType": "ETF",
+  "name": "KODEX AI Electric Power Core Fa",
+  "exchange": "KSC"
+ },
+ "160580": {
+  "yahoo": "160580.KS",
+  "quoteType": "ETF",
+  "name": "TIGER PHYSICAL COPPER",
+  "exchange": "KSC"
+ },
+ "MSFT": {
+  "yahoo": "MSFT",
+  "quoteType": "EQUITY",
+  "name": "Microsoft Corporation",
+  "exchange": "NMS"
+ },
+ "LITE": {
+  "yahoo": "LITE",
+  "quoteType": "EQUITY",
+  "name": "Lumentum Holdings Inc.",
+  "exchange": "NMS"
+ },
+ "CIEN": {
+  "yahoo": "CIEN",
+  "quoteType": "EQUITY",
+  "name": "Ciena Corporation",
+  "exchange": "NYQ"
+ },
+ "ANET": {
+  "yahoo": "ANET",
+  "quoteType": "EQUITY",
+  "name": "Arista Networks, Inc.",
+  "exchange": "NYQ"
+ },
+ "AAPL": {
+  "yahoo": "AAPL",
+  "quoteType": "EQUITY",
+  "name": "Apple Inc.",
+  "exchange": "NMS"
+ },
+ "ADBE": {
+  "yahoo": "ADBE",
+  "quoteType": "EQUITY",
+  "name": "Adobe Inc.",
+  "exchange": "NMS"
+ },
+ "CRM": {
+  "yahoo": "CRM",
+  "quoteType": "EQUITY",
+  "name": "Salesforce, Inc.",
+  "exchange": "NYQ"
+ },
+ "ORCL": {
+  "yahoo": "ORCL",
+  "quoteType": "EQUITY",
+  "name": "Oracle Corporation",
+  "exchange": "NYQ"
+ },
+ "NOW": {
+  "yahoo": "NOW",
+  "quoteType": "EQUITY",
+  "name": "ServiceNow, Inc.",
+  "exchange": "NYQ"
+ },
+ "SNOW": {
+  "yahoo": "SNOW",
+  "quoteType": "EQUITY",
+  "name": "Snowflake Inc.",
+  "exchange": "NYQ"
+ },
+ "PANW": {
+  "yahoo": "PANW",
+  "quoteType": "EQUITY",
+  "name": "Palo Alto Networks, Inc.",
+  "exchange": "NMS"
+ },
+ "HACK": {
+  "yahoo": "HACK",
+  "quoteType": "ETF",
+  "name": "Amplify Cybersecurity ETF",
+  "exchange": "PCX"
+ },
+ "MAGS": {
+  "yahoo": "MAGS",
+  "quoteType": "ETF",
+  "name": "Roundhill Magnificent Seven ETF",
+  "exchange": "BTS"
+ },
+ "0227L0": {
+  "yahoo": "0227L0.KS",
+  "quoteType": "ETF",
+  "name": "HANARO US Agentic AI TOP2 Plus",
+  "exchange": "KSC"
+ },
+ "PLTR": {
+  "yahoo": "PLTR",
+  "quoteType": "EQUITY",
+  "name": "Palantir Technologies Inc.",
+  "exchange": "NMS"
+ },
+ "IONQ": {
+  "yahoo": "IONQ",
+  "quoteType": "EQUITY",
+  "name": "IonQ, Inc.",
+  "exchange": "NYQ"
+ },
+ "NBIS": {
+  "yahoo": "NBIS",
+  "quoteType": "EQUITY",
+  "name": "Nebius Group N.V.",
+  "exchange": "NMS"
+ },
+ "VIAV": {
+  "yahoo": "VIAV",
+  "quoteType": "EQUITY",
+  "name": "Viavi Solutions Inc.",
+  "exchange": "NMS"
+ },
+ "DDOG": {
+  "yahoo": "DDOG",
+  "quoteType": "EQUITY",
+  "name": "Datadog, Inc.",
+  "exchange": "NMS"
+ },
+ "DELL": {
+  "yahoo": "DELL",
+  "quoteType": "EQUITY",
+  "name": "Dell Technologies Inc.",
+  "exchange": "NYQ"
+ },
+ "HPE": {
+  "yahoo": "HPE",
+  "quoteType": "EQUITY",
+  "name": "Hewlett Packard Enterprise Comp",
+  "exchange": "NYQ"
+ },
+ "CRWD": {
+  "yahoo": "CRWD",
+  "quoteType": "EQUITY",
+  "name": "CrowdStrike Holdings, Inc.",
+  "exchange": "NMS"
+ },
+ "TSM": {
+  "yahoo": "TSM",
+  "quoteType": "EQUITY",
+  "name": "Taiwan Semiconductor Manufactur",
+  "exchange": "NYQ"
+ },
+ "AVGO": {
+  "yahoo": "AVGO",
+  "quoteType": "EQUITY",
+  "name": "Broadcom Inc.",
+  "exchange": "NMS"
+ },
+ "MRVL": {
+  "yahoo": "MRVL",
+  "quoteType": "EQUITY",
+  "name": "Marvell Technology, Inc.",
+  "exchange": "NMS"
+ },
+ "MU": {
+  "yahoo": "MU",
+  "quoteType": "EQUITY",
+  "name": "Micron Technology, Inc.",
+  "exchange": "NMS"
+ },
+ "SNDK": {
+  "yahoo": "SNDK",
+  "quoteType": "EQUITY",
+  "name": "Sandisk Corporation",
+  "exchange": "NMS"
+ },
+ "AMD": {
+  "yahoo": "AMD",
+  "quoteType": "EQUITY",
+  "name": "Advanced Micro Devices, Inc.",
+  "exchange": "NMS"
+ },
+ "NVDA": {
+  "yahoo": "NVDA",
+  "quoteType": "EQUITY",
+  "name": "NVIDIA Corporation",
+  "exchange": "NMS"
+ },
+ "ASML": {
+  "yahoo": "ASML",
+  "quoteType": "EQUITY",
+  "name": "ASML Holding N.V. - New York Re",
+  "exchange": "NMS"
+ },
+ "ARM": {
+  "yahoo": "ARM",
+  "quoteType": "EQUITY",
+  "name": "Arm Holdings plc",
+  "exchange": "NMS"
+ },
+ "QCOM": {
+  "yahoo": "QCOM",
+  "quoteType": "EQUITY",
+  "name": "QUALCOMM Incorporated",
+  "exchange": "NMS"
+ },
+ "DRAM": {
+  "yahoo": "DRAM",
+  "quoteType": "ETF",
+  "name": "Roundhill Memory ETF",
+  "exchange": "BTS"
+ },
+ "RAM": {
+  "yahoo": "RAM",
+  "quoteType": "ETF",
+  "name": "Roundhill T-REX 2X Long DRAM Da",
+  "exchange": "BTS"
+ },
+ "SMCI": {
+  "yahoo": "SMCI",
+  "quoteType": "EQUITY",
+  "name": "Super Micro Computer, Inc.",
+  "exchange": "NMS"
+ },
+ "ALAB": {
+  "yahoo": "ALAB",
+  "quoteType": "EQUITY",
+  "name": "Astera Labs, Inc.",
+  "exchange": "NMS"
+ },
+ "CRDO": {
+  "yahoo": "CRDO",
+  "quoteType": "EQUITY",
+  "name": "Credo Technology Group Holding ",
+  "exchange": "NMS"
+ },
+ "INTC": {
+  "yahoo": "INTC",
+  "quoteType": "EQUITY",
+  "name": "Intel Corporation",
+  "exchange": "NMS"
+ },
+ "POET": {
+  "yahoo": "POET",
+  "quoteType": "EQUITY",
+  "name": "POET Technologies Inc.",
+  "exchange": "NCM"
+ },
+ "GFS": {
+  "yahoo": "GFS",
+  "quoteType": "EQUITY",
+  "name": "GlobalFoundries Inc.",
+  "exchange": "NMS"
+ },
+ "AMAT": {
+  "yahoo": "AMAT",
+  "quoteType": "EQUITY",
+  "name": "Applied Materials, Inc.",
+  "exchange": "NMS"
+ },
+ "AEHR": {
+  "yahoo": "AEHR",
+  "quoteType": "EQUITY",
+  "name": "Aehr Test Systems",
+  "exchange": "NCM"
+ },
+ "QRVO": {
+  "yahoo": "QRVO",
+  "quoteType": "EQUITY",
+  "name": "Qorvo, Inc.",
+  "exchange": "NMS"
+ },
+ "SOXX": {
+  "yahoo": "SOXX",
+  "quoteType": "ETF",
+  "name": "iShares PHLX SOX Semiconductor ",
+  "exchange": "NGM"
+ },
+ "SOXL": {
+  "yahoo": "SOXL",
+  "quoteType": "ETF",
+  "name": "Direxion Daily Semiconductor Bu",
+  "exchange": "PCX"
+ },
+ "SMH": {
+  "yahoo": "SMH",
+  "quoteType": "ETF",
+  "name": "VanEck Semiconductor ETF",
+  "exchange": "NGM"
+ },
+ "VRT": {
+  "yahoo": "VRT",
+  "quoteType": "EQUITY",
+  "name": "Vertiv Holdings, LLC",
+  "exchange": "NYQ"
+ },
+ "BE": {
+  "yahoo": "BE",
+  "quoteType": "EQUITY",
+  "name": "Bloom Energy Corporation",
+  "exchange": "NYQ"
+ },
+ "STLD": {
+  "yahoo": "STLD",
+  "quoteType": "EQUITY",
+  "name": "Steel Dynamics, Inc.",
+  "exchange": "NMS"
+ },
+ "FCX": {
+  "yahoo": "FCX",
+  "quoteType": "EQUITY",
+  "name": "Freeport-McMoRan, Inc.",
+  "exchange": "NYQ"
+ },
+ "MRNA": {
+  "yahoo": "MRNA",
+  "quoteType": "EQUITY",
+  "name": "Moderna, Inc.",
+  "exchange": "NMS"
+ },
+ "AMZN": {
+  "yahoo": "AMZN",
+  "quoteType": "EQUITY",
+  "name": "Amazon.com, Inc.",
+  "exchange": "NMS"
+ },
+ "TSLA": {
+  "yahoo": "TSLA",
+  "quoteType": "EQUITY",
+  "name": "Tesla, Inc.",
+  "exchange": "NMS"
+ },
+ "GOOGL": {
+  "yahoo": "GOOGL",
+  "quoteType": "EQUITY",
+  "name": "Alphabet Inc.",
+  "exchange": "NMS"
+ },
+ "GOOG": {
+  "yahoo": "GOOG",
+  "quoteType": "EQUITY",
+  "name": "Alphabet Inc.",
+  "exchange": "NMS"
+ },
+ "META": {
+  "yahoo": "META",
+  "quoteType": "EQUITY",
+  "name": "Meta Platforms, Inc.",
+  "exchange": "NMS"
+ },
+ "NFLX": {
+  "yahoo": "NFLX",
+  "quoteType": "EQUITY",
+  "name": "Netflix, Inc.",
+  "exchange": "NMS"
+ },
+ "QLD": {
+  "yahoo": "QLD",
+  "quoteType": "ETF",
+  "name": "ProShares Ultra QQQ",
+  "exchange": "PCX"
+ },
+ "XLE": {
+  "yahoo": "XLE",
+  "quoteType": "ETF",
+  "name": "State Street Energy Select Sect",
+  "exchange": "PCX"
+ },
+ "BITX": {
+  "yahoo": "BITX",
+  "quoteType": "ETF",
+  "name": "2x Bitcoin ETF",
+  "exchange": "BTS"
+ },
+ "BITU": {
+  "yahoo": "BITU",
+  "quoteType": "ETF",
+  "name": "ProShares Ultra Bitcoin ETF",
+  "exchange": "PCX"
+ },
+ "243880": {
+  "yahoo": "243880.KS",
+  "quoteType": "ETF",
+  "name": "TIGER 200 IT LEVERAGE",
+  "exchange": "KSC"
+ },
+ "418660": {
+  "yahoo": "418660.KS",
+  "quoteType": "ETF",
+  "name": "TIGER SYNTH-NASDAQ 100 LEVERAGE",
+  "exchange": "KSC"
+ }
+}
