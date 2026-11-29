@@ -772,10 +772,11 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
 | calc_scores_and_decision | app.py | 476 | 미착수. 판정 동등성 우선이라 별도 승인 범위 |
 | render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |
+| _render_portfolio_detailed_evaluation | app.py | 16 | 평가 문구 → `portfolio_evaluation_text`(11-29, 36케이스 동일) |
 | build_fin_judgements | app.py | 105 | 금융업 덮어쓰기·분기·연간 판정 3단계 분리 완료(11-29, 무작위 4,000건 동등) |
 | _render_portfolio_risk_charts | app.py | 126 | 차트·표 분리 완료(`portfolio_risk_figures`, 11-29) |
 | build_pre_buy_final_checks | app.py | 334 | 미착수(최종체크 근거 보존 작업과 겹침) |
-| _render_today_queue_tab, _render_portfolio_detailed_evaluation, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |
+| _render_today_queue_tab, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |
 | build_auto_market_memo, build_precision_narrative | stock_lab_core | 349, 347 | 미착수 |
 
 이 목록의 함수를 지금 동시에 옮기지 않는다. 해당 시점의 코드와 병목을 다시 확인해
