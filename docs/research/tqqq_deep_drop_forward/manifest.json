@@ -1,0 +1,138 @@
+{
+  "purpose": "연구용 모의 관찰 장부 · 실제 매수 신호 아님 · 실행게이트 미연결",
+  "decided": "2026-11-29 19:48 KST",
+  "rule": {
+    "lookback": 20,
+    "drop": 0.3,
+    "stop": 0.1,
+    "targets": [
+      0.1,
+      0.2
+    ],
+    "hold": 10,
+    "buy_slippage": 0.001,
+    "sell_slippage": 0.001,
+    "commission": 0.0005,
+    "cash": 10000.0
+  },
+  "reference": "신호일 제외 직전 20거래일 최고 정규장 종가",
+  "history_window": [
+    "2010-03-11",
+    "2026-11-27"
+  ],
+  "fetched_at_utc": "2026-11-29T10:49:27+00:00",
+  "last_completed_bar": "2026-11-27",
+  "rows": 4206,
+  "prices_sha256": "e982fbb7572e9faf4be6a43093fcbabbf2bf462c12597ef5c60be36bc1fe8c69",
+  "last_mock_entry": "2026-11-20",
+  "lockout_last": "미도래",
+  "lockout_sessions_left": 5,
+  "new_signals": 0,
+  "summary": "신규 신호 0건·성과 미산출",
+  "history_by_year_group": [
+    {
+      "group": "2020년",
+      "target": 0.1,
+      "entries": 5,
+      "closed": 5,
+      "open": 0,
+      "win": 0.6,
+      "mean": 0.017961529235382332,
+      "median": 0.09780164917541224,
+      "worst": -0.10179865067466272,
+      "stops": 2,
+      "gap_stops": 0
+    },
+    {
+      "group": "2020년",
+      "target": 0.2,
+      "entries": 5,
+      "closed": 5,
+      "open": 0,
+      "win": 0.4,
+      "mean": 0.017961529235382363,
+      "median": -0.10179865067466272,
+      "worst": -0.10179865067466272,
+      "stops": 3,
+      "gap_stops": 0
+    },
+    {
+      "group": "2022년",
+      "target": 0.1,
+      "entries": 12,
+      "closed": 12,
+      "open": 0,
+      "win": 0.5833333333333334,
+      "mean": 0.010099440839118992,
+      "median": 0.09780164917541224,
+      "worst": -0.15622365145980785,
+      "stops": 5,
+      "gap_stops": 1
+    },
+    {
+      "group": "2022년",
+      "target": 0.2,
+      "entries": 12,
+      "closed": 12,
+      "open": 0,
+      "win": 0.5,
+      "mean": 0.03631509069294411,
+      "median": 0.014985227537745414,
+      "worst": -0.15622365145980785,
+      "stops": 6,
+      "gap_stops": 1
+    },
+    {
+      "group": "그 외 연도",
+      "target": 0.1,
+      "entries": 15,
+      "closed": 15,
+      "open": 0,
+      "win": 0.6666666666666666,
+      "mean": 0.03126821589205404,
+      "median": 0.09780164917541224,
+      "worst": -0.10179865067466272,
+      "stops": 5,
+      "gap_stops": 0
+    },
+    {
+      "group": "그 외 연도",
+      "target": 0.2,
+      "entries": 15,
+      "closed": 15,
+      "open": 0,
+      "win": 0.5333333333333333,
+      "mean": 0.047522749442262084,
+      "median": 0.1012141922140976,
+      "worst": -0.10179865067466272,
+      "stops": 6,
+      "gap_stops": 0
+    },
+    {
+      "group": "전체",
+      "target": 0.1,
+      "entries": 32,
+      "closed": 32,
+      "open": 0,
+      "win": 0.625,
+      "mean": 0.02125075545709844,
+      "median": 0.09780164917541224,
+      "worst": -0.15622365145980785,
+      "stops": 12,
+      "gap_stops": 1
+    },
+    {
+      "group": "전체",
+      "target": 0.2,
+      "entries": 32,
+      "closed": 32,
+      "open": 0,
+      "win": 0.5,
+      "mean": 0.038700936753942886,
+      "median": 0.014028828685795448,
+      "worst": -0.15622365145980785,
+      "stops": 15,
+      "gap_stops": 1
+    }
+  ]
+}

@@ -1,5 +1,17 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 단기매매 후속 · TQQQ −30% 모의 장부 · QLD/UPRO 추가 검증 (연구만)
+
+- 시작 f758d0e1(main, #133 병합 19:50 KST, 속도 측정 시작 전 조율). 사용자 11-29 19:48 KST 결정 반영. 운영 코드·점수·판정·시장방어·월적립·L3·게이트·실행가능 금액·SOXL 장부 불변.
+- **변경 파일:** `scripts/tqqq_deep_drop_forward.py` + `docs/research/tqqq_deep_drop_forward/`, `docs/maintenance/20261129_qld_upro_followup_protocol.md`(추가 자료 전 고정 805e76f), `scripts/research_qld_upro_followup.py` + `docs/research/qld_upro_followup_20261129/`(QQQ·SPY·^NDX·^GSPC·^IRX 스냅숏·results.json), 테스트 `tests/test_tqqq_deep_drop_forward.py`(5)·`tests/test_qld_upro_followup.py`(4), 보고서 `docs/maintenance/20261129_short_term_followup_tqqq_qld_upro.md`.
+
+| 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
+|---|---|---|---|---|
+| TQQQ −30% 모의 장부(실전 아님) | 과거 32건 +10% 평균 +2.13%·+20% +3.87%(2020 5건·2022 12건·그 외 15건 분리). 신규 신호 0건·성과 미산출, 12-04 종가 신호부터 진입 가능 | 5통과(보고서 엔진과 거래 일치, 앱 미참조) | 해당 없음(앱 변경 없음) | 갱신 방법(기존 SOXL 예약에 추가할지) 사용자 확인 |
+| QLD·UPRO 실제 자료 추가 검증 | QLD 하락장 11건 +0.49%(대조 +1.80%), 2008 합성 −2.62%→ 근거 부족. UPRO 모든 시장 상태 대조군 이상, 15개 사이클(최대 14건), 2008 합성 +20% −2.11%(대조 −0.90%) | 4통과, 관련 연구 테스트 18통과 | 해당 없음 | QLD 종료·UPRO 모의 장부 여부 사용자 결정 |
+
+- **Next Task Only(이 작업):** 사용자 결정 반영 후 국내 레버리지 ETF 연구(자료원·거래시간·갭·비용 먼저 확인; 클라우드는 네이버 불가라 Yahoo .KS 또는 집 PC). PR 병합은 속도 측정 스레드가 끝났다고 알린 뒤.
+
 ## 2026-11-29 상품별 단기매매 검증 · TQQQ 우선 (연구만)
 
 - 시작 51e9f95(main, #132 포함)/미커밋없음. 사용자 11-29 19:31 KST 지시 5번만 수행(1~4번은 다른 작업). SOXL 기록·원장·예약은 건드리지 않음.

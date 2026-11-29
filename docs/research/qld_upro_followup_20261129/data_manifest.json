@@ -1,0 +1,42 @@
+{
+  "source": "Yahoo Finance via yfinance",
+  "fetched_at_utc": "2026-11-29T10:51:50.148423+00:00",
+  "params": {
+    "auto_adjust": false,
+    "repair": false,
+    "actions": true
+  },
+  "symbols": {
+    "QQQ": {
+      "rows": 4504,
+      "first": "2009-01-02",
+      "last": "2026-11-27",
+      "sha256": "eb42cd7af68db747deacee6ee2b78af8e05ce72a12d2a3b61b93b62cad6837e8"
+    },
+    "SPY": {
+      "rows": 4504,
+      "first": "2009-01-02",
+      "last": "2026-11-27",
+      "sha256": "b6986baf3b8fa2a0ca7fbb286bbec2a9c349c0395fcd38c1294a160d142ff1f5"
+    },
+    "^NDX": {
+      "rows": 7271,
+      "first": "1998-01-02",
+      "last": "2026-11-27",
+      "sha256": "da0c8f0e6a658f3fedd62c769d3d4bf9ba732b1531defcda22d212814ef03ddb"
+    },
+    "^GSPC": {
+      "rows": 7271,
+      "first": "1998-01-02",
+      "last": "2026-11-27",
+      "sha256": "1e129e88c2dc7c63147beaa40c390b029c26aab7984031a8f41e0f0febbbe7b0"
+    },
+    "^IRX": {
+      "rows": 7261,
+      "first": "1998-01-02",
+      "last": "2026-11-27",
+      "sha256": "666b1b56722baaf8711d866735b0439d393e3ecb3c0a0f6b28ba35bbf7533411"
+    }
+  },
+  "protocol_sha256": "bc95478937135fb5ebfeef5daa55f5678b1c0b94051e72b10c53b88c358cb952"
+}
