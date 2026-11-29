@@ -1,0 +1,1 @@
+signal_date,reference_price,reference_date,drop_threshold,signal_close,drawdown,regime_close,regime_sma200,uptrend_phase,pullback_episode,episode_first,status,entry_date,next_open,entry_gap,entry_fill,buy_cost,target_price,stop,last_hold_date,exit_date,exit_reason,net_return,mae_since_entry,control_same_regime_mean,cash_return
