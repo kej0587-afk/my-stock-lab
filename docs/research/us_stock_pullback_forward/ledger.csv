@@ -1,0 +1,1 @@
+symbol,signal_date,reference_price,reference_date,drop_threshold,signal_close,drawdown,cause,structural_decline,status,entry_date,next_open,entry_gap,entry_fill,costs,target_price,stop,last_hold_date,exit_date,exit_reason,net_return,mae_since_entry
