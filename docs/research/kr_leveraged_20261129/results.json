@@ -1,58 +1,408 @@
 {
  "protocol_sha256": "a1c0cefca346187d2160d54e6bceac06b604356a4b95700f2853866c75d8fc8c",
- "runner_sha256": "f4348ad037f1dab01d25942559e1d2409bb89ef1e6ba9271636f17155d19902b",
+ "runner_sha256": "0e960650ce89dfd2a66ee0126dd89053eb0d6cae50feab14f9843e0cbb6b09da",
  "products": {
   "122630.KS": {
    "name": "KODEX 레버리지",
-   "error": "빠진 세션 33개, 보간 안 함",
-   "missing": [
-    "2015-09-25",
-    "2017-09-22",
-    "2017-12-20",
-    "2018-02-05",
-    "2018-03-02",
-    "2018-03-05",
-    "2019-01-08",
-    "2020-06-19",
-    "2020-07-03",
-    "2022-01-03",
-    "2022-02-14",
-    "2022-05-02",
-    "2022-05-09",
-    "2023-05-18",
-    "2023-05-24",
-    "2023-07-03",
-    "2023-07-04",
-    "2023-07-05",
-    "2023-07-06",
-    "2023-07-11"
-   ]
+   "profile": {
+    "daily_sigma": 0.02907091347156377,
+    "sigma20_median": 0.08789342420577677,
+    "sigma20_now": 0.3027938861425586,
+    "gap_abs_p95": 0.0360205704140312,
+    "gap_worst": -0.17821208449665493,
+    "gap_best": 0.21039751306303334,
+    "worst_day": -0.24352164815709,
+    "first": "2010-02-22",
+    "rows": 4127
+   },
+   "data": {
+    "naver_first": "2014-09-04",
+    "yahoo_prefix_rows": 1127,
+    "scale": 1.0,
+    "rows": 4127,
+    "first": "2010-02-22",
+    "missing_sessions": [],
+    "extra_rows": []
+   },
+   "regime_data": {
+    "naver_first": "2014-09-04",
+    "yahoo_prefix_rows": 1341,
+    "scale": 0.7942410373760488,
+    "rows": 4341,
+    "first": "2009-04-17",
+    "missing_sessions": [],
+    "extra_rows": []
+   },
+   "extra_rows": [],
+   "regime_missing": [],
+   "strategies": {
+    "drop_rebound": {
+     "strategy": "drop_rebound",
+     "label": "급락 반등",
+     "combos": 504,
+     "train_eligible": 504,
+     "train_beats_control": 234,
+     "test_also_beats_share": 0.04700854700854701,
+     "full_signal_counts": {
+      "0.75": 324,
+      "1.0": 214,
+      "1.25": 139
+     },
+     "pick": {
+      "strategy": "drop_rebound",
+      "param": 0.75,
+      "hold": 20,
+      "tp_kind": "fixed",
+      "tp": 0.2,
+      "stop_kind": "vol",
+      "stop": 1.5,
+      "all_n": 119,
+      "all_win": 0.4789915966386555,
+      "all_mean": 0.0013021852128900586,
+      "all_median": -0.010083398333204787,
+      "all_worst": -0.38937978060657624,
+      "all_mdd": -0.11298289803282846,
+      "all_hold_mean": 16.243697478991596,
+      "train_n": 64,
+      "train_mean": 0.011811195918524003,
+      "train_win": 0.484375,
+      "test_n": 55,
+      "test_mean": -0.01092648179002944,
+      "test_win": 0.4727272727272727,
+      "test_worst": -0.38937978060657624,
+      "ctrl_all_mean": 0.00996283142301235,
+      "ctrl_train_mean": 0.004144014330750124,
+      "ctrl_test_mean": 0.016376206070863607,
+      "all_gap_stops": 9,
+      "neighbours": {
+       "count": 4,
+       "test_mean": -0.0024136694891851037,
+       "ctrl_test_mean": 0.013543165714815184
+      },
+      "stress": {
+       "test_mean": -0.013184740070136097,
+       "ctrl_test_mean": 0.012956498402053415,
+       "all_mean": -0.0021377480500357053
+      }
+     },
+     "checks": {
+      "검증 구간 대조군 초과": false,
+      "이웃 조합 검증 대조군 초과": false,
+      "검증 거래 15건 이상": true,
+      "비용 스트레스 유지": false,
+      "학습 우위 조합의 검증 유지 50% 이상": false
+     },
+     "verdict": "근거 부족",
+     "reasons": [
+      "검증 구간 대조군 초과",
+      "이웃 조합 검증 대조군 초과",
+      "비용 스트레스 유지",
+      "학습 우위 조합의 검증 유지 50% 이상"
+     ]
+    },
+    "uptrend_pullback": {
+     "strategy": "uptrend_pullback",
+     "label": "상승추세 눌림",
+     "combos": 504,
+     "train_eligible": 496,
+     "train_beats_control": 60,
+     "test_also_beats_share": 0.08333333333333333,
+     "full_signal_counts": {
+      "0.5": 169,
+      "0.75": 114,
+      "1.0": 74
+     },
+     "pick": {
+      "strategy": "uptrend_pullback",
+      "param": 1.0,
+      "hold": 10,
+      "tp_kind": "vol",
+      "tp": 0.5,
+      "stop_kind": "fixed",
+      "stop": 0.05,
+      "all_n": 51,
+      "all_win": 0.6666666666666666,
+      "all_mean": 0.0035071011964732707,
+      "all_median": 0.020443818353180904,
+      "all_worst": -0.05922594987216198,
+      "all_mdd": -0.019912578297574424,
+      "all_hold_mean": 4.137254901960785,
+      "train_n": 26,
+      "train_mean": 0.007841580878623721,
+      "train_win": 0.7692307692307693,
+      "test_n": 25,
+      "test_mean": -0.0010007576729631996,
+      "test_win": 0.56,
+      "test_worst": -0.05922594987216198,
+      "ctrl_all_mean": 0.0001758142744149226,
+      "ctrl_train_mean": -0.00228257512944316,
+      "ctrl_test_mean": 0.002870026488545106,
+      "all_gap_stops": 3,
+      "neighbours": {
+       "count": 6,
+       "test_mean": -0.006265830549314204,
+       "ctrl_test_mean": 0.0031761705749323026
+      },
+      "stress": {
+       "test_mean": -0.0027777456271289493,
+       "ctrl_test_mean": -2.992345694113802e-05,
+       "all_mean": 0.0017780206072665126
+      }
+     },
+     "checks": {
+      "검증 구간 대조군 초과": false,
+      "이웃 조합 검증 대조군 초과": false,
+      "검증 거래 15건 이상": true,
+      "비용 스트레스 유지": false,
+      "학습 우위 조합의 검증 유지 50% 이상": false
+     },
+     "verdict": "근거 부족",
+     "reasons": [
+      "검증 구간 대조군 초과",
+      "이웃 조합 검증 대조군 초과",
+      "비용 스트레스 유지",
+      "학습 우위 조합의 검증 유지 50% 이상"
+     ]
+    },
+    "volume_breakout": {
+     "strategy": "volume_breakout",
+     "label": "거래량 돌파",
+     "combos": 504,
+     "train_eligible": 168,
+     "train_beats_control": 62,
+     "test_also_beats_share": 0.967741935483871,
+     "full_signal_counts": {
+      "1.5": 43,
+      "2.0": 16,
+      "3.0": 2
+     },
+     "pick": {
+      "strategy": "volume_breakout",
+      "param": 1.5,
+      "hold": 5,
+      "tp_kind": "vol",
+      "tp": 1.0,
+      "stop_kind": "fixed",
+      "stop": "none",
+      "all_n": 43,
+      "all_win": 0.5116279069767442,
+      "all_mean": 0.004330200295239795,
+      "all_median": 0.0017403688579755907,
+      "all_worst": -0.0873486391562421,
+      "all_mdd": -0.02491383282827775,
+      "all_hold_mean": 4.790697674418604,
+      "train_n": 30,
+      "train_mean": 0.002434467839174188,
+      "train_win": 0.5,
+      "test_n": 13,
+      "test_mean": 0.008704967501545043,
+      "test_win": 0.5384615384615384,
+      "test_worst": -0.0873486391562421,
+      "ctrl_all_mean": 0.0011604882944807222,
+      "ctrl_train_mean": -0.0007561648183215452,
+      "ctrl_test_mean": 0.0032631665932441804,
+      "all_gap_stops": 0,
+      "neighbours": {
+       "count": 5,
+       "test_mean": 0.017886839750322413,
+       "ctrl_test_mean": 0.003653511155103248
+      },
+      "stress": {
+       "test_mean": 0.005935356325870804,
+       "ctrl_test_mean": 0.00011081327212975064,
+       "all_mean": 0.0016143419775388984
+      }
+     },
+     "checks": {
+      "검증 구간 대조군 초과": true,
+      "이웃 조합 검증 대조군 초과": true,
+      "검증 거래 15건 이상": false,
+      "비용 스트레스 유지": true,
+      "학습 우위 조합의 검증 유지 50% 이상": true
+     },
+     "verdict": "근거 부족",
+     "reasons": [
+      "검증 거래 15건 이상"
+     ]
+    }
+   }
   },
   "233740.KS": {
    "name": "KODEX 코스닥150레버리지",
-   "error": "빠진 세션 32개, 보간 안 함",
-   "missing": [
-    "2017-09-22",
-    "2017-12-20",
-    "2018-02-05",
-    "2018-03-02",
-    "2018-03-05",
-    "2019-01-08",
-    "2020-06-19",
-    "2020-07-03",
-    "2022-01-03",
-    "2022-02-14",
-    "2022-05-02",
-    "2022-05-09",
-    "2023-05-18",
-    "2023-05-24",
-    "2023-07-03",
-    "2023-07-04",
-    "2023-07-05",
-    "2023-07-06",
-    "2023-07-11",
-    "2023-07-12"
-   ]
+   "profile": {
+    "daily_sigma": 0.039346083371168385,
+    "sigma20_median": 0.1504732288726795,
+    "sigma20_now": 0.3308076375486572,
+    "gap_abs_p95": 0.038225061179174756,
+    "gap_worst": -0.12962962962962965,
+    "gap_best": 0.16917293233082709,
+    "worst_day": -0.27717391304347827,
+    "first": "2015-12-17",
+    "rows": 2683
+   },
+   "data": {
+    "naver_first": "2015-12-17",
+    "yahoo_prefix_rows": 0,
+    "scale": null,
+    "rows": 2683,
+    "first": "2015-12-17",
+    "missing_sessions": [],
+    "extra_rows": []
+   },
+   "regime_data": {
+    "naver_first": "2015-10-01",
+    "yahoo_prefix_rows": 0,
+    "scale": null,
+    "rows": 2737,
+    "first": "2015-10-01",
+    "missing_sessions": [],
+    "extra_rows": []
+   },
+   "extra_rows": [],
+   "regime_missing": [],
+   "strategies": {
+    "drop_rebound": {
+     "strategy": "drop_rebound",
+     "label": "급락 반등",
+     "combos": 504,
+     "train_eligible": 392,
+     "train_beats_control": 292,
+     "test_also_beats_share": 0.3253424657534247,
+     "full_signal_counts": {
+      "0.75": 214,
+      "1.0": 143,
+      "1.25": 92
+     },
+     "pick": {
+      "strategy": "drop_rebound",
+      "param": 1.25,
+      "hold": 10,
+      "tp_kind": "fixed",
+      "tp": 0.2,
+      "stop_kind": "fixed",
+      "stop": "none",
+      "all_n": 61,
+      "all_win": 0.5409836065573771,
+      "all_mean": 0.002818583035794904,
+      "all_median": 0.023816102473516003,
+      "all_worst": -0.31174575229063684,
+      "all_mdd": -0.08500660107860403,
+      "all_hold_mean": 9.688524590163935,
+      "train_n": 16,
+      "train_mean": 0.04734164100091057,
+      "train_win": 0.625,
+      "test_n": 45,
+      "test_mean": -0.013011837574023992,
+      "test_win": 0.5111111111111111,
+      "test_worst": -0.31174575229063684,
+      "ctrl_all_mean": 0.0007195069421757785,
+      "ctrl_train_mean": 0.0002712213627995214,
+      "ctrl_test_mean": 0.0008770314414302856,
+      "all_gap_stops": 0,
+      "neighbours": {
+       "count": 5,
+       "test_mean": -0.006411006531260583,
+       "ctrl_test_mean": 0.0015088656797515748
+      },
+      "stress": {
+       "test_mean": -0.015888713480751403,
+       "ctrl_test_mean": -0.002045465919777361,
+       "all_mean": -9.722503683572432e-05
+      }
+     },
+     "checks": {
+      "검증 구간 대조군 초과": false,
+      "이웃 조합 검증 대조군 초과": false,
+      "검증 거래 15건 이상": true,
+      "비용 스트레스 유지": false,
+      "학습 우위 조합의 검증 유지 50% 이상": false
+     },
+     "verdict": "근거 부족",
+     "reasons": [
+      "검증 구간 대조군 초과",
+      "이웃 조합 검증 대조군 초과",
+      "비용 스트레스 유지",
+      "학습 우위 조합의 검증 유지 50% 이상"
+     ]
+    },
+    "uptrend_pullback": {
+     "strategy": "uptrend_pullback",
+     "label": "상승추세 눌림",
+     "combos": 504,
+     "train_eligible": 112,
+     "train_beats_control": 103,
+     "test_also_beats_share": 0.6019417475728155,
+     "full_signal_counts": {
+      "0.5": 101,
+      "0.75": 69,
+      "1.0": 33
+     },
+     "pick": {
+      "strategy": "uptrend_pullback",
+      "param": 0.75,
+      "hold": 5,
+      "tp_kind": "vol",
+      "tp": 1.0,
+      "stop_kind": "fixed",
+      "stop": "none",
+      "all_n": 69,
+      "all_win": 0.5652173913043478,
+      "all_mean": 0.012566164430952324,
+      "all_median": 0.02112873669818182,
+      "all_worst": -0.19973572644955,
+      "all_mdd": -0.04410761642046812,
+      "all_hold_mean": 4.695652173913044,
+      "train_n": 17,
+      "train_mean": 0.019246391255815582,
+      "train_win": 0.5294117647058824,
+      "test_n": 52,
+      "test_mean": 0.010382244122823948,
+      "test_win": 0.5769230769230769,
+      "test_worst": -0.19973572644955,
+      "ctrl_all_mean": -0.001707771562935321,
+      "ctrl_train_mean": -0.0027716290700528882,
+      "ctrl_test_mean": -0.0013339392810224923,
+      "all_gap_stops": 0,
+      "neighbours": {
+       "count": 6,
+       "test_mean": 0.012737426076662742,
+       "ctrl_test_mean": -0.001452979909634025
+      },
+      "stress": {
+       "test_mean": 0.007706143779051925,
+       "ctrl_test_mean": -0.004249285732342483,
+       "all_mean": 0.008209741265237247
+      }
+     },
+     "checks": {
+      "검증 구간 대조군 초과": true,
+      "이웃 조합 검증 대조군 초과": true,
+      "검증 거래 15건 이상": true,
+      "비용 스트레스 유지": true,
+      "학습 우위 조합의 검증 유지 50% 이상": true
+     },
+     "verdict": "모의 장부 후보",
+     "reasons": []
+    },
+    "volume_breakout": {
+     "strategy": "volume_breakout",
+     "label": "거래량 돌파",
+     "combos": 504,
+     "train_eligible": 0,
+     "train_beats_control": 0,
+     "test_also_beats_share": null,
+     "full_signal_counts": {
+      "1.5": 26,
+      "2.0": 11,
+      "3.0": 2
+     },
+     "pick": null,
+     "verdict": "근거 부족",
+     "reasons": [
+      "학습 구간 거래 15건 이상 조합 없음"
+     ]
+    }
+   }
   }
  }
 }

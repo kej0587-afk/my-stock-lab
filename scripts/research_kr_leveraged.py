@@ -77,6 +77,49 @@ def load(sym: str) -> tuple[pd.DataFrame, dict]:
     return pd.read_csv(p, index_col="Date", parse_dates=True), man["symbols"][sym]
 
 
+NAVER = DIRECTORY / "naver"
+# 2026-07-17 (제헌절, public holiday again from 2026) is absent from both Yahoo and Naver; the installed
+# exchange_calendars XKRX still lists it as a session. Treated as a calendar gap, not a missing bar.
+CALENDAR_NOT_TRADED = {pd.Timestamp("2026-07-17")}
+
+
+def load_kr(sym: str) -> tuple[pd.DataFrame, dict]:
+    """Naver daily OHLCV (complete, fetched on the user's PC) + Yahoo bars before Naver's 3,000-row limit.
+
+    Protocol deviation (recorded in the report): the frozen protocol named Yahoo, but Yahoo misses 32-33 real KRX
+    sessions; the replay switched to Naver before any strategy result was computed. The Yahoo prefix is used only
+    where Yahoo has no missing session, scaled by the Naver/Yahoo close ratio on the first Naver day (Naver prices
+    are distribution-adjusted for the 1x ETFs; ratio is exactly 1 for the leveraged ETFs)."""
+    code = sym.split(".")[0]
+    man = json.loads((NAVER / "manifest.json").read_text(encoding="utf-8"))
+    path = NAVER / f"{code}.csv"
+    entry = man["codes"][code] if "codes" in man else man[code]
+    want = entry.get("csv_sha256") or entry.get("sha256_csv")
+    if want and sha(path) != want and hashlib.sha256(path.read_bytes()).hexdigest() != want:
+        raise ValueError(f"{code}: naver csv hash mismatch")
+    nav = pd.read_csv(path, index_col="Date", parse_dates=True)
+    yah, _ = load(sym)
+    pre = yah.loc[yah.index < nav.index[0], ["Open", "High", "Low", "Close", "Volume"]]
+    info = dict(naver_first=str(nav.index[0].date()), yahoo_prefix_rows=len(pre), scale=None)
+    if len(pre):
+        first = nav.index[0]
+        if first not in yah.index:
+            raise ValueError(f"{code}: no Yahoo bar on Naver's first day")
+        ratio = float(nav.Close.iloc[0] / yah.Close.loc[first])
+        pre = pre.copy()
+        pre[["Open", "High", "Low", "Close"]] *= ratio
+        info["scale"] = ratio
+    frame = pd.concat([pre, nav[["Open", "High", "Low", "Close", "Volume"]]]).astype(float)
+    frame["Dividends"] = 0.0
+    sess = sessions(frame.index[0]).difference(pd.DatetimeIndex(sorted(CALENDAR_NOT_TRADED)))
+    missing, extra = sess.difference(frame.index), frame.index.difference(sess)
+    info.update(rows=len(frame), first=str(frame.index[0].date()), missing_sessions=[str(x.date()) for x in missing],
+                extra_rows=[str(x.date()) for x in extra])
+    if (frame[["Open", "High", "Low", "Close"]] <= 0).any().any():
+        raise ValueError(f"{code}: non-positive price")
+    return frame, info
+
+
 def signals(frame: pd.DataFrame, regime_close: pd.Series, strategy: str, param: float) -> np.ndarray:
     c = frame.Close
     ref = c.shift(1).rolling(20, min_periods=20).max()
@@ -241,8 +284,8 @@ def profile(frame):
 def replay(grid_out=None):
     out = dict(protocol_sha256=sha(PROTOCOL), runner_sha256=sha(Path(__file__)), products={})
     for sym, reg in PRODUCTS.items():
-        frame, meta = load(sym)
-        regf, rmeta = load(reg)
+        frame, meta = load_kr(sym)
+        regf, rmeta = load_kr(reg)
         if meta["missing_sessions"]:
             out["products"][sym] = dict(name=NAMES[sym], error=f"빠진 세션 {len(meta['missing_sessions'])}개, 보간 안 함",
                                         missing=meta["missing_sessions"][:20])
@@ -252,7 +295,8 @@ def replay(grid_out=None):
         if grid_out:
             grid_out.mkdir(parents=True, exist_ok=True)
             base.to_csv(grid_out / f"{sym}_grid_base.csv.gz", index=False, float_format="%.6g")
-        out["products"][sym] = dict(name=NAMES[sym], profile=profile(frame), extra_rows=meta["extra_rows"],
+        out["products"][sym] = dict(name=NAMES[sym], profile=profile(frame), data=meta, regime_data=rmeta,
+                                    extra_rows=meta["extra_rows"],
                                     regime_missing=rmeta["missing_sessions"][:20],
                                     strategies={s: evaluate(base, stress, s) for s in STRATEGIES})
         print(sym, "done", flush=True)
