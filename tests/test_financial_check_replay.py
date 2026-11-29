@@ -99,7 +99,7 @@ def test_actual_app_capture_is_bound_to_call_arguments():
                    and '_record_sink[tkr] =' in ast.unparse(n))
     ns = dict(_record_sink={}, tkr='TEST', row={}, engine_view={}, c={'input_basis': {
         '재무자료상태': 'stored', '재무자료기간': '분기 2026-09-30', '재무계산시각': '2026-11-29',
-        'private': 'PRIVATE_BASIS'}}, has_p=False, branch_trace={}, is_etf=False, f_score=2,
+        'private': 'PRIVATE_BASIS'}}, workflow={}, has_p=False, branch_trace={}, is_etf=False, f_score=2,
         financial_meta={'source': 'manual', 'auto_score': None, 'manual_score': 2, 'notes': 'PRIVATE_META'})
     exec(compile(ast.Module(body=[capture], type_ignores=[]), '<actual-sink>', 'exec'), ns)
     saved = ns['_record_sink']['TEST']['financial_check_inputs']

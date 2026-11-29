@@ -20571,17 +20571,8 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
             f"{(' · ' + reason_text) if reason_text else ''}",
         )
 
-    if finite_num(rr_ratio):
-        if bool(c.get("rr_target_is_projection", False)):
-            add_check("손익비", "주의", f"현재가 기준 R/R {format_rr_ratio(rr_ratio)}. +4ATR 투영값 기준이라 확정 목표가로 보지 말고 +1ATR/+2ATR 분할익절과 추적손절을 우선하세요.")
-        elif rr_ratio < 1.0:
-            add_check("손익비", "차단", f"현재가 기준 R/R {format_rr_ratio(rr_ratio)}. 기대수익보다 손절폭이 커서 현재가 실행은 보류가 맞습니다.")
-        elif rr_ratio < 1.5:
-            add_check("손익비", "주의", f"현재가 기준 R/R {format_rr_ratio(rr_ratio)}. 실행이 허용된 경우에만 풀비중보다 1차 정찰 중심으로 검토합니다. 방어·차단 상태에서는 추가매수 보류가 우선입니다.")
-        else:
-            add_check("손익비", "통과", f"현재가 기준 R/R {format_rr_ratio(rr_ratio)}. 최소 손익비 조건은 충족합니다.")
-    else:
-        add_check("손익비", "미확인", "R/R을 산출하지 못했습니다. 목표가/손절가 확인 전에는 분할 규모를 낮추세요.")
+    from stock_lab_core.rr_check_rule import build_rr_check_row
+    rows.append(build_rr_check_row(rr_ratio=rr_ratio, target_is_projection=bool(c.get("rr_target_is_projection", False))))
 
     rows.extend(build_portfolio_check_rows(
         has_pos=has_pos, target_w=target_w, curr_w=curr_w, weight_gap=weight_gap,
@@ -21476,8 +21467,10 @@ def _compute_summary_item(item, mode, snap_macro_penalty, snap_final_macro_risk,
     }
     if isinstance(_record_sink, dict):
         # C-6/C-11 step 1: side channel for the shared record; the returned item is unchanged.
+        from stock_lab_core.rr_check_rule import capture_rr_check_inputs
         _record_sink[tkr] = {"tkr": tkr, "row": row, "engine": engine_view, "post": dict(c), "has_pos": bool(has_p),
                              "branch_trace": branch_trace,
+                             "rr_check_inputs": capture_rr_check_inputs(c, workflow),
                              "financial_check_inputs": {
                                  "is_etf": is_etf, "fin_score": f_score,
                                  **{key: c["input_basis"][key] for key in (

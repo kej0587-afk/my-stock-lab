@@ -12,6 +12,7 @@ import pandas as pd
 
 from stock_lab_core import final_check_rows, today_result_observation as observation
 from stock_lab_core.financial_check_rule import build_financial_check_row
+from stock_lab_core.rr_check_rule import RR_FIELDS, replay_rr_check
 from stock_lab_core.portfolio import portfolio_flow_ticker_key
 from stock_lab_core.today_restore_inputs import encode_snapshot_value, decode_snapshot_value
 from stock_lab_core.report_build import register_loaded_source
@@ -61,7 +62,7 @@ def implementation_id():
     """Loaded function identities, independent of checkout location; no disk reads."""
     pending = [observation.replay_retained_final_checks, observation.retained_final_check_inputs,
                final_check_rows.build_risk_check_rows, final_check_rows.build_portfolio_check_rows,
-               replay_financial_check, build_financial_check_row]
+               replay_financial_check, build_financial_check_row, replay_rr_check]
     seen = {}
     while pending:
         fn = pending.pop()
@@ -179,12 +180,15 @@ def build_final_check_review(original, displayed):
             clean = _pick(envelope, OUTER_FIELDS)
             clean['decision'] = _pick(envelope.get('decision', {}), DECISION_FIELDS)
             clean['financial_check_inputs'] = _pick(envelope.get('financial_check_inputs', {}), FINANCIAL_FIELDS)
+            clean['rr_check_inputs'] = _pick(envelope.get('rr_check_inputs', {}), RR_FIELDS)
             inputs = {'row': _pick(raw, ROW_FIELDS), 'envelope': clean}
             reason = _eligibility(inputs['row'], clean)
             # A missing field stays missing. Do not normalize/round/default inputs.
             expected = observation.replay_retained_final_checks(clean, inputs['row']) if not reason else None
             financial_expected = replay_financial_check(clean['financial_check_inputs']) if not reason else None
+            rr_expected = replay_rr_check(clean['rr_check_inputs']) if not reason else None
             payload = encode_snapshot_value({'inputs': inputs, 'expected': expected, 'financial_expected': financial_expected,
+                'rr_expected': rr_expected,
                 'calculation': {'measurement_id': measurement_id, 'row_calculated_at': inputs['row'].get('계산시각')}})
             packet = {'schema': SCHEMA, 'implementation': implementation_id(), 'payload': payload,
                       'sha256': hashlib.sha256(_json(payload).encode()).hexdigest()}
@@ -202,6 +206,7 @@ def replay_final_check_review(text):
     """Offline verification only. Never grants execution or changes saved results."""
     result = {'status': '미확인', 'checks': [], 'verified': [], 'execution_allowed': None,
               'financial_check': replay_financial_check({}),
+              'rr_check': replay_rr_check({}),
               'reason': '원입력 미보존/형식 오류'}
     try:
         if not isinstance(text, str) or len(text.encode()) > MAX_BYTES:
@@ -214,13 +219,17 @@ def replay_final_check_review(text):
         decoded = decode_snapshot_value(packet['payload'])
         inputs = decoded['inputs']
         row, envelope = inputs['row'], inputs['envelope']
-        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision', 'financial_check_inputs'})
+        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision', 'financial_check_inputs', 'rr_check_inputs'})
                 or set(envelope['decision']) - DECISION_FIELDS):
             return result
         financial = envelope.get('financial_check_inputs', {})
         if not isinstance(financial, dict) or set(financial) - FINANCIAL_FIELDS:
             return result
         _pick(financial, FINANCIAL_FIELDS)
+        rr_inputs = envelope.get('rr_check_inputs', {})
+        if not isinstance(rr_inputs, dict) or set(rr_inputs) - RR_FIELDS:
+            return result
+        _pick(rr_inputs, RR_FIELDS)
         _pick(row, ROW_FIELDS)
         _pick(envelope, OUTER_FIELDS)
         _pick(envelope['decision'], DECISION_FIELDS)
@@ -233,7 +242,10 @@ def replay_final_check_review(text):
         financial_result = replay_financial_check(financial)
         if encode_snapshot_value(financial_result) != encode_snapshot_value(decoded.get('financial_expected')):
             return dict(result, reason='저장 당시 재무/상품 규칙 결과 불일치')
+        rr_result = replay_rr_check(rr_inputs)
+        if encode_snapshot_value(rr_result) != encode_snapshot_value(decoded.get('rr_expected')):
+            return dict(result, reason='저장 당시 R/R 산식·규칙 결과 불일치')
         return dict(result, status='부분체크 일치' if verified else '미확인', checks=checks, verified=verified,
-                    financial_check=financial_result, reason=gaps)
+                    financial_check=financial_result, rr_check=rr_result, reason=gaps)
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return result
