@@ -1,5 +1,12 @@
 # Stock Lab 전체 작업 지도
 
+## 2026-11-29 큰 함수 분리 재개 · 테마 종목 흐름
+
+1. **완료:** `render_image_theme_flow_section` 421→306줄(차트3·투자유형 → `theme_flow_view`). 원문장 대조 10건·AST·음성대조, report208→218/decision1674 통과. [기록](20261129_theme_flow_figures_refactor.md).
+2. **발견·수정(테스트만):** e8f65f0e 이후 깨진 오늘점검 고정검사34건 복구. 전체 suite(클라우드 py3.11, 홈PC 미사용) 12117통과·실패0·skip1, 770.9초.
+3. **운영:** 화면 확인 대기(브라우저 미연결).
+4. **다음:** 운영 화면 확인 → 다음 큰함수(`render_full_print_report` 또는 `_render_portfolio_risk_charts`) 차트부 분리. `calc_scores_and_decision`은 판정 동등성 별도. 자료/시간 대기와 단기매매 사용자 결정 대기 유지.
+
 ## 2026-11-29 근거 보존·운영 재검증 마감
 
 1. **완료:** R/R 운영검증→오늘점검 workflow/상품조건/횡보 입력 보존→정밀실제호출 밸류26필드/상품결과/집계전후보존→새2모듈 로드해시 추적. 2c676dee·75000c0a main배포/직접Reboot, 실제ZIP version1.3/로드·디스크·로컬해시일치/restart_required=False.
@@ -708,7 +715,7 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | --- | --- | ---: | --- |
 | report_sections | stock_lab_core/report_evidence.py | 488 → 168 (11-27) | 블록 호출 순서·공유 상태 전달만 남음. 분리 종료 |
 | calc_scores_and_decision | app.py | 463 | 기존 helper 이후 남은 조합 책임; 판정 동등성 우선 |
-| render_image_theme_flow_section | app.py | 421 | 상태 처리·자료 준비·렌더링 경계 |
+| render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분류 분리 완료. 남은 것은 시장 필터·요약카드·전광판 추가 UI |
 | build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 계산 근거와 설명 조합. 보유자산 행·위험지수 구성·위험 메모 분리 완료([기록](20261127_refactor_portfolio_asset_rows.md)) |
 | render_entry_execution_plan | app.py | 389 | 계획 근거와 표시 |
 

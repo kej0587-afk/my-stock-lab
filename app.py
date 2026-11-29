@@ -242,11 +242,15 @@ on signal_journal for delete
 using (owner_email = coalesce(auth.jwt() ->> 'email', ''));
         """.strip()
 import stock_lab_core.theme_flow_view as _theme_flow_view
-if not hasattr(_theme_flow_view, "prepare_theme_stock_display"):
+if not all(hasattr(_theme_flow_view, _name) for _name in (
+        "prepare_theme_stock_display", "classify_theme_stock_type", "build_theme_stock_bar")):
     # This module contains only pure formatting helpers, no caches or session state.
     from importlib import reload as _reload_theme_flow_view
     _reload_theme_flow_view(_theme_flow_view)
-from stock_lab_core.theme_flow_view import prepare_theme_group_display, prepare_theme_stock_display
+from stock_lab_core.theme_flow_view import (
+    build_theme_rotation_scatter, build_theme_score_bar, build_theme_stock_bar, classify_theme_stock_type,
+    prepare_theme_group_display, prepare_theme_stock_display,
+)
 from stock_lab_core.formatters import (
     clean_bool,
     clean_float,
@@ -14481,73 +14485,11 @@ def render_image_theme_flow_section():
     with summary_tab:
         left, right = st.columns([1.05, 1])
         with left:
-            chart_df = group_df.sort_values("돈흐름점수", ascending=True).tail(15)
-            colors = np.where(chart_df["돈흐름점수"] >= 0, "#22c55e", "#ef4444")
-            fig_score = go.Figure(go.Bar(
-                x=chart_df["돈흐름점수"],
-                y=chart_df["하위테마"],
-                orientation="h",
-                marker_color=colors,
-                customdata=chart_df[["대표주", "2주수익률", "1개월수익률", "3개월수익률", "가속도", "단기가속도", "상태"]],
-                hovertemplate=(
-                    "<b>%{y}</b><br>"
-                    "대표주: %{customdata[0]}<br>"
-                    "2주: %{customdata[1]:.1%}<br>"
-                    "1개월: %{customdata[2]:.1%}<br>"
-                    "3개월: %{customdata[3]:.1%}<br>"
-                    "가속도: %{customdata[4]:.1%}<br>"
-                    "단기가속도: %{customdata[5]:.1%}<br>"
-                    "상태: %{customdata[6]}<extra></extra>"
-                ),
-            ))
-            fig_score.add_vline(x=0, line_color="#94a3b8")
-            fig_score.update_layout(
-                template="plotly_dark",
-                height=max(420, min(650, 120 + len(chart_df) * 34)),
-                title="하위테마 돈흐름점수",
-                xaxis_title="점수",
-                yaxis=dict(autorange="reversed"),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
+            fig_score = build_theme_score_bar(group_df)
             st.plotly_chart(fig_score, width='stretch')
 
         with right:
-            fig_quad = go.Figure(go.Scatter(
-                x=group_df["6개월수익률"] * 100,
-                y=group_df["3개월수익률"] * 100,
-                mode="markers+text",
-                text=group_df["하위테마"],
-                textposition="top center",
-                marker=dict(
-                    size=np.clip(group_df["가격수준"].fillna(0.5) * 28, 12, 34),
-                    color=group_df["가속도"] * 100,
-                    colorscale="RdYlGn",
-                    cmid=0,
-                    showscale=True,
-                    colorbar=dict(title="가속도"),
-                ),
-                customdata=group_df[["대표주", "돈흐름점수", "상태"]],
-                hovertemplate=(
-                    "<b>%{text}</b><br>"
-                    "대표주: %{customdata[0]}<br>"
-                    "6개월: %{x:.1f}%<br>"
-                    "3개월: %{y:.1f}%<br>"
-                    "점수: %{customdata[1]:.1f}<br>"
-                    "상태: %{customdata[2]}<extra></extra>"
-                ),
-            ))
-            fig_quad.add_vline(x=0, line_dash="dash", line_color="#94a3b8")
-            fig_quad.add_hline(y=0, line_dash="dash", line_color="#94a3b8")
-            fig_quad.update_layout(
-                template="plotly_dark",
-                height=470,
-                title="하위테마 로테이션",
-                xaxis_title="6개월 수익률 %",
-                yaxis_title="3개월 수익률 %",
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
+            fig_quad = build_theme_rotation_scatter(group_df)
             st.plotly_chart(fig_quad, width='stretch')
 
         show_group = prepare_theme_group_display(group_df, _it_state_badge, format_pct=fmt_flow_pct)
@@ -14600,35 +14542,8 @@ def render_image_theme_flow_section():
             stock_view = theme_df[theme_df["하위테마"] == selected_subtheme]
 
         # 투자유형 라벨 계산 (수치 컬럼 원본으로 계산)
-        def _classify_stock_type(row) -> str:
-            accel  = row.get("가속도", None)
-            ret1m  = row.get("1개월수익률", None)
-            ret3m  = row.get("3개월수익률", None)
-            pl     = row.get("가격수준", None)
-            flow   = row.get("돈흐름점수", None)
-            if not finite_num(accel):
-                return "데이터부족"
-            near_high = finite_num(pl) and float(pl) > 0.85
-            # safe_zone 상한을 near_high 기준(0.85)과 맞춤 — 기존 0.80 상한은 0.80~0.85 사각지대 발생
-            safe_zone = finite_num(pl) and 0.30 <= float(pl) <= 0.85
-            accel_ok  = float(accel) >= 0.05
-            ret1m_ok  = finite_num(ret1m) and float(ret1m) > 0
-            ret3m_ok  = finite_num(ret3m) and float(ret3m) > 0.05
-            # 스윙후보: 돈흐름 최소 20점 이상 (기존 >0은 너무 낮은 점수도 포함됨)
-            flow_swing = finite_num(flow) and float(flow) >= 20
-            # 장기후보: 돈흐름 최소 10점 이상 + 가속도 급락 제외
-            flow_long  = finite_num(flow) and float(flow) >= 10
-            accel_ok_long = float(accel) > -0.5
-            if near_high:
-                return "⚠️ 고점추격"
-            if accel_ok and ret1m_ok and flow_swing:
-                return "🚀 스윙후보"
-            if ret3m_ok and safe_zone and flow_long and accel_ok_long:
-                return "🌱 장기후보"
-            return "⚪ 관망"
-
         stock_view = stock_view.copy()
-        stock_view["투자유형"] = stock_view.apply(_classify_stock_type, axis=1)
+        stock_view["투자유형"] = stock_view.apply(classify_theme_stock_type, axis=1)
 
         # 모드별 정렬
         if _analysis_mode == "스윙":
@@ -14640,34 +14555,8 @@ def render_image_theme_flow_section():
         else:
             stock_view = stock_view.sort_values("돈흐름점수", ascending=False, na_position="last")
 
-        chart_stock_df = stock_view.dropna(subset=["돈흐름점수"]).head(20).sort_values("돈흐름점수", ascending=True)
-        if not chart_stock_df.empty:
-            stock_colors = np.where(chart_stock_df["돈흐름점수"] >= 0, "#38bdf8", "#f97316")
-            fig_stock = go.Figure(go.Bar(
-                x=chart_stock_df["돈흐름점수"],
-                y=chart_stock_df["종목명"] + " (" + chart_stock_df["Ticker"] + ")",
-                orientation="h",
-                marker_color=stock_colors,
-                customdata=chart_stock_df[["하위테마", "3개월수익률", "6개월수익률", "가속도", "상태"]],
-                hovertemplate=(
-                    "%{y}<br>"
-                    "하위테마: %{customdata[0]}<br>"
-                    "3개월: %{customdata[1]:.1%}<br>"
-                    "6개월: %{customdata[2]:.1%}<br>"
-                    "가속도: %{customdata[3]:.1%}<br>"
-                    "상태: %{customdata[4]}<extra></extra>"
-                ),
-            ))
-            fig_stock.add_vline(x=0, line_color="#94a3b8")
-            fig_stock.update_layout(
-                template="plotly_dark",
-                height=max(430, min(720, 130 + len(chart_stock_df) * 30)),
-                title="종목별 돈흐름점수 TOP",
-                xaxis_title="점수",
-                yaxis=dict(autorange="reversed"),
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-            )
+        fig_stock = build_theme_stock_bar(stock_view)
+        if fig_stock is not None:
             st.plotly_chart(fig_stock, width='stretch')
         render_flow_score_breakdown(
             "종목별 돈흐름 점수 분해",

@@ -76,6 +76,20 @@ def compiled_section(source):
             names.insert(7, "🔥기술적 타점")
             names.insert(9, "기업품질")
             node.value.elts = [ast.Constant(value=name) for name in names]
+    # Approved review-ZIP wiring (e8f65f0e): the export callback now always gets
+    # original_summary=original_observation_input. That exact wiring is asserted in
+    # test_overview_table_reuse; restore the retained expression here so this
+    # fragment keeps comparing values, rows, CSV bytes and callback order.
+    retained_export = ast.parse(
+        "partial(render_today_review_export_download, review_flags_df=briefing_flags) "
+        "if isinstance(briefing_flags, pd.DataFrame) else render_today_review_export_download", mode="eval").body
+    approved_export = ("partial(render_today_review_export_download, review_flags_df=briefing_flags if "
+                       "isinstance(briefing_flags, pd.DataFrame) else None, original_summary=original_observation_input)")
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "render_today_queue_details":
+            for keyword in node.keywords:
+                if keyword.arg == "render_today_review_export_download" and ast.unparse(keyword.value) == approved_export:
+                    keyword.value = deepcopy(retained_export)
     ast.fix_missing_locations(fn)
     # Fragment starts after the briefing; exercise its missing-table fallback.
     # Real producer and shared CSV parity: test_overview_table_reuse.

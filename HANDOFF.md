@@ -1,5 +1,14 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 테마 종목 흐름 차트·투자유형 분리 / 오늘점검 고정테스트34 복구
+
+- 시작294a93e9/main일치·미커밋없음. 남은 Next Task 3건(Cloud일봉1건 공급처, 두거래일 오늘한줄, 11/30 13:00ET)은 자료·시간 대기라 ROADMAP 5단계 큰함수 분리를 진행.
+- **리팩토링:** `render_image_theme_flow_section` 421→306줄. 차트3개·투자유형 분류를 `theme_flow_view` 순수함수로 이동, 문구·색·임계값·정렬 동일. 294a93e9 원문장 실행결과와 Plotly JSON/라벨/예외 비교 10건, 원문장 복원 후 AST동일·다른앱함수 AST동일, 색/`>=20` 변조 시 실패(음성대조).
+- **발견:** `test_today_queue_view_refactor` 34건이 e8f65f0e(13:35)부터 main에서 실패 중이었음(오전 전체11812통과 이후 생김). 원인은 검토ZIP 콜백의 새 `original_observation_input` 인자를 고정검사 조각이 모름(NameError). 앱오류 아님, 테스트에서 그 표현만 이전형태로 되돌려 39통과. 새 연결은 `test_overview_table_reuse`가 계속 검사.
+- **검증:** report 전208→후218 통과, decision 전후1674 통과/실패0. 전체 suite(클라우드 py3.11, 홈PC 미사용) 12117통과·실패0·skip1, 770.9초. 점수·판정·금액·TTL 불변. 상세 docs/maintenance/20261129_theme_flow_figures_refactor.md.
+- **운영:** 내장 브라우저 미연결·클라우드 Streamlit 차단으로 Reboot 후 화면 **미확인**. 확인: 돈흐름→테마 원자료→분석 실행→두 요약차트·종목 막대·유형열.
+- **Next Task Only:** 위 운영 화면 확인(브라우저 연결 시). 그다음 큰함수 분리 후보 `calc_scores_and_decision`(476줄)은 판정 동등성 우선이라 별도 승인 범위로 두고, `render_full_print_report`(387줄) 또는 `_render_portfolio_risk_charts`(337줄)의 차트 생성부를 같은 방식으로 분리. 11/30 09:10 KST 13:00ET 표시 확인과 일봉1건·두거래일 대기는 유지. 단기매매 재설계는 사용자 결정(−20% 기준, +10/+20 청산, 손절폭, 최대보유) 대기.
+
 ## 2026-11-29 남은 근거 보존·운영 재검증 완료 / 외부자료 대기 분리
 
 - 시작2c97b176/main일치·미커밋없음. 구현2c676dee→운영발견 버전목록보완75000c0a 모두main푸시·직접Cloud Reboot. 마지막실제ZIP75000c0a/정밀버전1.3/restart_required=False, 새 precision_check_evidence·extended_check_review 두모듈 loaded/disk/local 해시일치. 최종문서커밋은실행코드변경없음.
