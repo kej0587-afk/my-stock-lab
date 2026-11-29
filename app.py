@@ -33283,7 +33283,7 @@ def _today_review_frame(df, mask=None):
 
 @timed_call("phase", "review_export")
 def render_today_review_export_download(summary_df, flow_shortlist_df=None, holdings_df=None, masks=None, market_guard=None,
-                                       *, review_flags_df=None):
+                                       *, review_flags_df=None, original_summary=None):
     if not isinstance(summary_df, pd.DataFrame) or summary_df.empty:
         return
 
@@ -33361,6 +33361,11 @@ def render_today_review_export_download(summary_df, flow_shortlist_df=None, hold
     from stock_lab_core.today_result_observation import metadata_frame, observation_frame
     frames["12_today_result_metadata.csv"] = metadata_frame(summary_df)
     frames["13_market_only_observation.csv"] = observation_frame(summary_df)
+    from stock_lab_core.final_check_review import build_final_check_review, FILE as replay_file
+    frames[replay_file] = build_final_check_review(original_summary, summary_df)
+    notes.append({"항목": "부분 최종체크 재검증 원입력", "내용":
+        "14는 원계산 시각·가격ID와 구조/과열/비중 공통체크 입력을 보존합니다. 계좌 식별자·로그인 정보는 제외하나 "
+        "재검증용 당시 비중·예수금 등 수치는 포함되어 개인 검토용입니다. 전체 최종체크·실제 주문가능액은 미확인이며 매수 허가가 아닙니다."})
     notes.append({"항목": "결과 출처·모의 관찰", "내용":
         "12는 화면과 동일한 원계산시각·복원/재계산 상태입니다. 13은 원입력의 시장 연결 차단만 제외한 "
         "읽기 전용 선별 관찰이며 실제 실행 허가가 아닙니다. 실행 가능 여부 미확인은 후보 0건이나 실행 불가 확정이라는 뜻이 아닙니다."})
@@ -33897,8 +33902,9 @@ def _render_today_queue_tab(mode):
     render_today_queue_details(
         st, summary_df, queue_masks=queue_masks, flow_shortlist_df=flow_shortlist_df,
         market_guard=market_guard, watch_items=watch_items, holdings_df=globals().get("holdings_table"),
-        render_today_review_export_download=(partial(render_today_review_export_download, review_flags_df=briefing_flags)
-                                            if isinstance(briefing_flags, pd.DataFrame) else render_today_review_export_download),
+        render_today_review_export_download=partial(render_today_review_export_download,
+            review_flags_df=briefing_flags if isinstance(briefing_flags, pd.DataFrame) else None,
+            original_summary=original_observation_input),
         render_today_research_links_panel=render_today_research_links_panel,
         get_cached_today_market_flow_snapshot=get_cached_today_market_flow_snapshot,
         render_today_flow_shortlist_panel=render_today_flow_shortlist_panel,

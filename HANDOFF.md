@@ -1,5 +1,13 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 검토ZIP 원입력 보존 · 구현/로컬 검증 완료
+
+- 시작main96f3de43/미커밋없음/원격일치. ZIP에14_final_check_replay.csv 추가, 렌더 직전 원입력 객체를 콜백에 명시 전달. 기존snapshot codec으로 자료형/누락 보존, 원측정ID(있을 때)·행시각·가격ID 포함. 현재계좌/새시세로 대체·ID생성 없음.
+- 계좌식별자/이메일/로그인정보/설정·목록전체/자유메모/branch locals 제외, 허용된 원필드만 보존. 검증에 필요한 비중·예수금 등 숫자는 남는 개인검토파일임을 ZIP안내에 명시. 14번은 구조/MTF/과열·비중/매크로/보유 공통체크 전용이며 원엔진 전체/주문가능액·확정예산·전체최종체크 완료가 아님. execution_allowed 항상 미확인.
+- **검증:** 전47통과→새 ZIP/CSV/별도프로세스/복원/개인정보/누락·stale·변형/코드버전 검사 포함 최종170통과(31.12초). 이전96f3de43 export 대비 기존CSV바이트 동일(14추가,notes/manifest만 확장). app.py 두 export연결함수 외852함수AST동일. 최종decision gate **1674통과/실패0/오류0/skip0·PASS(160.318초)**, 실행중소스변경0. 초기gate1674통과는 실행중보완으로BLOCKED되어 최종 재검증으로 대체. 전체suite 재실행 아님.
+- **운영 상태:** 커밋/푸시 대상, 운영Reboot·실제계좌ZIP 다운로드/재생은 미실행. 이번 검증은 로컬 앱 export 함수/합성 입력이며 운영검증 완료로 기록하지 않음. 기존4건은 소급복구하지 않음. 점수·판정·금액·시장방어·월적립·L3·TTL 불변. 상세docs/maintenance/20261129_final_check_review_export.md, 개인자료/로그cache/replay_export_* Git제외.
+- **Next Task Only:** 운영Reboot 후 유효한 오늘점검 원계산의ZIP14 다운로드→같은코드 오프라인 재생, 원측정ID·가격ID·기존판정/금액·개인정보제외 대조. CLI scripts/replay_final_check_review.py, 출력은cache 개인파일. 기존미확인4/공급처일봉1/두거래일/11월30일13:00ET 별도대기 유지.
+
 ## 2026-11-29 미확인 최종체크4건 · 원자료 감사/미확인 유지
 
 - 시작 main0facaf3d/미커밋없음/원격일치. 11/28 18:48 원계산 full/warm ZIP104행의 가격ID·시각·가격·점수·판정·RR·부족액 포함13열 차이0. 해당4행의 당시 기록을 확인했으나 ZIP은 CSV뿐이며 원입력 attrs/branch_trace 미포함. 로컬ZIP135개 JSON검사에서 원입력 후보0/로컬 today snapshot 미발견. 운영DB를 검색한 결과는 아님.

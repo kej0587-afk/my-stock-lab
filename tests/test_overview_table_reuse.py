@@ -48,6 +48,11 @@ def test_queue_shares_only_its_local_frames_without_session_storage():
     assert next(ast.unparse(k.value) for k in produced.value.keywords if k.arg == "flow_shortlist_df") == "flow_shortlist_df"
     detail = next(n for n in ast.walk(node) if isinstance(n, ast.Call) and ast.unparse(n.func) == "render_today_queue_details")
     export = next(k.value for k in detail.keywords if k.arg == "render_today_review_export_download")
-    assert ast.unparse(export) == "partial(render_today_review_export_download, review_flags_df=briefing_flags) if isinstance(briefing_flags, pd.DataFrame) else render_today_review_export_download"
+    assert ast.unparse(export.func) == 'partial'
+    assert ast.unparse(export.args[0]) == 'render_today_review_export_download'
+    assert {k.arg: ast.unparse(k.value) for k in export.keywords} == {
+        'review_flags_df': 'briefing_flags if isinstance(briefing_flags, pd.DataFrame) else None',
+        'original_summary': 'original_observation_input',
+    }
     uses = [n for n in ast.walk(node) if isinstance(n, ast.Name) and n.id == "briefing_flags"]
     assert len(uses) == 3  # local assignment, type check and partial only
