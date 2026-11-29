@@ -20458,14 +20458,8 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
     else:
         add_check("시스템 타점", "주의", f"현재 판정이 '{dec}'입니다. 강한 매수 신호라기보다 확인 구간입니다.")
 
-    if is_etf:
-        add_check("재무/상품", "통과", "ETF/ETN류는 개별기업 재무점수 대신 기초자산, 돈흐름, 추세를 봅니다.")
-    elif int(fin_score) >= 4:
-        add_check("재무/상품", "통과", "재무 4점입니다. 장기 후보로 볼 수 있는 기본 체력은 양호합니다.")
-    elif int(fin_score) >= 3:
-        add_check("재무/상품", "주의", "재무 3점입니다. 장기보유보다는 실적 개선 지속 여부 확인이 필요합니다.")
-    else:
-        add_check("재무/상품", "차단", "재무점수가 낮습니다. 기술 신호가 좋아도 장기보유 후보로 보기 어렵습니다.")
+    from stock_lab_core.financial_check_rule import build_financial_check_row
+    rows.append(build_financial_check_row(is_etf=is_etf, fin_score=fin_score))
 
     is_leveraged_product = bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(name, ticker, "")
     leveraged_state = build_leveraged_precision_state(name, ticker, c, has_pos, my_price)
@@ -21484,6 +21478,13 @@ def _compute_summary_item(item, mode, snap_macro_penalty, snap_final_macro_risk,
         # C-6/C-11 step 1: side channel for the shared record; the returned item is unchanged.
         _record_sink[tkr] = {"tkr": tkr, "row": row, "engine": engine_view, "post": dict(c), "has_pos": bool(has_p),
                              "branch_trace": branch_trace,
+                             "financial_check_inputs": {
+                                 "is_etf": is_etf, "fin_score": f_score,
+                                 **{key: c["input_basis"][key] for key in (
+                                     "재무자료상태", "재무자료기간", "재무계산시각") if key in c.get("input_basis", {})},
+                                 **{key: financial_meta[key] for key in (
+                                     "source", "auto_score", "manual_score") if isinstance(financial_meta, dict) and key in financial_meta},
+                             },
                              "price_asof": (c.get("input_basis") or {}).get("가격자료기준일")}
     return {"tkr": tkr, "f_score": f_score, "row": row}
 

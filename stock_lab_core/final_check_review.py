@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from stock_lab_core import final_check_rows, today_result_observation as observation
+from stock_lab_core.financial_check_rule import build_financial_check_row
 from stock_lab_core.portfolio import portfolio_flow_ticker_key
 from stock_lab_core.today_restore_inputs import encode_snapshot_value, decode_snapshot_value
 from stock_lab_core.report_build import register_loaded_source
@@ -25,6 +26,8 @@ DECISION_FIELDS = frozenset(('core_dca_rate dd day_ret mfi rsi pct_b live_gap_sh
 OUTER_FIELDS = frozenset(('price_input_id has_pos macro cash_input_krw '
     'reserve_input_krw fx_input').split())
 ROW_FIELDS = frozenset(('가격입력ID 계산시각 가격자료기준일 지표마지막봉 가격신선도 데이터상태').split())
+FINANCIAL_FIELDS = frozenset(('is_etf fin_score source auto_score manual_score '
+                              '재무자료상태 재무자료기간 재무계산시각').split())
 # Free account objects, names, emails, account IDs, signatures and branch locals
 # never enter this format. These fields are generated scalars, not user notes.
 _PRIVATE_TEXT = re.compile(r'@|https?://|[A-Za-z]:[\\/]|\\\\|\b(?:bearer|password|secret|token)\b|\d{6,}', re.I)
@@ -57,7 +60,8 @@ def _code(value):
 def implementation_id():
     """Loaded function identities, independent of checkout location; no disk reads."""
     pending = [observation.replay_retained_final_checks, observation.retained_final_check_inputs,
-               final_check_rows.build_risk_check_rows, final_check_rows.build_portfolio_check_rows]
+               final_check_rows.build_risk_check_rows, final_check_rows.build_portfolio_check_rows,
+               replay_financial_check, build_financial_check_row]
     seen = {}
     while pending:
         fn = pending.pop()
@@ -102,6 +106,30 @@ def _scalar(key, value):
 
 def _pick(data, fields):
     return {key: _scalar(key, data[key]) for key in sorted(fields) if key in data}
+
+
+def replay_financial_check(inputs):
+    """Replay the stored score rule, not score computation or full execution approval."""
+    # Snapshot codec retains dict insertion order: stable across Python hash seeds/reboots.
+    basis = {key: inputs[key] for key in sorted(FINANCIAL_FIELDS - {'is_etf', 'fin_score'}) if key in inputs}
+    missing = [key for key in ('재무자료상태', '재무자료기간', '재무계산시각')
+               if not isinstance(inputs.get(key), str) or not inputs[key].strip()
+               or '미저장' in inputs[key] or '미확인' in inputs[key]]
+    result = dict(status='미확인', row=None, basis=basis, basis_missing=missing,
+                  reason='당시 is_etf/fin_score 미보존 또는 부적합 · 현재 값 대체 없음')
+    flag, score = inputs.get('is_etf'), inputs.get('fin_score')
+    if not isinstance(flag, (bool, np.bool_)):
+        return result
+    if not bool(flag):
+        try:
+            if isinstance(score, (bool, np.bool_)) or not np.isfinite(float(score)):
+                return result
+            int(score)  # exactly the precision rule's conversion, not float-string coercion
+        except (TypeError, ValueError, OverflowError):
+            return result
+    return dict(result, status='재무/상품 규칙 재현',
+                row=build_financial_check_row(is_etf=flag, fin_score=score),
+                reason='당시 적용 점수/상품 규칙만 재현 · 재무 산식·최신성·전체 실행 허용 검증 아님')
 
 
 def _eligibility(row, envelope):
@@ -150,11 +178,13 @@ def build_final_check_review(original, displayed):
         try:
             clean = _pick(envelope, OUTER_FIELDS)
             clean['decision'] = _pick(envelope.get('decision', {}), DECISION_FIELDS)
+            clean['financial_check_inputs'] = _pick(envelope.get('financial_check_inputs', {}), FINANCIAL_FIELDS)
             inputs = {'row': _pick(raw, ROW_FIELDS), 'envelope': clean}
             reason = _eligibility(inputs['row'], clean)
             # A missing field stays missing. Do not normalize/round/default inputs.
             expected = observation.replay_retained_final_checks(clean, inputs['row']) if not reason else None
-            payload = encode_snapshot_value({'inputs': inputs, 'expected': expected,
+            financial_expected = replay_financial_check(clean['financial_check_inputs']) if not reason else None
+            payload = encode_snapshot_value({'inputs': inputs, 'expected': expected, 'financial_expected': financial_expected,
                 'calculation': {'measurement_id': measurement_id, 'row_calculated_at': inputs['row'].get('계산시각')}})
             packet = {'schema': SCHEMA, 'implementation': implementation_id(), 'payload': payload,
                       'sha256': hashlib.sha256(_json(payload).encode()).hexdigest()}
@@ -171,6 +201,7 @@ def build_final_check_review(original, displayed):
 def replay_final_check_review(text):
     """Offline verification only. Never grants execution or changes saved results."""
     result = {'status': '미확인', 'checks': [], 'verified': [], 'execution_allowed': None,
+              'financial_check': replay_financial_check({}),
               'reason': '원입력 미보존/형식 오류'}
     try:
         if not isinstance(text, str) or len(text.encode()) > MAX_BYTES:
@@ -183,9 +214,13 @@ def replay_final_check_review(text):
         decoded = decode_snapshot_value(packet['payload'])
         inputs = decoded['inputs']
         row, envelope = inputs['row'], inputs['envelope']
-        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision'})
+        if (set(row) - ROW_FIELDS or set(envelope) - (OUTER_FIELDS | {'decision', 'financial_check_inputs'})
                 or set(envelope['decision']) - DECISION_FIELDS):
             return result
+        financial = envelope.get('financial_check_inputs', {})
+        if not isinstance(financial, dict) or set(financial) - FINANCIAL_FIELDS:
+            return result
+        _pick(financial, FINANCIAL_FIELDS)
         _pick(row, ROW_FIELDS)
         _pick(envelope, OUTER_FIELDS)
         _pick(envelope['decision'], DECISION_FIELDS)
@@ -195,6 +230,10 @@ def replay_final_check_review(text):
         checks, verified, gaps = observation.replay_retained_final_checks(envelope, row)
         if encode_snapshot_value((checks, verified, gaps)) != encode_snapshot_value(decoded['expected']):
             return dict(result, reason='저장 당시 부분체크 결과 불일치')
-        return dict(result, status='부분체크 일치' if verified else '미확인', checks=checks, verified=verified, reason=gaps)
+        financial_result = replay_financial_check(financial)
+        if encode_snapshot_value(financial_result) != encode_snapshot_value(decoded.get('financial_expected')):
+            return dict(result, reason='저장 당시 재무/상품 규칙 결과 불일치')
+        return dict(result, status='부분체크 일치' if verified else '미확인', checks=checks, verified=verified,
+                    financial_check=financial_result, reason=gaps)
     except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError):
         return result

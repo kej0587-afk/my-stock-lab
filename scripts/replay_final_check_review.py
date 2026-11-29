@@ -25,9 +25,14 @@ def main():
     rows = []
     for _, row in frame.iterrows():
         result = replay_final_check_review(row.get('재검증입력', ''))
+        financial = result['financial_check']
         rows.append({'사례ID': row.get('사례ID', ''), '티커': row.get('티커', ''),
                      '재검증': result['status'], '실행가능': '미확인', '한계': result['reason'],
-                     '공통체크': json.dumps(result['checks'], ensure_ascii=False)})
+                     '공통체크': json.dumps(result['checks'], ensure_ascii=False),
+                     '재무상품재검증': financial['status'],
+                     '재무상품체크': json.dumps(financial['row'], ensure_ascii=False),
+                     '재무기준근거': json.dumps(financial['basis'], ensure_ascii=False),
+                     '재무기준누락': ', '.join(financial['basis_missing']), '재무검증범위': financial['reason']})
     pd.DataFrame(rows).to_csv(args.output, index=False, encoding='utf-8-sig')
     print(f'{len(rows)}건 검토 완료 · 실제 매수 허가/저장 결과 변경 없음')
 

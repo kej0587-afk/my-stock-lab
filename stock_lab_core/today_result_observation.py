@@ -45,6 +45,8 @@ def capture_observation_inputs(sink, *, cash, reserve, fx, macro, mode):
             "cash_input_krw": cash, "reserve_input_krw": reserve, "fx_input": fx,
             "macro": macro, "mode": mode,
             "branch_trace": deepcopy(record.get("branch_trace")),
+            # Explicit original call arguments only; never infer from post/CSV/current metadata.
+            "financial_check_inputs": deepcopy(record.get("financial_check_inputs") or {}),
             "final_check_evidence": {key: deepcopy(post[key]) for key in (
                 "data_state", "safety_state", "fin_score", "rr", "rr_stop", "rr_target", "mtf_bias_label",
                 "mtf_bias_text", "leveraged_l3", "flow_context", "input_basis", "decision_code",
