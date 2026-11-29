@@ -110,7 +110,8 @@ def test_renderer_changes_only_the_moved_statements():
 # build_fin_judgements (+ _apply_financial_business_overrides) -> tests/test_fin_judgements_split.py (4,000 seeded statements, outputs and score identical);
 # report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides).
 LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
-                  "build_fin_judgements", "_apply_financial_business_overrides", "_build_quarter_fin_judgements"}
+                  "build_fin_judgements", "_apply_financial_business_overrides", "_build_quarter_fin_judgements",
+                  "_build_annual_fin_judgements"}
 
 
 def test_no_other_app_function_changed():

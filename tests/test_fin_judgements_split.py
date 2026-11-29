@@ -147,7 +147,7 @@ def test_split_shrank_the_function_and_helpers_stay_small():
     old, new = _node(base), _node(text)
     assert old.end_lineno - old.lineno + 1 == 368
     assert new.end_lineno - new.lineno + 1 < 368 - 60
-    for name in ("_apply_financial_business_overrides", "_build_quarter_fin_judgements"):
+    for name in ("_apply_financial_business_overrides", "_build_quarter_fin_judgements", "_build_annual_fin_judgements"):
         helper = _node(text, name)
-        assert helper.end_lineno - helper.lineno + 1 < 100, name
-    assert new.end_lineno - new.lineno + 1 < 240  # step 2: quarter judgements moved out
+        assert helper.end_lineno - helper.lineno + 1 < 150, name
+    assert new.end_lineno - new.lineno + 1 < 120  # step 3: annual judgements moved out; only wiring left
