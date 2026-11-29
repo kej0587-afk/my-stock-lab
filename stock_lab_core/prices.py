@@ -573,12 +573,12 @@ def _fetch_yahoo_daily_tail(ticker, frame):
             return {}
         params = urllib.parse.urlencode({"period1": int(start.timestamp()), "period2": int(end.timestamp()),
                                         "interval": "1d", "includePrePost": "false", "events": "div,splits"})
-        url = f"https://query2.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}?{params}"
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}?{params}"
         _performance.count_event("yfinance_history.tail_recovery_request")
         with open_yahoo_chart(urllib.request.Request(url, headers=_YQ_HEADERS), timeout=5) as response:
             result = json.loads(response.read())["chart"]["result"][0]
         frame.attrs["daily_tail_attempt"] = {
-            "endpoint": "query2.finance.yahoo.com", "status": "response", "rows": len(result.get("timestamp", [])),
+            "endpoint": "query1.finance.yahoo.com", "status": "response", "rows": len(result.get("timestamp", [])),
             "symbol": result.get("meta", {}).get("symbol", ""),
             "returned_at": pd.Timestamp.now(tz="UTC").isoformat(),
         }

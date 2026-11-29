@@ -136,3 +136,18 @@ def test_tab_rerun_failure_preserves_rows_and_new_session_starts_empty(app_modul
     ui.session_state.clear()
     app.render_short_trend_tab(h, w)
     assert ui.session_state["short_trend_last_success"]["rows"].iloc[0]["단기전망"] == "데이터부족"
+
+
+def test_provider_incomplete_tail_is_labelled_without_changing_scores():
+    rows, frame = current(), chart()
+    frame.attrs["daily_tail_attempt"] = {
+        "status": "response", "validation": "invalid_ohlcv",
+        "invalid_bar": {"date": "2026-11-20", "fields": ["Close", "Volume"]},
+    }
+    result = reconcile_short_trend(rows, {"TEST": frame}, {}, input_key="same", attempted_at="t1")
+    pd.testing.assert_frame_equal(result["rows"][rows.columns], rows)
+    assert result["rows"].iloc[0]["자료상태"] == "이력 보완 미완료 · 이전 일봉"
+    assert "2026-11-20 Close/Volume" in result["rows"].iloc[0]["조회실패사유"]
+    frame.attrs["daily_tail_repair"] = {"source": "Yahoo chart daily"}
+    recovered = reconcile_short_trend(rows, {"TEST": frame}, {}, input_key="same", attempted_at="t2")
+    assert recovered["rows"].iloc[0]["자료상태"] == "계산 완료 · 일봉 기준 확인"

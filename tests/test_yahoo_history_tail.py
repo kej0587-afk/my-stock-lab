@@ -118,7 +118,7 @@ def test_recovery_transport_is_one_bounded_daily_query_and_failure_keeps_old_pat
     result = prices._fetch_yahoo_daily_tail("TEST", broken)
     assert result["meta"] == raw["meta"]
     assert len(calls) == 1 and calls[0][1] == 5
-    assert urlparse(calls[0][0]).hostname == "query2.finance.yahoo.com"
+    assert urlparse(calls[0][0]).hostname == "query1.finance.yahoo.com"
     query = parse_qs(urlparse(calls[0][0]).query)
     assert query["interval"] == ["1d"] and query["includePrePost"] == ["false"]
     assert int(query["period2"][0]) > int(query["period1"][0])

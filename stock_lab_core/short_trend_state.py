@@ -40,6 +40,14 @@ def reconcile_short_trend(current, charts, previous, *, input_key, attempted_at)
             row["정리전마지막일봉"] = evidence.get("last_index", "")
             row["정리전유효종가일"] = evidence.get("last_positive_close_index", "")
             row["일봉보완출처"] = frame.attrs.get("daily_tail_repair", {}).get("source", "")
+            attempt = frame.attrs.get("daily_tail_attempt", {})
+            if attempt and not frame.attrs.get("daily_tail_repair"):
+                row["자료상태"] = "이력 보완 미완료 · 이전 일봉"
+                invalid = attempt.get("invalid_bar", {})
+                detail = ("공급처 일봉 결측 " + invalid.get("date", "") + " "
+                          + "/".join(invalid.get("fields", []))) if invalid else (
+                          "보완조회 " + attempt.get("validation", attempt.get("status", "미확인")))
+                row["조회실패사유"] = detail.strip()
             chart_out[ticker] = frame.copy(deep=True)
         elif ticker in old_rows and ticker in old_charts and old_rows[ticker].get("단기전망") != "데이터부족":
             row = deepcopy(old_rows[ticker])
