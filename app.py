@@ -541,6 +541,7 @@ from stock_lab_core.kr_etf_data import (
     load_kr_etf_lab_dataframe,
     save_kr_etf_lab_dataframe,
 )
+from stock_lab_core.distribution_window import summarize_distribution_window
 from stock_lab_core.prices import (
     _extract_yahoo_overnight_price_from_html,
     _fetch_yahoo_regular_close_price,
@@ -27093,16 +27094,14 @@ def fetch_yfinance_distribution_snapshot(ticker):
     if divs.empty:
         return {"ok": False, "ticker": ticker, "reason": "분배금 날짜 변환 실패"}
 
-    divs = divs.sort_index()
-    cutoff = pd.Timestamp.now(tz=divs.index.tz) - pd.Timedelta(days=370) if getattr(divs.index, "tz", None) else pd.Timestamp.now() - pd.Timedelta(days=370)
-    recent = divs[divs.index >= cutoff]
-    if recent.empty:
-        recent = divs.tail(12)
-
-    latest_date = divs.index[-1]
-    latest_amount = float(divs.iloc[-1])
-    annual_total = float(recent.sum())
-    annual_count = int(len(recent))
+    fetched_at = format_kst_now()
+    window = summarize_distribution_window(divs, fetched_at)
+    if not window["ok"]:
+        return {"ok": False, "ticker": ticker, "reason": window["reason"]}
+    latest_date = pd.Timestamp(window["latest_date"])
+    latest_amount = window["latest_amount"]
+    annual_total = window["annual_total"]
+    annual_count = window["annual_count"]
     try:
         price = clean_float(load_display_live_price(ticker), 0.0)
     except Exception:
@@ -27137,7 +27136,8 @@ def fetch_yfinance_distribution_snapshot(ticker):
         "annual_rate": annual_rate,
         "price": price,
         "source": "Yahoo Finance dividend history",
-        "fetched_at": format_kst_now(),
+        "fetched_at": fetched_at,
+        "distribution_window": window["distribution_window"],
     }
 
 
@@ -27147,7 +27147,7 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
 
     preview_df = current_df.copy()
     for col in ("distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status",
-                "distribution_base_ex_date", "distribution_price_status"):
+                "distribution_base_ex_date", "distribution_price_status", "distribution_window"):
         if col not in preview_df.columns:
             preview_df[col] = ""
     targets = get_distribution_refresh_targets(preview_df, scope, max_items)
@@ -27186,6 +27186,7 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         fetched_at = str(snapshot.get("fetched_at") or "")
         preview_df.at[idx, "distribution_fetched_at"] = fetched_at
         preview_df.at[idx, "distribution_refresh_status"] = "수신 자료 반영" if fetched_at else "수신시각 미확인"
+        preview_df.at[idx, "distribution_window"] = str(snapshot.get("distribution_window") or "집계기간 미확인")
         old_annual_rate = preview_df.at[idx, "annual_distribution_rate_pct"]
         old_latest_amount = preview_df.at[idx, "distribution_per_share_krw"]
 
@@ -27245,6 +27246,7 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
             "ticker": ticker,
             "name": preview_df.at[idx, "name"],
             "배당락일": preview_df.at[idx, "distribution_ex_date"],
+            "연간 집계기간": preview_df.at[idx, "distribution_window"],
             "지급기준일(보유기준)": preview_df.at[idx, "distribution_base_date"] or "미확인",
             "가격·분배율 상태": preview_df.at[idx, "distribution_price_status"],
             "최근분배금": preview_df.at[idx, "distribution_per_share_krw"],
@@ -27265,6 +27267,7 @@ def build_kr_etf_distribution_refresh_preview(current_df, scope="월배당/분�
         "출처: Yahoo Finance 분배금 이력, 실패·미조회 종목의 기존값과 자료시각 유지",
         "수신시각은 캐시 원수집 시각, 검토시각은 이번 검토 시각(재조회 보장 아님)",
         "Yahoo 이력 날짜는 배당락일입니다. 지급기준일은 동일 배당락일의 별도 자료만 유지하며 실제 입금 지급일은 미수신입니다.",
+        "연간 집계는 수집일 기준 직전 1년의 배당락일 이력입니다. 기간 내 수신 이력이 없으면 갱신하지 않으며, 수신 건수가 전체 지급 내역의 완전성을 보장하지는 않습니다.",
     ]
     return preview_df, changed_df, failed_df, messages
 
@@ -27513,6 +27516,7 @@ def render_kr_etf_lab_tab():
         "distribution_ex_date": "배당락일",
         "distribution_base_date": "지급기준일(보유기준)",
         "annual_distribution_count": "지급횟수",
+        "distribution_window": "연간 집계기간",
         "real_fee_pct": "실부담(%)",
         "aum_krw_100m": "운용규모(억)",
         "return_1m_pct": "1개월(%)",

@@ -78,6 +78,7 @@ STANDARD_COLUMNS = [
     "data_generated_at", "source_files",
     "distribution_fetched_at", "distribution_checked_at", "distribution_refresh_status",
     "distribution_base_ex_date", "distribution_price_status",
+    "distribution_window",
 ]
 
 
@@ -307,6 +308,7 @@ def apply_kr_etf_partial_updates(base_df: pd.DataFrame, monthly_df: pd.DataFrame
                 out.at[idx, out_col] = text_value(pay_row, pay_col)
             out.at[idx, "distribution_base_ex_date"] = out.at[idx, "distribution_ex_date"] if out.at[idx, "distribution_base_date"] else ""
             out.at[idx, "distribution_price_status"] = "업로드 자료 · 가격기준 별도 확인"
+            out.at[idx, "distribution_window"] = "업로드 자료 · 집계기간 별도 확인"
             # Uploaded distribution data must not inherit an older Yahoo timestamp.
             out.at[idx, "distribution_fetched_at"] = ""
             out.at[idx, "distribution_checked_at"] = ""
