@@ -41,7 +41,7 @@ SCOPES = {
         "test_tech_review_shadow",
     ),
     "report": (
-        "test_theme_selection",
+        "test_theme_selection", "test_theme_flow_figures",
         "test_report_section_contract", "test_report_split_quality",
         "test_report_nov6_regressions", "test_report_quote_direction",
         "test_report_close_boundary", "test_report_intraday_account",

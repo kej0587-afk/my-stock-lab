@@ -26,7 +26,8 @@ def functions(source):
 
 def inline_theme_selection(node, helper=None):
     """Restore just the tested helper call for earlier immutable renderer guards."""
-    node = deepcopy(node)
+    from tests.test_theme_flow_figures import restore_theme_flow_figures
+    node = restore_theme_flow_figures(node)  # later chart/label extraction (no-op on older renderers)
     if helper is None:
         helper = functions(sources()[1])[HELPER]
     result = []
@@ -45,8 +46,10 @@ def test_extraction_changes_no_other_statements_or_functions():
     approved = subprocess.check_output(['git', 'show', '6cae5e7e:app.py'], cwd=ROOT, encoding='utf-8-sig')
     before, current = sources()
     extracted, now = functions(approved), functions(current)
+    from tests.test_theme_flow_figures import restore_theme_flow_figures
+    now = dict(now, **{RENDERER: restore_theme_flow_figures(now[RENDERER])})
     for name in (RENDERER, HELPER):
-        assert ast.dump(now[name]) == ast.dump(extracted[name]), name
+        assert ast.dump(now[name], include_attributes=False) == ast.dump(extracted[name], include_attributes=False), name
     helper = extracted[HELPER]
     assert ast.unparse(helper.body[-1]) == 'return (selected_theme, selected_market)'
     # Inline the historical helper, not the current implementation, for the
