@@ -2081,176 +2081,161 @@ def _auto_insight_bullets(
     return bullets[:8]
 
 
-def build_auto_market_memo(
-    flow_snapshot: dict | None = None,
-    macro_data: dict | None = None,
-    event_rows=None,
-    index_rotation_rows=None,
-    market_news_rows=None,
-    news_rows=None,
-    summary_rows=None,
-    now: datetime | None = None,
-    report_context: dict | None = None,
-) -> str:
-    """Build a paste-ready market memo from existing app data.
+def _build_report_context_memo(*, flow_snapshot, event_rows, index_rotation_rows, market_news_rows, news_rows,
+                               summary_rows, report_context, curated, dt):
+    """Publishable report (report_context given): moved verbatim from build_auto_market_memo (2026-11-30)."""
+    from stock_lab_core.report_evidence import records
+    from stock_lab_core.report_evidence import macro_stress, is_held, first, text, _cell
+    from stock_lab_core.report_presentation import oil_explanation, macro_change, kst_time
+    from stock_lab_core.today_news import partition_session_market_news
+    context = dict(report_context)
+    from stock_lab_core.report_news_ads import without_promotions
+    for key in ("session_news", "next_session_news", "current_session_news", "other_market_news"):
+        if key in context:
+            context[key] = without_promotions(records(context[key]))
+    # No live macro fallback: missing session data must stay missing.
+    macro_data = context.get("macro_data", {})
+    if context.get("news_sessions"):
+        raw_news = (context.get("session_news", []) + context.get("next_session_news", []) + context.get("current_session_news", []) + context.get("other_market_news", [])
+                    if "session_news" in context else records(market_news_rows) + records(news_rows))
+        if "session_news" in context:
+            # Optional stock RSS used to be discarded whenever market context
+            # existed, making the stock-count control appear ineffective.
+            raw_news = raw_news + records(news_rows)
+        partition = partition_session_market_news(without_promotions(raw_news), context["news_sessions"], now=dt,
+                                                  current_sessions=context.get("current_news_sessions"))
+        # Source-fetch failures remain visible; old empty-bucket diagnostics
+        # must not survive a fresh partition that has accepted articles.
+        prior_missing = [item for item in context.get("missing", [])
+                         if not re.search(r"^(KR|US):.*(?:뉴스 없음|채택 뉴스 없음)$", str(item))]
+        partition["missing"] = list(dict.fromkeys(prior_missing + partition["missing"]))
+        diagnostics = [item for item in partition["missing"] if re.search(r"건 제외$|종가 이후 뉴스 없음$|next_session_news.*채택 뉴스 없음$", str(item))]
+        partition["news_diagnostics"] = list(dict.fromkeys(context.get("news_diagnostics", []) + diagnostics))
+        partition["missing"] = [item for item in partition["missing"] if item not in diagnostics]
+        context.update(partition)
+    elif "session_news" not in context:
+        context.update(partition_session_market_news(curated, {}, now=dt))
+    curated = curate_news(context.get("session_news", []) + context.get("current_session_news", []), now=dt, limit=50, session_scoped=True)
+    report_flow = {**flow_snapshot}
+    if "closed_flow_rows" in context:
+        aligned = {text(first(row, "Ticker", "티커")): row for row in records(context["closed_flow_rows"])}
+        originals = {text(first(row, "Ticker", "티커")): row for row in records(flow_snapshot.get("flow_df"))}
+        def merge_aligned(row, fresh):
+            result = dict(row, **fresh)
+            symbol = text(first(fresh, "Ticker", "티커"))
+            for field in ("섹터", "ETF 이름", "종목명", "구분"):
+                value = text(row.get(field))
+                if value and (not text(fresh.get(field)) or text(fresh.get(field)) == symbol):
+                    result[field] = value
+            return result
+        report_flow["flow_df"] = [merge_aligned(originals.get(symbol, {}), row) for symbol, row in aligned.items()]
+        for key in ("us_top5", "kr_top5", "global_top"):
+            report_flow[key] = [merge_aligned(row, aligned[text(first(row, "Ticker", "티커"))])
+                               for row in records(flow_snapshot.get(key)) if text(first(row, "Ticker", "티커")) in aligned]
+        # Themes are multi-stock aggregates, not missing single-ticker quotes.
+        report_flow["theme_top5"] = [
+            dict(row, 수치종류="원천 테마 집계 · 개별 ETF 종가와 별도",
+                 기준일=text(first(row, "기준일", "as_of", "date")) or "원천 기준일 미제공")
+            for row in records(flow_snapshot.get("theme_top5"))]
+    front, missing = report_sections(context=context, news=curated,
+        flow_rows=report_flow.get("flow_df"), event_rows=event_rows, summary_rows=summary_rows, now=dt)
+    rows = records(summary_rows)
+    held_count = sum(is_held(row) for row in rows)
+    executable = sum(text(first(row, "게이트상태", "gate_state")) in {"실행가능", "EXECUTABLE"} for row in rows)
+    unknown_gates = sum(not text(first(row, "게이트상태", "gate_state")) for row in rows)
+    stress = macro_stress(macro_data)
+    from stock_lab_core.report_input_status import report_count_status, report_scope_lines
+    status = report_count_status(rows, held_count, executable)
+    status += f" / 보고서 매크로 스트레스 {stress['score']} {stress['label']}(실행 여부는 종목별 게이트)" if stress["score"] is not None else " / 매크로 미수집"
+    partial_references = [name for name in ("유가", "환율") if name not in macro_data or
+                          (macro_data[name].get("kind") == "fixed_asof_reference" and macro_data[name].get("chg") is None)]
+    if partial_references:
+        status = status.replace("보고서 매크로 스트레스", "보고서 매크로 스트레스 부분합")
+        status += " · 매크로 일부 조건 미확인: " + ", ".join(partial_references) + "(점수 하락을 위험 완화로 해석하지 않음)"
+    if unknown_gates:
+        status += f" · 게이트 미제공 {unknown_gates}개(허용으로 추정하지 않음)"
+    lines = [f"# Stock Lab 자동 뉴스픽 · {dt:%Y-%m-%d %H:%M} KST", "", *report_scope_lines(rows), "", status, "", *front]
+    lines.extend(["", "## 다음 세션 재료"])
+    from stock_lab_core.report_catalysts import post_close_brief
+    from stock_lab_core.report_evidence import citation, news_article_key
+    highlighted = set(post_close_brief(context, curated, summary_rows, dt)["article_keys"])
+    late = curate_news([row for row in context.get("next_session_news", [])
+                        if news_article_key(row) not in highlighted], now=dt)
+    for row in late:
+        lines.append(f"- {row['reading_ko'] or row['title']} · {kst_time(row['published'])} {citation(dict(row, title='원문'))}")
+    if not late:
+        lines.append("- 채택한 기업 실적·시간외 보도는 위 핵심 재료에 표시했습니다. 추가 후속 기사 없음."
+                     if highlighted else "- 출처·시각 기준을 통과한 마감 후 기사 없음/미수집")
+    elsewhere = curate_news(context.get("other_market_news", []), now=dt, limit=3)
+    if elsewhere:
+        lines.extend(["", "## 다른 시장/다른 날짜 맥락", "한국·미국 업종의 해당 종가 원인으로 연결하지 않은 별도 보도입니다."])
+        for row in elsewhere:
+            lines.append(f"- {text(row.get('market'))} · {kst_time(row.get('published'))} · {citation(row)}")
+    lines.extend(["", "## 매크로 수치 근거", stress["explanation"], "",
+                  "지표 | 수준 | 1개월 변화 | 비교 기준일 → 종가 기준일 | 상태 | 스트레스 기여",
+                  "--- | --- | --- | --- | --- | ---"])
+    for item in stress["rows"]:
+        original = macro_data[item["name"]]
+        change = item["change"]
+        lines.append(" | ".join(_cell(value) for value in (item["label"], f"{item['value']:,.2f}",
+            f"{change:+.2f}%" if change is not None else "미수집", f"{original.get('base_date', '미수집')} → {item['as_of']}",
+            item["state"], f"{item['contribution']:+d}")))
+    lines.extend(["", oil_explanation(macro_data), macro_change(context.get("previous_macro_data"), macro_data)])
+    for name, reference in macro_data.items():
+        if reference.get("kind") == "fixed_asof_reference":
+            lines.append(f"- {name} 고정 관측: {kst_time(reference.get('as_of_at'))} · 최초 저장 {kst_time(reference.get('captured_at'))} · {reference.get('source') or '출처 미확인'}")
+            if reference.get("chg") is None:
+                lines.append(f"- {name} 1개월 동일 시각 기준값 미연결: 방향 점수 미확인, 0% 변동을 뜻하지 않습니다.")
+    if any(row.get("kind") == "fixed_asof_reference" for row in macro_data.values()):
+        lines.append("24시간 자산은 뉴욕 16:00 완료 5분봉을 같은 기준일에 재사용합니다. 거래소 공식 정산가가 아니며, 로컬 저장은 재배포 시 소실될 수 있습니다.")
+    missing_macro = set(("10Y 금리", "VIX", "MOVE", "유가", "환율")) - macro_data.keys()
+    if missing_macro:
+        missing.append("거래일 정렬 매크로: " + ", ".join(sorted(missing_macro)))
+    rotation = _build_rotation_context(context.get("rotation_rows", index_rotation_rows), report_flow)
+    if rotation.get("rows"):
+        growth, defensive = rotation.get("growth_denominator", []), rotation.get("rotation_denominator", [])
+        lines.extend(["", "## 스타일 비교", f"성장 [{', '.join(growth)}] / 방어 [{', '.join(defensive)}]"])
+        added_growth = set(growth) - {"SOXX", "XLK", "^IXIC"}
+        if added_growth:
+            lines.append("바스켓 변경 참고: 기존 성장 [SOXX, XLK, ^IXIC] 대비 추가 " + ", ".join(sorted(added_growth))
+                         + ". 입력 자료 확장에 따른 구성 변화로, 다른 구성일의 평균과 직접 비교하지 않습니다.")
+        rotation_dates = sorted({str(row.get("기준일", "")) for row in rotation["rows"] if _rotation_market(row) == "us"})
+        lines.append("미국 기준일 " + (", ".join(d for d in rotation_dates if d) or "미제공") +
+                     (" · 확정 종가(장중 제외)" if "rotation_rows" in context else " · 종가/장중 구분 미확인(기존 저장 자료)"))
+        if min(len(growth), len(defensive)) < 2:
+            lines.append("각 스타일 독립 노출 최소 2개 미충족: 스타일 우열 판단 보류")
+        else:
+            lines.append(f"{rotation.get('short_key')} 평균: 성장 {_fmt_auto_pct(rotation.get('growth_avg'))}, 방어 {_fmt_auto_pct(rotation.get('rotation_avg'))}. 가격 비교이며 실제 자금 유입은 아님.")
+    strategy = (f"오늘의 전략: 오늘점검 게이트 실행가능 {executable}개." if rows else
+                "오늘의 전략: 오늘점검 입력 미수집으로 실행 가능 여부 미확인.")
+    lines.extend(["", "## 기존 점검 · 중기 흐름 참고",
+                  strategy + " 중기 순위는 별도 관찰자료이며 게이트를 우회하지 않습니다."])
+    for label, key, score_key in (("돈흐름·미국 섹터", "us_top5", "돈흐름점수"),
+                                  ("국내 섹터", "kr_top5", "돈흐름점수"),
+                                  ("글로벌 ETF", "global_top", "돈흐름점수"),
+                                  ("테마", "theme_top5", "테마돈흐름점수")):
+        eligible, excluded = _rankable_flow_rows(report_flow.get(key), score_key)
+        if eligible:
+            lines.append(f"- {label}: " + " / ".join(_flow_bullet(row, score_key) + f" [{row.get('기준일', '기준일 미제공')} · {row.get('수치종류', '종가/장중 미확인')}]" for row in eligible[:2]))
+        else:
+            lines.append(f"- {label}: 비교 가능한 중기 자료 미연결")
+    semis = [row for row in _rankable_flow_rows(report_flow.get("flow_df"))[0]
+             if _row_ticker(row) in {"SOXX", "SMH", "DRAM"}]
+    if semis:
+        lines.append("- 반도체·AI: " + " / ".join(_flow_bullet(row) + f" [{row.get('기준일', '기준일 미제공')} · {row.get('수치종류', '종가/장중 미확인')}]" for row in semis[:3]))
+    lines.append("해제 기준: 비중은 목표 범위 복귀, 시장방어는 해당 시장 게이트 해제, 추세는 일봉·주봉 훼손 해소 후 재계산. 가격·손익비·과열 조건도 함께 통과해야 합니다.")
+    if missing:
+        lines.extend(["", "데이터 누락:", *["- " + reason for reason in dict.fromkeys(missing)]])
+    lines.extend(["", "---", report_footer(entrypoint=context.get("entrypoint"),
+                                           queue_measurement=context.get("queue_measurement"))])
+    from stock_lab_core.report_reading import compose_reading_report
+    return compose_reading_report("\n".join(lines).strip(), context=context, news=curated,
+                                  summary_rows=summary_rows, now=dt)
 
-    This produces a deterministic draft; it does not verify external facts
-    beyond the data already collected by the app.
-    """
-    flow_snapshot = flow_snapshot if isinstance(flow_snapshot, dict) else {}
-    # Strict curation is used for the publishable report. Legacy diagnostics remain
-    # optional for older saved inputs that do not yet include source metadata.
-    from stock_lab_core.report_evidence import KST, records
-    dt = now or datetime.now(KST)
-    dt = dt.replace(tzinfo=KST) if dt.tzinfo is None else dt.astimezone(KST)
-    curated = curate_news(records(market_news_rows) + records(news_rows), now=dt)
-    if report_context is not None:
-        from stock_lab_core.report_evidence import macro_stress, is_held, first, text, _cell
-        from stock_lab_core.report_presentation import oil_explanation, macro_change, kst_time
-        from stock_lab_core.today_news import partition_session_market_news
-        context = dict(report_context)
-        from stock_lab_core.report_news_ads import without_promotions
-        for key in ("session_news", "next_session_news", "current_session_news", "other_market_news"):
-            if key in context:
-                context[key] = without_promotions(records(context[key]))
-        # No live macro fallback: missing session data must stay missing.
-        macro_data = context.get("macro_data", {})
-        if context.get("news_sessions"):
-            raw_news = (context.get("session_news", []) + context.get("next_session_news", []) + context.get("current_session_news", []) + context.get("other_market_news", [])
-                        if "session_news" in context else records(market_news_rows) + records(news_rows))
-            if "session_news" in context:
-                # Optional stock RSS used to be discarded whenever market context
-                # existed, making the stock-count control appear ineffective.
-                raw_news = raw_news + records(news_rows)
-            partition = partition_session_market_news(without_promotions(raw_news), context["news_sessions"], now=dt,
-                                                      current_sessions=context.get("current_news_sessions"))
-            # Source-fetch failures remain visible; old empty-bucket diagnostics
-            # must not survive a fresh partition that has accepted articles.
-            prior_missing = [item for item in context.get("missing", [])
-                             if not re.search(r"^(KR|US):.*(?:뉴스 없음|채택 뉴스 없음)$", str(item))]
-            partition["missing"] = list(dict.fromkeys(prior_missing + partition["missing"]))
-            diagnostics = [item for item in partition["missing"] if re.search(r"건 제외$|종가 이후 뉴스 없음$|next_session_news.*채택 뉴스 없음$", str(item))]
-            partition["news_diagnostics"] = list(dict.fromkeys(context.get("news_diagnostics", []) + diagnostics))
-            partition["missing"] = [item for item in partition["missing"] if item not in diagnostics]
-            context.update(partition)
-        elif "session_news" not in context:
-            context.update(partition_session_market_news(curated, {}, now=dt))
-        curated = curate_news(context.get("session_news", []) + context.get("current_session_news", []), now=dt, limit=50, session_scoped=True)
-        report_flow = {**flow_snapshot}
-        if "closed_flow_rows" in context:
-            aligned = {text(first(row, "Ticker", "티커")): row for row in records(context["closed_flow_rows"])}
-            originals = {text(first(row, "Ticker", "티커")): row for row in records(flow_snapshot.get("flow_df"))}
-            def merge_aligned(row, fresh):
-                result = dict(row, **fresh)
-                symbol = text(first(fresh, "Ticker", "티커"))
-                for field in ("섹터", "ETF 이름", "종목명", "구분"):
-                    value = text(row.get(field))
-                    if value and (not text(fresh.get(field)) or text(fresh.get(field)) == symbol):
-                        result[field] = value
-                return result
-            report_flow["flow_df"] = [merge_aligned(originals.get(symbol, {}), row) for symbol, row in aligned.items()]
-            for key in ("us_top5", "kr_top5", "global_top"):
-                report_flow[key] = [merge_aligned(row, aligned[text(first(row, "Ticker", "티커"))])
-                                   for row in records(flow_snapshot.get(key)) if text(first(row, "Ticker", "티커")) in aligned]
-            # Themes are multi-stock aggregates, not missing single-ticker quotes.
-            report_flow["theme_top5"] = [
-                dict(row, 수치종류="원천 테마 집계 · 개별 ETF 종가와 별도",
-                     기준일=text(first(row, "기준일", "as_of", "date")) or "원천 기준일 미제공")
-                for row in records(flow_snapshot.get("theme_top5"))]
-        front, missing = report_sections(context=context, news=curated,
-            flow_rows=report_flow.get("flow_df"), event_rows=event_rows, summary_rows=summary_rows, now=dt)
-        rows = records(summary_rows)
-        held_count = sum(is_held(row) for row in rows)
-        executable = sum(text(first(row, "게이트상태", "gate_state")) in {"실행가능", "EXECUTABLE"} for row in rows)
-        unknown_gates = sum(not text(first(row, "게이트상태", "gate_state")) for row in rows)
-        stress = macro_stress(macro_data)
-        from stock_lab_core.report_input_status import report_count_status, report_scope_lines
-        status = report_count_status(rows, held_count, executable)
-        status += f" / 보고서 매크로 스트레스 {stress['score']} {stress['label']}(실행 여부는 종목별 게이트)" if stress["score"] is not None else " / 매크로 미수집"
-        partial_references = [name for name in ("유가", "환율") if name not in macro_data or
-                              (macro_data[name].get("kind") == "fixed_asof_reference" and macro_data[name].get("chg") is None)]
-        if partial_references:
-            status = status.replace("보고서 매크로 스트레스", "보고서 매크로 스트레스 부분합")
-            status += " · 매크로 일부 조건 미확인: " + ", ".join(partial_references) + "(점수 하락을 위험 완화로 해석하지 않음)"
-        if unknown_gates:
-            status += f" · 게이트 미제공 {unknown_gates}개(허용으로 추정하지 않음)"
-        lines = [f"# Stock Lab 자동 뉴스픽 · {dt:%Y-%m-%d %H:%M} KST", "", *report_scope_lines(rows), "", status, "", *front]
-        lines.extend(["", "## 다음 세션 재료"])
-        from stock_lab_core.report_catalysts import post_close_brief
-        from stock_lab_core.report_evidence import citation, news_article_key
-        highlighted = set(post_close_brief(context, curated, summary_rows, dt)["article_keys"])
-        late = curate_news([row for row in context.get("next_session_news", [])
-                            if news_article_key(row) not in highlighted], now=dt)
-        for row in late:
-            lines.append(f"- {row['reading_ko'] or row['title']} · {kst_time(row['published'])} {citation(dict(row, title='원문'))}")
-        if not late:
-            lines.append("- 채택한 기업 실적·시간외 보도는 위 핵심 재료에 표시했습니다. 추가 후속 기사 없음."
-                         if highlighted else "- 출처·시각 기준을 통과한 마감 후 기사 없음/미수집")
-        elsewhere = curate_news(context.get("other_market_news", []), now=dt, limit=3)
-        if elsewhere:
-            lines.extend(["", "## 다른 시장/다른 날짜 맥락", "한국·미국 업종의 해당 종가 원인으로 연결하지 않은 별도 보도입니다."])
-            for row in elsewhere:
-                lines.append(f"- {text(row.get('market'))} · {kst_time(row.get('published'))} · {citation(row)}")
-        lines.extend(["", "## 매크로 수치 근거", stress["explanation"], "",
-                      "지표 | 수준 | 1개월 변화 | 비교 기준일 → 종가 기준일 | 상태 | 스트레스 기여",
-                      "--- | --- | --- | --- | --- | ---"])
-        for item in stress["rows"]:
-            original = macro_data[item["name"]]
-            change = item["change"]
-            lines.append(" | ".join(_cell(value) for value in (item["label"], f"{item['value']:,.2f}",
-                f"{change:+.2f}%" if change is not None else "미수집", f"{original.get('base_date', '미수집')} → {item['as_of']}",
-                item["state"], f"{item['contribution']:+d}")))
-        lines.extend(["", oil_explanation(macro_data), macro_change(context.get("previous_macro_data"), macro_data)])
-        for name, reference in macro_data.items():
-            if reference.get("kind") == "fixed_asof_reference":
-                lines.append(f"- {name} 고정 관측: {kst_time(reference.get('as_of_at'))} · 최초 저장 {kst_time(reference.get('captured_at'))} · {reference.get('source') or '출처 미확인'}")
-                if reference.get("chg") is None:
-                    lines.append(f"- {name} 1개월 동일 시각 기준값 미연결: 방향 점수 미확인, 0% 변동을 뜻하지 않습니다.")
-        if any(row.get("kind") == "fixed_asof_reference" for row in macro_data.values()):
-            lines.append("24시간 자산은 뉴욕 16:00 완료 5분봉을 같은 기준일에 재사용합니다. 거래소 공식 정산가가 아니며, 로컬 저장은 재배포 시 소실될 수 있습니다.")
-        missing_macro = set(("10Y 금리", "VIX", "MOVE", "유가", "환율")) - macro_data.keys()
-        if missing_macro:
-            missing.append("거래일 정렬 매크로: " + ", ".join(sorted(missing_macro)))
-        rotation = _build_rotation_context(context.get("rotation_rows", index_rotation_rows), report_flow)
-        if rotation.get("rows"):
-            growth, defensive = rotation.get("growth_denominator", []), rotation.get("rotation_denominator", [])
-            lines.extend(["", "## 스타일 비교", f"성장 [{', '.join(growth)}] / 방어 [{', '.join(defensive)}]"])
-            added_growth = set(growth) - {"SOXX", "XLK", "^IXIC"}
-            if added_growth:
-                lines.append("바스켓 변경 참고: 기존 성장 [SOXX, XLK, ^IXIC] 대비 추가 " + ", ".join(sorted(added_growth))
-                             + ". 입력 자료 확장에 따른 구성 변화로, 다른 구성일의 평균과 직접 비교하지 않습니다.")
-            rotation_dates = sorted({str(row.get("기준일", "")) for row in rotation["rows"] if _rotation_market(row) == "us"})
-            lines.append("미국 기준일 " + (", ".join(d for d in rotation_dates if d) or "미제공") +
-                         (" · 확정 종가(장중 제외)" if "rotation_rows" in context else " · 종가/장중 구분 미확인(기존 저장 자료)"))
-            if min(len(growth), len(defensive)) < 2:
-                lines.append("각 스타일 독립 노출 최소 2개 미충족: 스타일 우열 판단 보류")
-            else:
-                lines.append(f"{rotation.get('short_key')} 평균: 성장 {_fmt_auto_pct(rotation.get('growth_avg'))}, 방어 {_fmt_auto_pct(rotation.get('rotation_avg'))}. 가격 비교이며 실제 자금 유입은 아님.")
-        strategy = (f"오늘의 전략: 오늘점검 게이트 실행가능 {executable}개." if rows else
-                    "오늘의 전략: 오늘점검 입력 미수집으로 실행 가능 여부 미확인.")
-        lines.extend(["", "## 기존 점검 · 중기 흐름 참고",
-                      strategy + " 중기 순위는 별도 관찰자료이며 게이트를 우회하지 않습니다."])
-        for label, key, score_key in (("돈흐름·미국 섹터", "us_top5", "돈흐름점수"),
-                                      ("국내 섹터", "kr_top5", "돈흐름점수"),
-                                      ("글로벌 ETF", "global_top", "돈흐름점수"),
-                                      ("테마", "theme_top5", "테마돈흐름점수")):
-            eligible, excluded = _rankable_flow_rows(report_flow.get(key), score_key)
-            if eligible:
-                lines.append(f"- {label}: " + " / ".join(_flow_bullet(row, score_key) + f" [{row.get('기준일', '기준일 미제공')} · {row.get('수치종류', '종가/장중 미확인')}]" for row in eligible[:2]))
-            else:
-                lines.append(f"- {label}: 비교 가능한 중기 자료 미연결")
-        semis = [row for row in _rankable_flow_rows(report_flow.get("flow_df"))[0]
-                 if _row_ticker(row) in {"SOXX", "SMH", "DRAM"}]
-        if semis:
-            lines.append("- 반도체·AI: " + " / ".join(_flow_bullet(row) + f" [{row.get('기준일', '기준일 미제공')} · {row.get('수치종류', '종가/장중 미확인')}]" for row in semis[:3]))
-        lines.append("해제 기준: 비중은 목표 범위 복귀, 시장방어는 해당 시장 게이트 해제, 추세는 일봉·주봉 훼손 해소 후 재계산. 가격·손익비·과열 조건도 함께 통과해야 합니다.")
-        if missing:
-            lines.extend(["", "데이터 누락:", *["- " + reason for reason in dict.fromkeys(missing)]])
-        lines.extend(["", "---", report_footer(entrypoint=context.get("entrypoint"),
-                                               queue_measurement=context.get("queue_measurement"))])
-        from stock_lab_core.report_reading import compose_reading_report
-        return compose_reading_report("\n".join(lines).strip(), context=context, news=curated,
-                                      summary_rows=summary_rows, now=dt)
+
+def _build_legacy_auto_memo(*, flow_snapshot, macro_data, event_rows, index_rotation_rows, market_news_rows,
+                            news_rows, summary_rows, now, report_context, curated, dt):
+    """Older paste-ready draft (no report_context): moved verbatim from build_auto_market_memo (2026-11-30)."""
     front, missing = report_sections(
         context=report_context, news=curated, flow_rows=flow_snapshot.get('flow_df'),
         event_rows=event_rows, summary_rows=None, now=dt,
@@ -2430,6 +2415,40 @@ def build_auto_market_memo(
         lines.append("※ 데이터 누락이 있는 자동 생성 초안: " + " / ".join(missing))
     lines.extend(["", "---", report_footer()])
     return "\n".join(lines).strip()
+
+
+def build_auto_market_memo(
+    flow_snapshot: dict | None = None,
+    macro_data: dict | None = None,
+    event_rows=None,
+    index_rotation_rows=None,
+    market_news_rows=None,
+    news_rows=None,
+    summary_rows=None,
+    now: datetime | None = None,
+    report_context: dict | None = None,
+) -> str:
+    """Build a paste-ready market memo from existing app data.
+
+    This produces a deterministic draft; it does not verify external facts
+    beyond the data already collected by the app.
+    """
+    flow_snapshot = flow_snapshot if isinstance(flow_snapshot, dict) else {}
+    # Strict curation is used for the publishable report. Legacy diagnostics remain
+    # optional for older saved inputs that do not yet include source metadata.
+    from stock_lab_core.report_evidence import KST, records
+    dt = now or datetime.now(KST)
+    dt = dt.replace(tzinfo=KST) if dt.tzinfo is None else dt.astimezone(KST)
+    curated = curate_news(records(market_news_rows) + records(news_rows), now=dt)
+    if report_context is not None:
+        return _build_report_context_memo(
+            flow_snapshot=flow_snapshot, event_rows=event_rows, index_rotation_rows=index_rotation_rows,
+            market_news_rows=market_news_rows, news_rows=news_rows, summary_rows=summary_rows,
+            report_context=report_context, curated=curated, dt=dt)
+    return _build_legacy_auto_memo(
+        flow_snapshot=flow_snapshot, macro_data=macro_data, event_rows=event_rows,
+        index_rotation_rows=index_rotation_rows, market_news_rows=market_news_rows, news_rows=news_rows,
+        summary_rows=summary_rows, now=now, report_context=report_context, curated=curated, dt=dt)
 
 
 def _build_extra_aliases(universe: Iterable[dict] | None) -> dict[str, tuple[str, ...]]:
