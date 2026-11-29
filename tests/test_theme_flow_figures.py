@@ -107,8 +107,10 @@ def test_renderer_changes_only_the_moved_statements():
 # Later reviewed changes with their own equivalence contracts (2026-11-29):
 # render_full_print_report -> tests/test_full_print_report_figures.py (whole-screen output parity);
 # _render_portfolio_risk_charts -> tests/test_portfolio_renderer_refactor.py (runtime UI/figure parity) and tests/test_portfolio_risk_figures.py;
+# build_fin_judgements (+ _apply_financial_business_overrides) -> tests/test_fin_judgements_split.py (4,000 seeded statements, outputs and score identical);
 # report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides).
-LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts"}
+LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
+                  "build_fin_judgements", "_apply_financial_business_overrides"}
 
 
 def test_no_other_app_function_changed():
