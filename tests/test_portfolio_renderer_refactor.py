@@ -18,6 +18,7 @@ from tests.test_money_flow_renderer_refactor import UI as BaseUI, freeze as base
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = "render_portfolio_analysis_tab"
 HELPERS = ("_render_portfolio_risk_charts", "_render_portfolio_detailed_evaluation")
+FIGURES_MOVED_FROM = "8b0f1d604f28541a28f249d57d026e84dafd2508"
 
 
 def approved_audit_changes(source):
@@ -195,8 +196,14 @@ def test_lazy_early_return_is_identical(sources, app_module):
 
 def test_extracted_statement_trees_and_literals_are_exactly_unchanged(sources):
     old = next(node for node in ast.parse(sources[0]).body if isinstance(node, ast.FunctionDef) and node.name == MAIN)
-    current = {node.name: node for node in ast.parse(sources[1]).body
-               if isinstance(node, ast.FunctionDef) and node.name in (MAIN, *HELPERS)}
+    # Helper bodies are compared at the last commit before their figures moved to
+    # stock_lab_core.portfolio_risk_figures (2026-11-29); the runtime parity tests above
+    # cover the current helpers, including every Plotly figure's JSON.
+    frozen = subprocess.check_output(["git", "show", f"{FIGURES_MOVED_FROM}:app.py"], cwd=ROOT, encoding="utf-8-sig")
+    current = {node.name: node for node in ast.parse(frozen).body
+               if isinstance(node, ast.FunctionDef) and node.name in HELPERS}
+    current[MAIN] = next(node for node in ast.parse(sources[1]).body
+                         if isinstance(node, ast.FunctionDef) and node.name == MAIN)
     start = next(i for i, node in enumerate(old.body) if isinstance(node, ast.Expr)
                  and isinstance(node.value, ast.Call) and node.value.args
                  and isinstance(node.value.args[0], ast.Constant) and node.value.args[0].value == "#### 리스크 기여도")
