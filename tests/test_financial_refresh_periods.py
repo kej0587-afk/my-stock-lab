@@ -118,7 +118,9 @@ def refresh_definitions():
         "safe_float", "pct_change", "calc_ratio", "fmt_num", "fmt_pct", "is_order_based_ticker",
         "is_financial_statement_profile", "enrich_fin_record", "fetch_us_financials_auto",
         "getsymbol_score", "judge_text", "build_missing_quarter_judgements",
-        "get_financial_profile_from_fin", "build_fin_judgements", "calc_weighted_fin_total",
+        "get_financial_profile_from_fin", "_apply_financial_business_overrides", "_build_quarter_fin_judgements",
+        "build_fin_judgements",
+        "calc_weighted_fin_total",
         "calc_generic_fin_total", "calc_order_fin_total", "round_half_up", "calc_middle_fin_total",
         "get_auto_fin_score_for_ticker", "get_final_fin_score", "parse_notes_json", "load_fin_score_meta_fast",
     }
