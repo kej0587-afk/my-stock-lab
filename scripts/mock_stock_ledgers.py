@@ -228,6 +228,63 @@ def max_concurrent(rows: list[dict], index: pd.DatetimeIndex) -> int:
     return int(held.max()) if len(held) else 0
 
 
+SLOTS = (1, 3, 5, 10)
+NO_STOP_RISK = ("손절 없는 과거 모형: 최대 10세션 보유 중 손실을 끊지 않는다. 과거 최악 거래 미국 −40.5%·국내 −46.5%, "
+                "보유 중 최저가 기준 최대 손실 미국 −55.5%·국내 −49.4%. 실제 매수 허용·금액 산정에 연결하지 않음.")
+
+
+def portfolio(rows: list[dict], frames: dict, slots: int, market: str) -> dict:
+    """Cash-inclusive account with at most `slots` concurrent stocks (cash earns 0).
+
+    Fixed rules (set 2026-11-30 before any new-period result): entries are taken in entry-date order, same-day ties by
+    deeper drop relative to its threshold, then symbol; each entry uses equity at the previous close / slots, limited
+    by cash; entries are processed at the open before that day's exits (exit cash is usable from the next day);
+    positions are marked at daily closes, and a closed trade returns slot x (1 + net_return) on its exit date."""
+    trades = [r for r in rows if r["status"] in ("closed", "open")]
+    if not trades:
+        return dict(trades_taken=0)
+    comm = rs.COSTS[market]["base"].commission
+    trades.sort(key=lambda r: (r["entry_date"], -(r["drawdown"] / -r["drop_threshold"]), r["symbol"]))
+    idx = pd.DatetimeIndex(sorted(set().union(*[set(frames[s].index) for s in {r["symbol"] for r in trades}])))
+    idx = idx[(idx >= trades[0]["entry_date"])]
+    closes = {s: frames[s].Close.reindex(idx).ffill() for s in {r["symbol"] for r in trades}}
+    by_day = {}
+    for r in trades:
+        by_day.setdefault(r["entry_date"], []).append(r)
+    cash, prev_eq, held, taken, skipped = 1.0, 1.0, [], 0, 0
+    curve, expo = [], []
+    for d in idx:
+        for r in by_day.get(d, []):
+            size = min(prev_eq / slots, cash)
+            if len(held) >= slots or size <= 1e-12:
+                skipped += 1
+                continue
+            cash -= size
+            held.append(dict(r=r, size=size, units=size / (r["entry_fill"] * (1 + comm))))
+            taken += 1
+        keep = []
+        for h in held:
+            ex = h["r"]["exit_date"]
+            if ex is not None and ex <= d:
+                cash += h["size"] * (1 + h["r"]["net_return"])
+            else:
+                keep.append(h)
+        held = keep
+        invested = sum(h["units"] * closes[h["r"]["symbol"]].loc[d] for h in held)
+        prev_eq = cash + invested
+        curve.append(prev_eq)
+        expo.append(invested / prev_eq if prev_eq > 0 else 0.0)
+    eq = pd.Series(curve, index=idx)
+    years = max((idx[-1] - idx[0]).days / 365.25, 1e-9)
+    return dict(trades_taken=taken, trades_skipped=skipped, start=str(idx[0].date()), end=str(idx[-1].date()),
+                total_return=float(eq.iloc[-1] - 1), cagr=float(eq.iloc[-1] ** (1 / years) - 1) if eq.iloc[-1] > 0 else None,
+                mdd=float((eq / eq.cummax() - 1).min()), avg_exposure=float(np.mean(expo)), open_at_end=len(held))
+
+
+def portfolio_table(rows, frames, market) -> dict:
+    return {f"{n}종목": portfolio(rows, frames, n, market) for n in SLOTS}
+
+
 def summary_text(new: list[dict], failed: dict) -> str:
     tail = f" · 갱신 실패 {len(failed)}종목(미확인)" if failed else ""
     if not new:
@@ -323,8 +380,12 @@ def run(market: str, offline: bool, now=None, out: Path | None = None, fetchers=
         "last_completed_bar": max(last_bars.values()), "last_bar_by_stock": last_bars,
         "prices_sha256": hashlib.sha256(prices.encode()).hexdigest(),
         "new_signals": len(new), "summary": summary_text(new, failed),
+        "no_stop_risk": NO_STOP_RISK,
         "history": stats(hist), "history_max_concurrent": max_concurrent(hist, all_idx),
+        "history_portfolio_reference": {"label": "과거 참고(선택 편향 있음, 신규 성과 아님, 합산 금지)",
+                                        **portfolio_table(hist, frames, market)},
         "new_period": (stats(new) | {"max_concurrent": max_concurrent(new, all_idx),
+                                     "portfolio": portfolio_table(new, frames, market),
                                      "comparison_every_day": control_mean(frames, fes, market, first_new), "cash": 0.0})
         if new else NO_SAMPLE}
     out.mkdir(parents=True, exist_ok=True)
