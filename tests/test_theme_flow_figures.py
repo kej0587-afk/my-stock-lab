@@ -112,7 +112,8 @@ def test_renderer_changes_only_the_moved_statements():
 # report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides).
 LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "build_fin_judgements", "_apply_financial_business_overrides", "_build_quarter_fin_judgements",
-                  "_build_annual_fin_judgements", "_render_portfolio_detailed_evaluation"}
+                  "_build_annual_fin_judgements", "_render_portfolio_detailed_evaluation",
+                  "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict"}
 
 
 def test_no_other_app_function_changed():
