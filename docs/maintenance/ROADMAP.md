@@ -11,7 +11,9 @@
 1. **원인(운영 측정):** 이력 저장 18.4초 중 16.05초가 거래소 달력 반복 생성(1회차 21회·22.1초). DB 저장·중복처리는 병목 아님, 조립 3.7초.
 2. **수정:** 시장별 달력 1회 생성·기간 슬라이스(87개 기간 동일, 같은 입력 24.4→1.6초). 새 시황 생성 중 임시 요약(완성본 아님, 저장 안 함). DART 접속 실패/시간초과 구분.
 3. **한국 공시:** 운영 2회 모두 DART 28건 접속 실패(원천 미수신) → 실제치 0. 값 대체 없음. [기록](20261129_report_persistence_speed.md).
-4. **다음:** 운영 재측정 → `render_full_print_report` 차트 분리 → `_render_portfolio_risk_charts`·`build_fin_judgements`. Yahoo·SEC 보관은 [비교 문서](20261129_yahoo_sec_storage_comparison.md)로 사용자 결정 대기.
+4. **운영 확인:** 21:04 Reboot, 이력 저장 18.44→2.17초, 임시 요약 18.5초 만에 표시, 한국 공시 연결 28개(간헐 접속 문제 확정).
+5. **리팩토링:** `render_full_print_report` 387→248줄(차트 → `full_print_report_figures`, 화면 동등성 테스트). `calc_scores_and_decision`은 [설계·검증계획](20261129_calc_scores_structure_plan.md)만 제출.
+6. **다음:** `_render_portfolio_risk_charts` → `build_fin_judgements`. Yahoo·SEC 보관은 [비교 문서](20261129_yahoo_sec_storage_comparison.md)로 사용자 결정 대기.
 
 ## 2026-11-29 남은 문제 통합 · 빠졌던 속도 과제 복원
 

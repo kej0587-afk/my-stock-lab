@@ -19,7 +19,9 @@
 - **한국 공시 재현:** 두 회차 모두 DART 목록요청 28건 전부 응답 없이 접속 실패 → 실제치 0개. 식별자 보관본 정상·시간한도 0 → 원천자료 미수신(Cloud→DART). 값 대체·추정 없음.
 - **검증:** report 218/218, 전체 12152통과/실패0/skip1(py3.11). 점수·판정·시장방어·월적립·L3·게이트·TTL 불변. 상세 docs/maintenance/20261129_report_persistence_speed.md.
 - **결정 대기 문서:** Yahoo·SEC 보관 비교 docs/maintenance/20261129_yahoo_sec_storage_comparison.md(권장 B: Yahoo 메타데이터만 먼저).
-- **Next Task Only:** 병합·Reboot 후 같은 조건(재부팅→오늘점검→시황 2회) 재측정해 이력 저장·달력 생성 시간과 임시 요약 표시 확인. 이어서 `render_full_print_report` 차트 분리 PR(브랜치 준비됨), `calc_scores_and_decision` 설계안 제출.
+- **운영 확인(#136, main 83e7e186):** Reboot 21:04:45 KST, 이력 저장 1회차 18.44→2.17초(공개수급 병합 16.05→0.05초), 2회차 1.55→1.35초. 시황 생성 중 달력 생성 0회. 임시 요약 클릭 후 18.5초/11.5초 표시·완료 뒤 사라짐·이전 완료본 유지. 한국 공시는 이번엔 연결 28개(19:56엔 0개) → Cloud→DART 간헐 접속 문제로 확정.
+- **이어서(같은 날):** `render_full_print_report` 차트 분리 387→248줄(새 `full_print_report_figures`), 원문 렌더러와 화면 호출·표·Plotly JSON 4케이스 동일, 전체 12157통과/실패0. `calc_scores_and_decision` 구조 설계·동등성 검증계획 docs/maintenance/20261129_calc_scores_structure_plan.md(승인 전 미구현).
+- **Next Task Only:** 인쇄 모드 운영 화면 확인 후 다음 큰 함수 `_render_portfolio_risk_charts`(337줄) 차트부 분리 → `build_fin_judgements`(368줄). 사용자 결정 대기: Yahoo·SEC 보관(권장 B), calc_scores 설계안.
 
 ## 2026-11-29 남은 문제 통합표 · 리팩토링 진행표 (문서만)
 
