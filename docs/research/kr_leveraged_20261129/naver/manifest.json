@@ -1,0 +1,68 @@
+{
+  "source_url_pattern": "https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count=6000&requestType=0",
+  "fetch_time_utc": "2026-11-29T12:26:34+00:00",
+  "cutoff_inclusive": "2026-11-27",
+  "codes": {
+    "122630": {
+      "rows": 3000,
+      "first_date": "2014-09-04",
+      "last_date": "2026-11-27",
+      "raw_items": 3000,
+      "rows_after_cutoff_excluded": 0,
+      "rows_with_zero_or_missing_price": 0,
+      "zero_price_dates": [],
+      "malformed_items": [],
+      "sha256_xml": "ed79593f2780edd4fdd965c7c00f378a88f9b6abd9676e564cc47ed2bcb2562f",
+      "sha256_csv": "0b99298d820df70cda5d187feb5b71b1a2920c7d8cdf1b02d8406745ceb48024",
+      "http_status": 200,
+      "xml_origintime": "20100222",
+      "xml_count_attr": 3000
+    },
+    "233740": {
+      "rows": 2683,
+      "first_date": "2015-12-17",
+      "last_date": "2026-11-27",
+      "raw_items": 2683,
+      "rows_after_cutoff_excluded": 0,
+      "rows_with_zero_or_missing_price": 0,
+      "zero_price_dates": [],
+      "malformed_items": [],
+      "sha256_xml": "6d8274efa83cee34a709ce6fa40cb46c85d81d7d1a16ab72cae82e088ed78244",
+      "sha256_csv": "12cee9975da0c12ec677f99ab3f205c9366a007d12220edfd5a35647cb9b90d0",
+      "http_status": 200,
+      "xml_origintime": "20151217",
+      "xml_count_attr": 2683
+    },
+    "069500": {
+      "rows": 3000,
+      "first_date": "2014-09-04",
+      "last_date": "2026-11-27",
+      "raw_items": 3000,
+      "rows_after_cutoff_excluded": 0,
+      "rows_with_zero_or_missing_price": 0,
+      "zero_price_dates": [],
+      "malformed_items": [],
+      "sha256_xml": "87ac12b756e82055a0207a375bf8fe0f3dc58e9c079cbcf9e5e07dd5559db8a5",
+      "sha256_csv": "4229c4369d8daece88543e11f22a1f1aca729456254ea4ca69ff8723eb09639a",
+      "http_status": 200,
+      "xml_origintime": "20021014",
+      "xml_count_attr": 3000
+    },
+    "229200": {
+      "rows": 2737,
+      "first_date": "2015-10-01",
+      "last_date": "2026-11-27",
+      "raw_items": 2737,
+      "rows_after_cutoff_excluded": 0,
+      "rows_with_zero_or_missing_price": 0,
+      "zero_price_dates": [],
+      "malformed_items": [],
+      "sha256_xml": "a9e674e6490cdd5d8d6c506880cb3a73882b33064a7f93a44617d03d73dd3084",
+      "sha256_csv": "a8f09d8c0546e2b885362cccce2de7837cc9d89ac02578c3e6b6cecc93297ccd",
+      "http_status": 200,
+      "xml_origintime": "20151001",
+      "xml_count_attr": 2737
+    }
+  },
+  "note": "Requested count=6000 but Naver returned at most 3000 daily rows. 122630 and 069500 hit the 3000-row cap (history starts 2014-09-04, not at their listing/origintime); 233740 and 229200 returned fewer than 3000 rows and start at their origintime. No rows were filled, dropped or altered; no rows after 2026-11-27 existed in the response."
+}
