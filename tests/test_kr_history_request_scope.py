@@ -153,22 +153,83 @@ def test_cached_alias_does_not_extend_snapshot_ttl(monkeypatch):
         history.load_kr_flow_history.clear()
 
 
-def test_all_app_functions_except_scope_wrapper_unchanged():
+def test_historical_scope_extraction_left_all_other_app_code_unchanged():
     before = subprocess.check_output(["git", "show", f"{REFERENCE_COMMIT}:app.py"],
                                      cwd=ROOT, encoding="utf-8")
     approved = subprocess.check_output(["git", "show", "661431f9:app.py"], cwd=ROOT, encoding="utf-8")
-    after = (ROOT / "app.py").read_text(encoding="utf-8")
     def wrapper(tree):
         matches = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "render_today_queue_tab"]
         assert len(matches) == 1
         return matches[0]
-    original, historical, current = map(ast.parse, (before, approved, after))
+    original, historical = map(ast.parse, (before, approved))
     extracted = wrapper(historical)
-    assert ast.dump(wrapper(current)) == ast.dump(extracted)
     # Only this wrapper belongs to the request-scope change. The full historical
     # module (including every other function and top-level statement) is frozen.
     historical.body[historical.body.index(extracted)] = wrapper(original)
     assert ast.dump(original) == ast.dump(historical)
+
+
+class ScopeUI:
+    """Only replace rendering; run the current wrapper and real history scope."""
+    def __init__(self):
+        self.session_state, self.warnings = {}, []
+    def __enter__(self): return self
+    def __exit__(self, *args): pass
+    def container(self): return self
+    def empty(self): return self
+    def expander(self, *args, **kwargs): return self
+    def columns(self, n): return [self] * n
+    def caption(self, *args, **kwargs): pass
+    def metric(self, *args, **kwargs): pass
+    def dataframe(self, *args, **kwargs): pass
+    def download_button(self, *args, **kwargs): pass
+    def warning(self, message): self.warnings.append(message)
+
+
+@pytest.mark.parametrize("scope_available", [True, False])
+@pytest.mark.parametrize("raises", [False, True])
+def test_current_today_wrapper_scopes_real_requests_and_cleans_up(app_module, monkeypatch, scope_available, raises):
+    from stock_lab_core import prices, today_build
+
+    app, ui = app_module, ScopeUI()
+    transport = Transport()
+    reader = history.KrFlowHistoryReader(request=transport)
+    modes, seen_scopes = [], []
+
+    def render(mode):
+        modes.append(mode)
+        seen_scopes.append(history._request_scope.get() is not None)
+        one = reader.read("005930.KS", now="2026-11-07")
+        two = reader.read("005930", now="2026-11-07")
+        pd.testing.assert_frame_equal(one, two, check_exact=True)
+        assert one.attrs == two.attrs
+        if raises:
+            raise RuntimeError("fixed render failure")
+
+    monkeypatch.setattr(app, "st", ui)
+    monkeypatch.setattr(app, "_render_today_queue_tab", render)
+    monkeypatch.setattr(app, "_today_queue_overnight_tickers", lambda: [])
+    monkeypatch.setattr(app, "kr_cluster_snapshot_scope", lambda **kwargs: nullcontext())
+    monkeypatch.setattr(prices, "overnight_quote_scope", lambda *args: nullcontext())
+    monkeypatch.setattr(today_build, "today_build_info", lambda *args: {"probe": "current build metadata"})
+    if not scope_available:
+        monkeypatch.delattr(history, "reuse_kr_history_requests")
+
+    assert history._request_scope.get() is None
+    for run in range(2):
+        if raises:
+            with pytest.raises(RuntimeError, match="fixed render failure"):
+                app.render_today_queue_tab("fixed mode")
+        else:
+            app.render_today_queue_tab("fixed mode")
+        assert history._request_scope.get() is None
+        assert history._request_audit.get() is None
+        assert len(transport.calls) == (run + 1) * (1 if scope_available else 2)
+        attempt = ui.session_state["today_queue_last_attempt_performance"]
+        assert attempt["build"] == {"probe": "current build metadata"}
+    assert modes == ["fixed mode"] * 2
+    assert seen_scopes == [scope_available] * 2
+    assert any("국내 이력 재사용 모듈" in msg for msg in ui.warnings) == (not scope_available)
 
 
 def test_diagnostics_separate_wait_headers_body_parse_and_hide_keys(monkeypatch):
