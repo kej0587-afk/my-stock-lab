@@ -34,42 +34,45 @@ def recover_tail(frame, ticker, result, *, now=None):
     pending = missing_tail_dates(frame, now=now)
     if not pending:
         return frame
+    def reject(reason):
+        frame.attrs.setdefault("daily_tail_attempt", {})["validation"] = reason
+        return frame
     try:
         meta = result["meta"]
         if meta["symbol"].upper() != ticker.upper() or meta["exchangeTimezoneName"] != "America/New_York":
-            return frame
+            return reject("identity_or_timezone")
         stamps = result["timestamp"]
         q = result["indicators"]["quote"][0]
         keys = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
         if not stamps or any(len(q[k]) != len(stamps) for k in keys.values()):
-            return frame
+            return reject("array_length")
         dates = pd.to_datetime(stamps, unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
         if not dates.is_unique or not dates.is_monotonic_increasing:
-            return frame
+            return reject("duplicate_or_unsorted_dates")
         bars = pd.DataFrame({k: q[v] for k, v in keys.items()}, index=dates).apply(pd.to_numeric, errors="coerce")
         anchor = frame.loc[frame.Close.notna() & frame.Close.gt(0)].tail(3)
         if len(anchor) < 3:
-            return frame
+            return reject("insufficient_anchors")
         for date, row in anchor.iterrows():
             at = pd.Timestamp(date).tz_localize(None).normalize()
             if at not in bars.index or not math.isclose(float(row.Close), float(bars.loc[at, "Close"]), rel_tol=1e-5):
-                return frame  # Split/unit mismatch: never join incompatible histories.
+                return reject("anchor_unit_mismatch")  # Split/unit mismatch: never join incompatible histories.
         replacement = {}
         for date in pending:
             at = pd.Timestamp(date).tz_localize(None).normalize()
             if at not in bars.index:
-                return frame
+                return reject("missing_session")
             row = bars.loc[at]
             o, h, l, c, v = (float(row[k]) for k in keys)
             if not all(math.isfinite(x) and x > 0 for x in (o, h, l, c)) or not math.isfinite(v) or v < 0:
-                return frame
+                return reject("invalid_ohlcv")
             if not l <= min(o, c) <= max(o, c) <= h:
-                return frame
+                return reject("invalid_price_range")
             # Existing known cells must agree; null/zero cells may be supplied.
             for field in keys:
                 old = frame.loc[date, field] if date in frame.index and field in frame else None
                 if pd.notna(old) and float(old) > 0 and not math.isclose(float(old), float(row[field]), rel_tol=1e-5):
-                    return frame
+                    return reject("existing_cell_mismatch")
             replacement[date] = row
         # Add only sessions with verified supplier bars, inside the original
         # response's date span. Never manufacture absent calendar/holiday bars.
@@ -95,4 +98,4 @@ def recover_tail(frame, ticker, result, *, now=None):
         }
         return out
     except (KeyError, IndexError, TypeError, ValueError, OverflowError):
-        return frame
+        return reject("invalid_payload")

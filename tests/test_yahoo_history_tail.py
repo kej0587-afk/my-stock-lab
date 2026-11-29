@@ -62,6 +62,7 @@ def test_uncertain_source_never_overwrites_history(case):
     if case == "duplicate": raw["timestamp"][-1] = raw["timestamp"][-2]
     if case == "length": raw["indicators"]["quote"][0]["close"].pop()
     assert recover_tail(broken, "TEST", raw, now=NOW) is broken
+    assert broken.attrs["daily_tail_attempt"]["validation"]
 
 
 def test_short_session_requires_real_close_and_never_fills_in_progress():
@@ -124,6 +125,7 @@ def test_recovery_transport_is_one_bounded_daily_query_and_failure_keeps_old_pat
     monkeypatch.setattr(prices, "open_yahoo_chart", fail)
     monkeypatch.setattr(prices, "_fetch_yahoo_regular_close_price", lambda *a: 0.)
     assert prices._repair_missing_us_daily_close("TEST", broken) is broken
+    assert broken.attrs["daily_tail_attempt"]["error_type"] == "TimeoutError"
     older = broken.copy()
     older.index = pd.DatetimeIndex([pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-02"),
                                     pd.Timestamp("2025-01-03"), *broken.index[3:]])

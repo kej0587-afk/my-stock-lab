@@ -577,8 +577,18 @@ def _fetch_yahoo_daily_tail(ticker, frame):
         _performance.count_event("yfinance_history.tail_recovery_request")
         with open_yahoo_chart(urllib.request.Request(url, headers=_YQ_HEADERS), timeout=5) as response:
             result = json.loads(response.read())["chart"]["result"][0]
+        frame.attrs["daily_tail_attempt"] = {
+            "status": "response", "rows": len(result.get("timestamp", [])),
+            "symbol": result.get("meta", {}).get("symbol", ""),
+            "returned_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        }
         return result
-    except Exception:
+    except Exception as exc:
+        frame.attrs["daily_tail_attempt"] = {
+            "status": "request_failed", "error_type": type(exc).__name__,
+            "http_status": getattr(exc, "code", None),
+            "returned_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        }
         return {}
 
 
