@@ -87,6 +87,34 @@ def _render_status(st, title, status, gate_text):
     st.caption("다음 확인: " + status["next"] + " · 현재 보류 이유: " + gate_text)
 
 
+def render_drop_forward(st, daily, gate_text):
+    """Fixed four rules + new-signal mock ledger. Read-only; the app gate stays the operating decision."""
+    from stock_lab_core import drop_rebound_forward as fw
+    from stock_lab_core import soxl_strategy_select as ss
+    for line in ss.DROP_RULE_LINES:
+        st.caption(line)
+    try:
+        ledger = fw.forward_ledger(daily)
+    except Exception as exc:
+        logging.warning("drop rebound ledger unavailable: %s", type(exc).__name__)
+        st.warning("모의 기록 계산 확인 필요: " + type(exc).__name__ + " · 기존 판정은 유지됩니다.")
+        return
+    if ledger["status"] != "ok":
+        st.info("모의 기록 자료 부족 · " + ledger["note"])
+        return
+    lock = ("재진입 제한 중 · 직전 모의 진입 " + ledger["last_entry"].strftime("%Y-%m-%d")
+            + f" 포함 10세션, 남은 {ledger['lockout_left']}세션(마지막 제한 세션 종가 신호는 다음 시가 진입 가능)"
+            if ledger["lockout_active"] else "재진입 제한 없음")
+    st.markdown("**신규 신호 모의 기록** · " + fw.defense_comparison(ledger)["text"])
+    st.caption(f"마지막 완료 일봉 {ledger['last_bar'].strftime('%Y-%m-%d')} · {lock} · 기준 확정 {fw.CRITERIA_FIXED} 이후 신호만 신규")
+    rows = fw.display_rows(ledger, current_gate=gate_text)
+    if rows:
+        st.dataframe(rows, hide_index=True, width="stretch")
+    if not ledger["dividends_known"]:
+        st.caption("이 화면의 일봉에는 배당 열이 없어 모의 손익에 분배금 미반영 · 연구 기록은 배당 포함 원자료로 별도 계산")
+    st.caption(fw.HISTORY_108)
+
+
 def render_soxl_short_observation(st, ticker, decision, daily=None):
     if str(ticker).upper() != "SOXL":
         return
@@ -96,12 +124,15 @@ def render_soxl_short_observation(st, ticker, decision, daily=None):
         gate_text = str(workflow.get("게이트상태", "미확인")) + " · " + str(workflow.get("게이트근거", "기존 중기 판정·시장방어 유지"))
         st.markdown("**관찰 전용 · 매수 승인 아님**")
         st.caption("기존 실행 제한: " + gate_text)
-        choice = st.radio("관찰 전략", ss.STRATEGIES, key="soxl_strategy_choice_v1")
-        with st.expander("세 전략의 기준 종목·검증 단계", expanded=False):
+        choice = st.radio("관찰 전략", ss.STRATEGIES, key="soxl_strategy_choice_v2")
+        with st.expander("세 전략의 기준 종목·수치·검증 단계 · 상품군 공통 기록 항목", expanded=False):
             st.dataframe(ss.strategy_rows(), hide_index=True, width="stretch")
+            st.dataframe(list(ss.PRODUCT_SCOPE), hide_index=True, width="stretch")
+            st.caption("공통 기록 항목: " + " · ".join(ss.RECORD_FIELDS) + ". 상품별 진입·청산 수치는 각각 검증한 뒤 정합니다.")
         if choice == ss.DROP:
             status = ss.drop_rebound_status(daily, gate_text=gate_text)
             _render_status(st, ss.DROP, status, gate_text)
+            render_drop_forward(st, daily, gate_text)
             st.caption("2차 분봉 검증: 중첩 16건 중 가격 불일치 12·결측 4 → 체결 순서 확정 0건. 이 검증의 승률은 미산출입니다. "
                        "일봉 연구 결과는 현재 가격의 승률이 아닙니다.")
             with st.expander("가정 진입·손절·익절 (연구 규칙 · 주문가 아님)", expanded=False):
