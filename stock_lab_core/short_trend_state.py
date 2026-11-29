@@ -39,6 +39,7 @@ def reconcile_short_trend(current, charts, previous, *, input_key, attempted_at)
             row["조회결과반환시각(UTC)"] = evidence.get("returned_at", "")
             row["정리전마지막일봉"] = evidence.get("last_index", "")
             row["정리전유효종가일"] = evidence.get("last_positive_close_index", "")
+            row["일봉보완출처"] = frame.attrs.get("daily_tail_repair", {}).get("source", "")
             chart_out[ticker] = frame.copy(deep=True)
         elif ticker in old_rows and ticker in old_charts and old_rows[ticker].get("단기전망") != "데이터부족":
             row = deepcopy(old_rows[ticker])

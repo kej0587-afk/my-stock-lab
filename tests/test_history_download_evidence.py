@@ -18,6 +18,7 @@ def test_provider_tail_and_cleaning_are_distinguished_without_filling(monkeypatc
     calls = []
     monkeypatch.setattr(prices.yf, "download", lambda *a, **k: calls.append(k) or raw.copy())
     monkeypatch.setattr(prices, "_fetch_yahoo_regular_close_price", lambda *a: 0.)
+    monkeypatch.setattr(prices, "_fetch_yahoo_daily_tail", lambda *a: {})
     out = prices._fetch_yfinance_ohlcv("TEST", "6mo")
     expected = prices._clean_ohlcv_frame(raw, keep_adj_close=True)
     pd.testing.assert_frame_equal(out, expected)

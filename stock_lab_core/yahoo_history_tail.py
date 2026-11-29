@@ -1,0 +1,89 @@
+"""Recover multiple missing tail sessions from same-symbol Yahoo daily bars.
+
+Never synthesize OHLC, use live quotes, overwrite valid closes or rescale history.
+"""
+import math
+
+import pandas as pd
+
+from stock_lab_core.report_exchange_clock import eligible_daily_dates
+from stock_lab_core.report_build import register_loaded_source
+
+register_loaded_source(__name__, __file__)
+
+
+def missing_tail_dates(frame, *, now=None):
+    if (frame.empty or not frame.columns.is_unique or "Close" not in frame
+            or not isinstance(frame.index, pd.DatetimeIndex)
+            or not frame.index.is_unique or not frame.index.is_monotonic_increasing):
+        return []
+    close = pd.to_numeric(frame.Close, errors="coerce")
+    valid = close.notna() & close.gt(0)
+    if not valid.any() or valid.iloc[-1]:
+        return []
+    last = valid.to_numpy().nonzero()[0][-1]
+    tail = frame.index[last + 1:]
+    if len(tail) < 2:
+        return []  # Keep the existing single missing-close recovery path.
+    clock = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
+    return list(tail[eligible_daily_dates(tail, "US", clock)])
+
+
+def recover_tail(frame, ticker, result, *, now=None):
+    pending = missing_tail_dates(frame, now=now)
+    if not pending:
+        return frame
+    try:
+        meta = result["meta"]
+        if meta["symbol"].upper() != ticker.upper() or meta["exchangeTimezoneName"] != "America/New_York":
+            return frame
+        stamps = result["timestamp"]
+        q = result["indicators"]["quote"][0]
+        keys = {"Open": "open", "High": "high", "Low": "low", "Close": "close", "Volume": "volume"}
+        if not stamps or any(len(q[k]) != len(stamps) for k in keys.values()):
+            return frame
+        dates = pd.to_datetime(stamps, unit="s", utc=True).tz_convert("America/New_York").tz_localize(None).normalize()
+        if not dates.is_unique or not dates.is_monotonic_increasing:
+            return frame
+        bars = pd.DataFrame({k: q[v] for k, v in keys.items()}, index=dates).apply(pd.to_numeric, errors="coerce")
+        anchor = frame.loc[frame.Close.notna() & frame.Close.gt(0)].tail(3)
+        if len(anchor) < 3:
+            return frame
+        for date, row in anchor.iterrows():
+            at = pd.Timestamp(date).tz_localize(None).normalize()
+            if at not in bars.index or not math.isclose(float(row.Close), float(bars.loc[at, "Close"]), rel_tol=1e-5):
+                return frame  # Split/unit mismatch: never join incompatible histories.
+        replacement = {}
+        for date in pending:
+            at = pd.Timestamp(date).tz_localize(None).normalize()
+            if at not in bars.index:
+                return frame
+            row = bars.loc[at]
+            o, h, l, c, v = (float(row[k]) for k in keys)
+            if not all(math.isfinite(x) and x > 0 for x in (o, h, l, c)) or not math.isfinite(v) or v < 0:
+                return frame
+            if not l <= min(o, c) <= max(o, c) <= h:
+                return frame
+            # Existing known cells must agree; null/zero cells may be supplied.
+            for field in keys:
+                old = frame.loc[date, field] if field in frame else None
+                if pd.notna(old) and float(old) > 0 and not math.isclose(float(old), float(row[field]), rel_tol=1e-5):
+                    return frame
+            replacement[date] = row
+        out = frame.copy(deep=True)
+        adj = result["indicators"].get("adjclose", [{}])[0].get("adjclose", [])
+        for date, row in replacement.items():
+            for field in keys:
+                out.loc[date, field] = row[field]
+            if "Adj Close" in out and pd.isna(out.loc[date, "Adj Close"]) and len(adj) == len(stamps):
+                value = adj[dates.get_loc(pd.Timestamp(date).tz_localize(None).normalize())]
+                if value is not None and math.isfinite(float(value)) and float(value) > 0:
+                    out.loc[date, "Adj Close"] = float(value)
+        out.attrs["daily_tail_repair"] = {
+            "source": "Yahoo chart daily", "symbol": ticker,
+            "dates": [str(d)[:10] for d in replacement], "anchor_count": 3,
+            "returned_at": pd.Timestamp.now(tz="UTC").isoformat(),
+        }
+        return out
+    except (KeyError, IndexError, TypeError, ValueError, OverflowError):
+        return frame

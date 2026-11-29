@@ -552,8 +552,34 @@ def _repair_missing_us_daily_close(ticker, frame):
     if (not _looks_like_us_equity_ticker(ticker) or frame.empty or not frame.columns.is_unique or "Close" not in frame
             or not isinstance(frame.index, pd.DatetimeIndex) or pd.notna(frame.Close.iloc[-1])):
         return frame
+    from stock_lab_core.yahoo_history_tail import missing_tail_dates, recover_tail
+    if missing_tail_dates(frame):
+        repaired = recover_tail(frame, ticker, _fetch_yahoo_daily_tail(ticker, frame))
+        if repaired is not frame:
+            return repaired
     from stock_lab_core.yahoo_daily_close import fill_history_close
     return fill_history_close(frame, ticker, _fetch_yahoo_regular_close_price(ticker))
+
+
+def _fetch_yahoo_daily_tail(ticker, frame):
+    """One bounded same-provider query only for a multi-session missing tail."""
+    try:
+        anchor = frame.loc[frame.Close.notna() & frame.Close.gt(0)].tail(3)
+        if len(anchor) < 3:
+            return {}
+        start = pd.Timestamp(anchor.index[0]).tz_localize(None).tz_localize("America/New_York")
+        end = (pd.Timestamp(frame.index[-1]).tz_localize(None) + pd.Timedelta(days=1)).tz_localize("America/New_York")
+        if end - start > pd.Timedelta(days=31):
+            return {}
+        params = urllib.parse.urlencode({"period1": int(start.timestamp()), "period2": int(end.timestamp()),
+                                        "interval": "1d", "includePrePost": "false", "events": "div,splits"})
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}?{params}"
+        _performance.count_event("yfinance_history.tail_recovery_request")
+        with open_yahoo_chart(urllib.request.Request(url, headers=_YQ_HEADERS), timeout=5) as response:
+            result = json.loads(response.read())["chart"]["result"][0]
+        return result
+    except Exception:
+        return {}
 
 
 @timed_call("prices")
