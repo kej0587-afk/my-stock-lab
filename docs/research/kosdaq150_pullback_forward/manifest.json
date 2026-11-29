@@ -1,0 +1,124 @@
+{
+  "symbol": "233740.KS",
+  "name": "KODEX 코스닥150레버리지",
+  "regime_source": "229200.KS KODEX 코스닥150",
+  "purpose": "연구용 모의 관찰 장부 · 실제 매수 허용·추천 미연결 · 실행게이트 미연결",
+  "decided": "2026-11-29 22:26 KST",
+  "source_report": "docs/maintenance/20261129_kr_leveraged_report.md §3",
+  "rule": {
+    "strategy": "uptrend_pullback",
+    "k": 0.75,
+    "lookback": 20,
+    "tp_kind": "vol",
+    "tp_m": 1.0,
+    "stop": null,
+    "hold": 5,
+    "commission": 0.00015,
+    "slippage": 0.0005
+  },
+  "reference": "신호일 제외 직전 20거래일 최고 종가",
+  "stop_note": "사전 확정 규칙에 손절 없음 · 최대 5세션 시간 청산 · 국내 시가 갭 위험(최악 시가 갭 −13.0%) 그대로 노출",
+  "comparisons": "같은 시장 국면(상승추세)의 매일 임의 매수(같은 청산·잠금 없음) / 현금 보유 0%",
+  "independent_phases": "상승 국면 = 연속된 상승추세 세션 구간, 눌림 국면 = 신호부터 종가가 그 신호의 20일 기준가 이상으로 회복하거나 상승추세가 끝날 때까지",
+  "data": "네이버 일봉 스냅숏(2014-09 이후, 사용자 PC 수집) + 그 이전 Yahoo, 이후 신규 세션은 Yahoo .KS 완료 세션만",
+  "history_window": [
+    "2015-12-17",
+    "2026-11-27"
+  ],
+  "fetched_at_utc": "2026-11-29T13:29:10+00:00",
+  "last_completed_bar": "2026-11-27",
+  "rows": 2683,
+  "prices_sha256": "f0b3f6d291736a3f2f1fd01d3f513e28b13ed14ff04b67799275e346ee365b9f",
+  "uptrend_now": false,
+  "lockout_last": "2026-06-25",
+  "lockout_sessions_left": 0,
+  "new_signals": 0,
+  "summary": "신규 신호 0건 · 성과 미산출",
+  "history": {
+    "전체": {
+      "signals": 216,
+      "entries": 69,
+      "closed": 69,
+      "open": 0,
+      "skipped_lockout": 147,
+      "uptrend_phases": 16,
+      "pullback_episodes": 26,
+      "win": 0.5652173913043478,
+      "mean": 0.012566164430952324,
+      "median": 0.02112873669818182,
+      "worst": -0.19973572644955,
+      "target_hits": 15,
+      "worst_entry_gap": -0.07980915202775973,
+      "worst_mae": -0.27954804323726457,
+      "hold_mean": 4.695652173913044,
+      "mdd": -0.04410761642046812,
+      "control_same_regime": {
+        "n": 1031,
+        "mean": 9.170488801948145e-05,
+        "median": 0.005806736715383886
+      },
+      "cash": 0.0,
+      "first_per_episode": {
+        "n": 26,
+        "mean": 0.01802475997671279
+      }
+    },
+    "학습(~2018)": {
+      "signals": 62,
+      "entries": 17,
+      "closed": 17,
+      "open": 0,
+      "skipped_lockout": 45,
+      "uptrend_phases": 2,
+      "pullback_episodes": 5,
+      "win": 0.5294117647058824,
+      "mean": 0.019246391255815582,
+      "median": 0.009137953309274235,
+      "worst": -0.05504779137032583,
+      "target_hits": 4,
+      "worst_entry_gap": -0.07980915202775973,
+      "worst_mae": -0.13882115835982556,
+      "hold_mean": 4.764705882352941,
+      "mdd": -0.018370086654698414,
+      "control_same_regime": {
+        "n": 241,
+        "mean": 0.0038544799776770583,
+        "median": 0.010444259387240345
+      },
+      "cash": 0.0,
+      "first_per_episode": {
+        "n": 5,
+        "mean": 0.02119372110665394
+      }
+    },
+    "검증(2019~)": {
+      "signals": 154,
+      "entries": 52,
+      "closed": 52,
+      "open": 0,
+      "skipped_lockout": 102,
+      "uptrend_phases": 14,
+      "pullback_episodes": 21,
+      "win": 0.5769230769230769,
+      "mean": 0.010382244122823948,
+      "median": 0.024298570790047144,
+      "worst": -0.19973572644955,
+      "target_hits": 11,
+      "worst_entry_gap": -0.0317848410757946,
+      "worst_mae": -0.27954804323726457,
+      "hold_mean": 4.673076923076923,
+      "mdd": -0.04541466295414076,
+      "control_same_regime": {
+        "n": 790,
+        "mean": -0.001056179664648211,
+        "median": 0.0037768263591576217
+      },
+      "cash": 0.0,
+      "first_per_episode": {
+        "n": 21,
+        "mean": 0.01727024542196489
+      }
+    }
+  },
+  "new_period": "신규 신호 0건 · 성과 미산출"
+}
