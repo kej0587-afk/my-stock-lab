@@ -20345,206 +20345,51 @@ def final_check_status_style(status):
     return "#64748b"
 
 
-def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=None, *, _review_sink=None):
-    rows = []
-    verification = None
-    valuation_inputs = {} if isinstance(_review_sink, dict) else None
-
-    def add_check(category, status, detail):
-        rows.append({"점검항목": category, "상태": status, "해석": detail})
-
-    dec = str(c.get("dec", ""))
-    trend = str(c.get("trend", ""))
-    rs_label = str(c.get("rs_label", ""))
-    structure_risk = bool(c.get("structure_risk"))
-    live_gap_shock = bool(c.get("live_gap_shock"))
-    mfi = clean_float(c.get("mfi"), np.nan)
-    rsi = clean_float(c.get("rsi"), np.nan)
-    pct_b = clean_float(c.get("pct_b"), np.nan)
-    dd = clean_float(c.get("dd"), 0.0)
-    day_ret = clean_float(c.get("day_ret"), 0.0)
-    curr_w = clean_float(c.get("current_w"), 0.0)
-    target_w = clean_float(c.get("target_w"), 0.0)
-    weight_gap = target_w - curr_w
-    core_dca_rate = clean_float(c.get("core_dca_rate"), 0.0)
-    is_core_dca = core_dca_rate > 0 and str(c.get("bucket", "")) == "core"
-    macro_risk = clean_float(st.session_state.get("_app_final_macro_risk", np.nan), np.nan)
-    mtf_bias_label = str(c.get("mtf_bias_label", ""))
-    mtf_bias_text = str(c.get("mtf_bias_text", ""))
-    price_vs_avg = np.nan
-    if has_pos and clean_float(my_price, 0.0) > 0 and clean_float(c.get("cur_p"), 0.0) > 0:
-        price_vs_avg = clean_float(c.get("cur_p"), 0.0) / clean_float(my_price, 0.0) - 1
-
-    hard_words = [
-        "하드차단", "진입보류", "추격금지", "구조훼손", "추세훼손", "가격위험",
-        "단기급락", "가격방어", "급락방어", "추세방어", "추매금지", "현금 확보", "원인 점검", "실시간 급락", "레버리지 급락",
-        "DCA 보류", "회복 전", "시장위험", "추매중단", "보유점검",
-    ]
-    positive_words = ["매수", "진입", "S급", "적립", "승인", "탑승", "반등"]
-    workflow = c.get("execution_workflow") or build_decision_workflow(name, ticker, c, is_etf=is_etf, has_pos=has_pos)
-    rr_ratio = clean_float(workflow.get("RR값", c.get("rr_ratio")), np.nan)
-    execution_state = workflow.get("게이트상태", GATE_WATCH_ONLY)
-    if execution_state == GATE_DATA_CHECK:
-        add_check("시스템 타점", "미확인", workflow.get("게이트근거", ""))
-    elif execution_state == GATE_DEFENSE:
-        add_check("시스템 타점", "차단", workflow.get("게이트근거", ""))
-    elif execution_state != GATE_EXECUTABLE:
-        add_check("시스템 타점", "주의", workflow.get("게이트근거", ""))
-    elif any(word in dec for word in hard_words):
-        add_check("시스템 타점", "차단", f"현재 판정이 '{dec}'입니다. 신호가 풀릴 때까지 신규/추매는 보수적으로 봅니다.")
-    elif "프리장 반등" in dec or "본장 반등" in dec:
-        rebound_note = (
-            "본장 장중 반등은 종가, 거래량, MA5/FVG 지지 확인 후 판단합니다."
-            if "본장 반등" in dec
-            else "프리장 반등은 정규장 초반 거래량과 지지 확인 후 판단합니다."
-        )
-        add_check("시스템 타점", "주의", f"현재 판정이 '{dec}'입니다. {rebound_note}")
-    elif any(word in dec for word in positive_words):
-        add_check("시스템 타점", "통과", f"현재 판정이 '{dec}'입니다. 다만 비중과 과열 여부를 함께 봅니다.")
-    else:
-        add_check("시스템 타점", "주의", f"현재 판정이 '{dec}'입니다. 강한 매수 신호라기보다 확인 구간입니다.")
-
-    from stock_lab_core.financial_check_rule import build_financial_check_row
-    rows.append(build_financial_check_row(is_etf=is_etf, fin_score=fin_score))
-
-    is_leveraged_product = bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(name, ticker, "")
-    leveraged_state = build_leveraged_precision_state(name, ticker, c, has_pos, my_price)
-    leveraged_timing_state = {}
-    if leveraged_state:
-        leveraged_timing_state = build_leveraged_dca_timing_state(c, leveraged_state)
-        dca_stage = leveraged_state.get("dca_stage", "-")
-        dca_multiple = leveraged_state.get("dca_multiple", "-")
-        recovery_label = leveraged_state.get("recovery_label", "-")
-        recovery_state = leveraged_state.get("recovery_state", "-")
-        underlying_1w = clean_float(leveraged_state.get("underlying_1w_avg"), np.nan)
-        underlying_text = "-" if not finite_num(underlying_1w) else f"{underlying_1w:+.1f}%"
-        timing_status = str(leveraged_timing_state.get("status", "") or "")
-        entry1_verdict = str(leveraged_timing_state.get("entry1_verdict", "") or "")
-        if dca_stage == "미보유 관찰":
-            if entry1_verdict in {"타점가능", "가능"}:
-                lev_status = "통과" if target_w > 0 else "주의"
-            elif entry1_verdict == "조건부":
-                lev_status = "주의"
-            elif "추격금지" in timing_status or entry1_verdict == "대기":
-                lev_status = "차단" if target_w > 0 else "주의"
-            else:
-                lev_status = "주의"
-        elif target_w <= 0 and dca_multiple == "×0":
+def _leveraged_final_check_row(c, leveraged_state, leveraged_timing_state, target_w, dd):
+    """(점검항목, 상태, 해석) of the leveraged DCA/entry check; moved verbatim from build_pre_buy_final_checks."""
+    dca_stage = leveraged_state.get("dca_stage", "-")
+    dca_multiple = leveraged_state.get("dca_multiple", "-")
+    recovery_label = leveraged_state.get("recovery_label", "-")
+    recovery_state = leveraged_state.get("recovery_state", "-")
+    underlying_1w = clean_float(leveraged_state.get("underlying_1w_avg"), np.nan)
+    underlying_text = "-" if not finite_num(underlying_1w) else f"{underlying_1w:+.1f}%"
+    timing_status = str(leveraged_timing_state.get("status", "") or "")
+    entry1_verdict = str(leveraged_timing_state.get("entry1_verdict", "") or "")
+    if dca_stage == "미보유 관찰":
+        if entry1_verdict in {"타점가능", "가능"}:
+            lev_status = "통과" if target_w > 0 else "주의"
+        elif entry1_verdict == "조건부":
             lev_status = "주의"
-        elif dca_multiple == "×0" or dca_stage in {"회복 전 DCA 보류", "과열패스"}:
-            lev_status = "차단"
-        elif (
-            int(leveraged_state.get("recovery_passed", 0)) < 5
-            or bool(c.get("short_history"))
-            or dd <= -0.30
-            or "후보" in str(dca_stage)
-        ):
+        elif "추격금지" in timing_status or entry1_verdict == "대기":
+            lev_status = "차단" if target_w > 0 else "주의"
+        else:
             lev_status = "주의"
-        else:
-            lev_status = "통과"
-        lev_check_name = "레버리지 타점" if dca_stage == "미보유 관찰" else "레버리지 DCA"
-        timing_note = f" · 타점: {timing_status}" if timing_status else ""
-        add_check(
-            lev_check_name,
-            lev_status,
-            f"{dca_stage} {dca_multiple}. 회복 체크 {recovery_label}({recovery_state}) · 기초축 1W 평균 {underlying_text}. "
-            f"{leveraged_state.get('dca_note', '')}{timing_note}",
-        )
-    elif is_leveraged_product and day_ret <= -0.08:
-        add_check("레버리지", "차단", f"현재/전거래일 대비 {day_ret * 100:.1f}% 급락입니다. 레버리지 상품은 가격이 내려왔다는 이유만으로 추매하지 않고 종가·기초지수 회복을 먼저 확인합니다.")
-    elif is_leveraged_product:
-        add_check("레버리지", "주의", "레버리지/인버스 상품입니다. 일반 ETF보다 손실 속도와 복리 훼손이 커서 목표비중과 손절 기준을 더 엄격하게 봅니다.")
-
-    if is_etf and bool(c.get("short_history")):
-        add_check("데이터", "주의", f"가격 데이터가 {int(clean_float(c.get('history_days'), 0))}거래일 수준입니다. MA50/MA120 같은 장기 추세보다 RSI/MFI/볼린저/평단 기준 단기 관측을 우선합니다.")
-
-    if is_etf and is_core_dca and bool(c.get("short_history")):
-        verification = build_new_core_etf_verification(name, ticker, str(c.get("asset_class", "") or ""), c)
-        code = str(verification.get("verdict_code", "wait"))
-        if code == "pass":
-            add_check("신규ETF 2차검증", "통과", f"{verification.get('verdict')}: {verification.get('detail')}")
-        elif code in ("caution", "conditional"):
-            add_check("신규ETF 2차검증", "주의", f"{verification.get('verdict')}: {verification.get('detail')}")
-        else:
-            add_check("신규ETF 2차검증", "차단", f"{verification.get('verdict')}: {verification.get('detail')}")
-
-    valuation_kwargs = {"_review_sink": valuation_inputs} if valuation_inputs is not None else {}
-    valuation_headline, valuation_note, target_upside = get_valuation_headline_for_final_check(ticker, is_etf, c.get("cur_p"), fin_meta=fin_meta, **valuation_kwargs)
-    if valuation_headline in ["가격매력 우수", "조건부 적정", "ETF 별도판단"]:
-        val_status = "통과"
-    elif valuation_headline in ["성장 프리미엄", "중립", "밸류 데이터 부족", "밸류 확인부족", "업사이드 제한"]:
-        val_status = "주의"
+    elif target_w <= 0 and dca_multiple == "×0":
+        lev_status = "주의"
+    elif dca_multiple == "×0" or dca_stage in {"회복 전 DCA 보류", "과열패스"}:
+        lev_status = "차단"
+    elif (
+        int(leveraged_state.get("recovery_passed", 0)) < 5
+        or bool(c.get("short_history"))
+        or dd <= -0.30
+        or "후보" in str(dca_stage)
+    ):
+        lev_status = "주의"
     else:
-        val_status = "차단"
-    upside_text = "" if not finite_num(target_upside) else f" 목표가 업사이드 {target_upside:.1f}%."
-    add_check("밸류/가격", val_status, f"{valuation_headline}. {valuation_note}{upside_text}")
-
-    from stock_lab_core.final_check_rows import build_risk_check_rows, build_portfolio_check_rows
-    rows.extend(build_risk_check_rows(
-        is_core_dca=is_core_dca, dd=dd, live_gap_shock=live_gap_shock,
-        day_ret=day_ret, structure_risk=structure_risk, trend=trend, rs_label=rs_label,
-        mtf_bias_label=mtf_bias_label, mtf_bias_text=mtf_bias_text,
-        mfi=mfi, rsi=rsi, pct_b=pct_b,
-        core_dca_label=c.get("core_dca_label", "속도 조절 적립"),
-    ))
-
-    sideways_state = build_sideways_quality_state(
-        c,
-        is_leveraged_product=is_leveraged_product,
-        has_pos=has_pos,
+        lev_status = "통과"
+    lev_check_name = "레버리지 타점" if dca_stage == "미보유 관찰" else "레버리지 DCA"
+    timing_note = f" · 타점: {timing_status}" if timing_status else ""
+    return (
+        lev_check_name,
+        lev_status,
+        f"{dca_stage} {dca_multiple}. 회복 체크 {recovery_label}({recovery_state}) · 기초축 1W 평균 {underlying_text}. "
+        f"{leveraged_state.get('dca_note', '')}{timing_note}",
     )
-    if sideways_state:
-        sideways_status = sideways_state.get("status", "주의")
-        if sideways_status not in {"통과", "주의", "차단"}:
-            sideways_status = "주의"
-        sideways_label = str(sideways_state.get("label", "-") or "-")
-        sideways_note = str(sideways_state.get("note", "") or "")
-        if (
-            sideways_status == "차단"
-            and finite_num(rr_ratio)
-            and rr_ratio < 1.0
-            and "손익비" in sideways_label
-        ):
-            sideways_status = "주의"
-            sideways_label = "🟡관찰 횡보: 손익비 별도 확인"
-            sideways_note = (
-                "횡보 자체보다 R/R 약점이 핵심입니다. 실제 현재가 실행 차단 여부는 아래 손익비 항목에서 한 번만 판단합니다."
-            )
-        reason_text = sideways_state.get("reason_text", "")
-        add_check(
-            "횡보/눌림 품질",
-            sideways_status,
-            f"{sideways_label}. {sideways_note}"
-            f"{(' · ' + reason_text) if reason_text else ''}",
-        )
 
-    from stock_lab_core.rr_check_rule import build_rr_check_row
-    rows.append(build_rr_check_row(rr_ratio=rr_ratio, target_is_projection=bool(c.get("rr_target_is_projection", False))))
 
-    rows.extend(build_portfolio_check_rows(
-        has_pos=has_pos, target_w=target_w, curr_w=curr_w, weight_gap=weight_gap,
-        macro_risk=macro_risk, trend=trend, rs_label=rs_label, price_vs_avg=price_vs_avg,
-    ))
-
-    if not finite_num(clean_float(c.get("cur_p"), np.nan)) or clean_float(c.get("cur_p"), 0.0) <= 0:
-        add_check("현재가", "미확인", "유효한 현재가를 확인하지 못했습니다.")
-    raw_review_rows = [dict(row) for row in rows] if isinstance(_review_sink, dict) else None
-    rows = align_precision_final_check_rows(rows, workflow)
-    from stock_lab_core.decision_governance import independent_check_summary
-    rows, governance = independent_check_summary(rows, workflow)
-    core_missing = set(governance["core_missing_ids"])
-    if not all(finite_num(value) for value in (mfi, rsi, pct_b)):
-        core_missing.add("overheat")
-    if not finite_num(macro_risk):
-        core_missing.add("macro")
-    if not finite_num(rr_ratio):
-        core_missing.add("rr")
-    governance["core_missing_ids"] = sorted(core_missing)
-    status_counts = governance["status_counts"]
-    block_count = int(status_counts.get("차단", 0))
-    caution_count = int(status_counts.get("주의", 0))
-    pass_count = int(status_counts.get("통과", 0))
-
+def _select_pre_buy_final_verdict(c, leveraged_state, leveraged_timing_state, target_w,
+                                  block_count, caution_count, pass_count):
+    """(final_label, final_color, action) before the gate/missing-data downgrade; moved verbatim (2026-11-30)."""
     if leveraged_state and leveraged_state.get("dca_multiple") == "×0":
         leveraged_stage = str(leveraged_state.get("dca_stage", "") or "")
         leveraged_recovery_passed = int(leveraged_state.get("recovery_passed", 0) or 0)
@@ -20646,6 +20491,174 @@ def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_p
         final_label, final_color, action = "분할 가능", "#16a34a", "대부분의 점검을 통과했습니다. 목표비중 안에서 분할 접근을 검토할 수 있습니다."
     else:
         final_label, final_color, action = "조건부 관망", "#64748b", "강한 결론은 아닙니다. 신호, 실적 뉴스, 밸류 중 하나가 더 확인되면 좋습니다."
+    return final_label, final_color, action
+
+
+def build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=None, *, _review_sink=None):
+    rows = []
+    verification = None
+    valuation_inputs = {} if isinstance(_review_sink, dict) else None
+
+    def add_check(category, status, detail):
+        rows.append({"점검항목": category, "상태": status, "해석": detail})
+
+    dec = str(c.get("dec", ""))
+    trend = str(c.get("trend", ""))
+    rs_label = str(c.get("rs_label", ""))
+    structure_risk = bool(c.get("structure_risk"))
+    live_gap_shock = bool(c.get("live_gap_shock"))
+    mfi = clean_float(c.get("mfi"), np.nan)
+    rsi = clean_float(c.get("rsi"), np.nan)
+    pct_b = clean_float(c.get("pct_b"), np.nan)
+    dd = clean_float(c.get("dd"), 0.0)
+    day_ret = clean_float(c.get("day_ret"), 0.0)
+    curr_w = clean_float(c.get("current_w"), 0.0)
+    target_w = clean_float(c.get("target_w"), 0.0)
+    weight_gap = target_w - curr_w
+    core_dca_rate = clean_float(c.get("core_dca_rate"), 0.0)
+    is_core_dca = core_dca_rate > 0 and str(c.get("bucket", "")) == "core"
+    macro_risk = clean_float(st.session_state.get("_app_final_macro_risk", np.nan), np.nan)
+    mtf_bias_label = str(c.get("mtf_bias_label", ""))
+    mtf_bias_text = str(c.get("mtf_bias_text", ""))
+    price_vs_avg = np.nan
+    if has_pos and clean_float(my_price, 0.0) > 0 and clean_float(c.get("cur_p"), 0.0) > 0:
+        price_vs_avg = clean_float(c.get("cur_p"), 0.0) / clean_float(my_price, 0.0) - 1
+
+    hard_words = [
+        "하드차단", "진입보류", "추격금지", "구조훼손", "추세훼손", "가격위험",
+        "단기급락", "가격방어", "급락방어", "추세방어", "추매금지", "현금 확보", "원인 점검", "실시간 급락", "레버리지 급락",
+        "DCA 보류", "회복 전", "시장위험", "추매중단", "보유점검",
+    ]
+    positive_words = ["매수", "진입", "S급", "적립", "승인", "탑승", "반등"]
+    workflow = c.get("execution_workflow") or build_decision_workflow(name, ticker, c, is_etf=is_etf, has_pos=has_pos)
+    rr_ratio = clean_float(workflow.get("RR값", c.get("rr_ratio")), np.nan)
+    execution_state = workflow.get("게이트상태", GATE_WATCH_ONLY)
+    if execution_state == GATE_DATA_CHECK:
+        add_check("시스템 타점", "미확인", workflow.get("게이트근거", ""))
+    elif execution_state == GATE_DEFENSE:
+        add_check("시스템 타점", "차단", workflow.get("게이트근거", ""))
+    elif execution_state != GATE_EXECUTABLE:
+        add_check("시스템 타점", "주의", workflow.get("게이트근거", ""))
+    elif any(word in dec for word in hard_words):
+        add_check("시스템 타점", "차단", f"현재 판정이 '{dec}'입니다. 신호가 풀릴 때까지 신규/추매는 보수적으로 봅니다.")
+    elif "프리장 반등" in dec or "본장 반등" in dec:
+        rebound_note = (
+            "본장 장중 반등은 종가, 거래량, MA5/FVG 지지 확인 후 판단합니다."
+            if "본장 반등" in dec
+            else "프리장 반등은 정규장 초반 거래량과 지지 확인 후 판단합니다."
+        )
+        add_check("시스템 타점", "주의", f"현재 판정이 '{dec}'입니다. {rebound_note}")
+    elif any(word in dec for word in positive_words):
+        add_check("시스템 타점", "통과", f"현재 판정이 '{dec}'입니다. 다만 비중과 과열 여부를 함께 봅니다.")
+    else:
+        add_check("시스템 타점", "주의", f"현재 판정이 '{dec}'입니다. 강한 매수 신호라기보다 확인 구간입니다.")
+
+    from stock_lab_core.financial_check_rule import build_financial_check_row
+    rows.append(build_financial_check_row(is_etf=is_etf, fin_score=fin_score))
+
+    is_leveraged_product = bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(name, ticker, "")
+    leveraged_state = build_leveraged_precision_state(name, ticker, c, has_pos, my_price)
+    leveraged_timing_state = {}
+    if leveraged_state:
+        leveraged_timing_state = build_leveraged_dca_timing_state(c, leveraged_state)
+        add_check(*_leveraged_final_check_row(c, leveraged_state, leveraged_timing_state, target_w, dd))
+    elif is_leveraged_product and day_ret <= -0.08:
+        add_check("레버리지", "차단", f"현재/전거래일 대비 {day_ret * 100:.1f}% 급락입니다. 레버리지 상품은 가격이 내려왔다는 이유만으로 추매하지 않고 종가·기초지수 회복을 먼저 확인합니다.")
+    elif is_leveraged_product:
+        add_check("레버리지", "주의", "레버리지/인버스 상품입니다. 일반 ETF보다 손실 속도와 복리 훼손이 커서 목표비중과 손절 기준을 더 엄격하게 봅니다.")
+
+    if is_etf and bool(c.get("short_history")):
+        add_check("데이터", "주의", f"가격 데이터가 {int(clean_float(c.get('history_days'), 0))}거래일 수준입니다. MA50/MA120 같은 장기 추세보다 RSI/MFI/볼린저/평단 기준 단기 관측을 우선합니다.")
+
+    if is_etf and is_core_dca and bool(c.get("short_history")):
+        verification = build_new_core_etf_verification(name, ticker, str(c.get("asset_class", "") or ""), c)
+        code = str(verification.get("verdict_code", "wait"))
+        if code == "pass":
+            add_check("신규ETF 2차검증", "통과", f"{verification.get('verdict')}: {verification.get('detail')}")
+        elif code in ("caution", "conditional"):
+            add_check("신규ETF 2차검증", "주의", f"{verification.get('verdict')}: {verification.get('detail')}")
+        else:
+            add_check("신규ETF 2차검증", "차단", f"{verification.get('verdict')}: {verification.get('detail')}")
+
+    valuation_kwargs = {"_review_sink": valuation_inputs} if valuation_inputs is not None else {}
+    valuation_headline, valuation_note, target_upside = get_valuation_headline_for_final_check(ticker, is_etf, c.get("cur_p"), fin_meta=fin_meta, **valuation_kwargs)
+    if valuation_headline in ["가격매력 우수", "조건부 적정", "ETF 별도판단"]:
+        val_status = "통과"
+    elif valuation_headline in ["성장 프리미엄", "중립", "밸류 데이터 부족", "밸류 확인부족", "업사이드 제한"]:
+        val_status = "주의"
+    else:
+        val_status = "차단"
+    upside_text = "" if not finite_num(target_upside) else f" 목표가 업사이드 {target_upside:.1f}%."
+    add_check("밸류/가격", val_status, f"{valuation_headline}. {valuation_note}{upside_text}")
+
+    from stock_lab_core.final_check_rows import build_risk_check_rows, build_portfolio_check_rows
+    rows.extend(build_risk_check_rows(
+        is_core_dca=is_core_dca, dd=dd, live_gap_shock=live_gap_shock,
+        day_ret=day_ret, structure_risk=structure_risk, trend=trend, rs_label=rs_label,
+        mtf_bias_label=mtf_bias_label, mtf_bias_text=mtf_bias_text,
+        mfi=mfi, rsi=rsi, pct_b=pct_b,
+        core_dca_label=c.get("core_dca_label", "속도 조절 적립"),
+    ))
+
+    sideways_state = build_sideways_quality_state(
+        c,
+        is_leveraged_product=is_leveraged_product,
+        has_pos=has_pos,
+    )
+    if sideways_state:
+        sideways_status = sideways_state.get("status", "주의")
+        if sideways_status not in {"통과", "주의", "차단"}:
+            sideways_status = "주의"
+        sideways_label = str(sideways_state.get("label", "-") or "-")
+        sideways_note = str(sideways_state.get("note", "") or "")
+        if (
+            sideways_status == "차단"
+            and finite_num(rr_ratio)
+            and rr_ratio < 1.0
+            and "손익비" in sideways_label
+        ):
+            sideways_status = "주의"
+            sideways_label = "🟡관찰 횡보: 손익비 별도 확인"
+            sideways_note = (
+                "횡보 자체보다 R/R 약점이 핵심입니다. 실제 현재가 실행 차단 여부는 아래 손익비 항목에서 한 번만 판단합니다."
+            )
+        reason_text = sideways_state.get("reason_text", "")
+        add_check(
+            "횡보/눌림 품질",
+            sideways_status,
+            f"{sideways_label}. {sideways_note}"
+            f"{(' · ' + reason_text) if reason_text else ''}",
+        )
+
+    from stock_lab_core.rr_check_rule import build_rr_check_row
+    rows.append(build_rr_check_row(rr_ratio=rr_ratio, target_is_projection=bool(c.get("rr_target_is_projection", False))))
+
+    rows.extend(build_portfolio_check_rows(
+        has_pos=has_pos, target_w=target_w, curr_w=curr_w, weight_gap=weight_gap,
+        macro_risk=macro_risk, trend=trend, rs_label=rs_label, price_vs_avg=price_vs_avg,
+    ))
+
+    if not finite_num(clean_float(c.get("cur_p"), np.nan)) or clean_float(c.get("cur_p"), 0.0) <= 0:
+        add_check("현재가", "미확인", "유효한 현재가를 확인하지 못했습니다.")
+    raw_review_rows = [dict(row) for row in rows] if isinstance(_review_sink, dict) else None
+    rows = align_precision_final_check_rows(rows, workflow)
+    from stock_lab_core.decision_governance import independent_check_summary
+    rows, governance = independent_check_summary(rows, workflow)
+    core_missing = set(governance["core_missing_ids"])
+    if not all(finite_num(value) for value in (mfi, rsi, pct_b)):
+        core_missing.add("overheat")
+    if not finite_num(macro_risk):
+        core_missing.add("macro")
+    if not finite_num(rr_ratio):
+        core_missing.add("rr")
+    governance["core_missing_ids"] = sorted(core_missing)
+    status_counts = governance["status_counts"]
+    block_count = int(status_counts.get("차단", 0))
+    caution_count = int(status_counts.get("주의", 0))
+    pass_count = int(status_counts.get("통과", 0))
+
+    final_label, final_color, action = _select_pre_buy_final_verdict(
+        c, leveraged_state, leveraged_timing_state, target_w, block_count, caution_count, pass_count)
 
     actionable_labels = {
         "분할 가능", "소액 분할", "1차 소액만", "조건부 DCA 소액", "타점 가능", "타점 가능(금액 미설정)",
