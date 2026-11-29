@@ -21,7 +21,8 @@
 - **결정 대기 문서:** Yahoo·SEC 보관 비교 docs/maintenance/20261129_yahoo_sec_storage_comparison.md(권장 B: Yahoo 메타데이터만 먼저).
 - **운영 확인(#136, main 83e7e186):** Reboot 21:04:45 KST, 이력 저장 1회차 18.44→2.17초(공개수급 병합 16.05→0.05초), 2회차 1.55→1.35초. 시황 생성 중 달력 생성 0회. 임시 요약 클릭 후 18.5초/11.5초 표시·완료 뒤 사라짐·이전 완료본 유지. 한국 공시는 이번엔 연결 28개(19:56엔 0개) → Cloud→DART 간헐 접속 문제로 확정.
 - **이어서(같은 날):** `render_full_print_report` 차트 분리 387→248줄(새 `full_print_report_figures`), 원문 렌더러와 화면 호출·표·Plotly JSON 4케이스 동일, 전체 12157통과/실패0. `calc_scores_and_decision` 구조 설계·동등성 검증계획 docs/maintenance/20261129_calc_scores_structure_plan.md(승인 전 미구현).
-- **Next Task Only:** 인쇄 모드 운영 화면 확인 후 다음 큰 함수 `_render_portfolio_risk_charts`(337줄) 차트부 분리 → `build_fin_judgements`(368줄). 사용자 결정 대기: Yahoo·SEC 보관(권장 B), calc_scores 설계안.
+- **운영 확인(#137, main b29b65dc):** Reboot 21:19 KST, 21:21 KST 자산 현황 인쇄 모드: 예외 0, Plotly 차트 5개(히트맵·현재vs목표 비중·월별 투자 기록·누적 수익률·벤치마크), 버킷별 비중 요약 표 표시, 구역 순서 그대로.
+- **Next Task Only:** 다음 큰 함수 `_render_portfolio_risk_charts`(337줄) 차트부 분리 → `build_fin_judgements`(368줄). 사용자 결정 대기: Yahoo·SEC 보관(권장 B), calc_scores 설계안.
 
 ## 2026-11-29 남은 문제 통합표 · 리팩토링 진행표 (문서만)
 
