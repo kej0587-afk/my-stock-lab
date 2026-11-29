@@ -40,7 +40,8 @@ def kr_codes() -> list[str]:
 
 
 def dart_key() -> str | None:
-    p = ROOT / ".streamlit/secrets.toml"
+    import os
+    p = Path(os.environ.get("STOCK_LAB_SECRETS", ROOT / ".streamlit/secrets.toml"))
     if not p.exists():
         return None
     m = re.search(r'^\s*dart_api_key\s*=\s*"([^"]+)"', p.read_text(encoding="utf-8"), re.M)
