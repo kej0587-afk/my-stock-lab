@@ -16,6 +16,7 @@ from stock_lab_core.decision_engine import classify_decision_signal
 from stock_lab_core.decision_workflow import attach_market_execution_context, partition_today_queue
 from stock_lab_core.execution_gate import apply_execution_gate_columns
 from stock_lab_core.formatters import is_kr_listed, sanitize_ticker_value
+from stock_lab_core.performance import measure
 from stock_lab_core.today_queue import (
     leveraged_market_defense_mask as _leveraged_market_defense_mask,
     leveraged_recovery_tracking_mask as _leveraged_recovery_tracking_mask,

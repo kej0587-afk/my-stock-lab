@@ -25,7 +25,7 @@ def run_branch(*, full=False, fail=False):
                   and node.name == "_render_today_queue_tab")
     branch = next(node for node in render.body if isinstance(node, ast.If)
                   and isinstance(node.test, ast.Name) and node.test.id == "run_summary")
-    calls, notes = [], []
+    calls, notes, snapshot_calls = [], [], []
     base = ({"ticker": "HELD"}, {"ticker": "WATCH"})
     fresh = {"fresh": True}
     summary = pd.DataFrame({"ticker": ["HELD", "WATCH"]})
@@ -45,6 +45,7 @@ def run_branch(*, full=False, fail=False):
         return tuple(items) + extra, extra
 
     def compute(_scores, _mode, items, *, fresh_quotes=False):
+        assert snapshot_calls == ["begin"]
         assert fresh_quotes is True
         calls.append(tuple(item["ticker"] for item in items))
         return summary.copy()
@@ -60,6 +61,7 @@ def run_branch(*, full=False, fail=False):
             empty=lambda: SimpleNamespace(caption=notes.append, empty=lambda: None),
         ),
         measure=lambda *a: nullcontext(), logging=logging, pd=pd,
+        snapshot_io=SimpleNamespace(begin_calculation=lambda: snapshot_calls.append("begin")),
         datetime=datetime, timezone=timezone, timedelta=timedelta,
         run_summary=True, refresh_flow_candidates=full, raw_watch_items=base,
         watch_items=({"ticker": "OLD_AUTO"},), flow_auto_items=({"ticker": "OLD_AUTO"},),
@@ -76,6 +78,7 @@ def run_branch(*, full=False, fail=False):
     calculate = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
                      and node.name == "_calculate_fresh_today_summary")
     exec(compile(ast.Module(body=[calculate, branch], type_ignores=[]), "<queue-refresh-branch>", "exec"), env)
+    assert snapshot_calls == ["begin"]
     pd.testing.assert_frame_equal(state["today_queue_summary_df"], summary.assign(입력출처="등록"))
     assert list(summary.columns) == ["ticker"]
     return calls, state, notes
