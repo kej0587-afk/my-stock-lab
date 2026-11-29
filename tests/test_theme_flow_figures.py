@@ -104,10 +104,20 @@ def test_renderer_changes_only_the_moved_statements():
     assert ast.dump(restore_theme_flow_figures(old)) == ast.dump(old)
 
 
+# Later reviewed changes with their own equivalence contracts (2026-11-29):
+# render_full_print_report -> tests/test_full_print_report_figures.py (whole-screen output parity);
+# report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides).
+LATER_REVIEWED = {"render_full_print_report"}
+
+
 def test_no_other_app_function_changed():
+    from tests.report_timing_ast_contract import before_report_timing
+
     def funcs(text):
-        return {n.name: ast.dump(n) for n in ast.parse(text).body
-                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and n.name != RENDERER}
+        return {n.name: ast.dump(before_report_timing(n) if isinstance(n, ast.FunctionDef) else n)
+                for n in ast.parse(text).body
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                and n.name != RENDERER and n.name not in LATER_REVIEWED}
     assert funcs(current_source()) == funcs(base_source())
 
 
