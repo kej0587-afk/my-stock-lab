@@ -36,6 +36,19 @@ def test_restore_only_existing_missing_rows_without_touching_known_history():
     assert len(out.attrs["daily_tail_repair"]["dates"]) == 5
 
 
+def test_omitted_intermediate_sessions_and_one_null_tail_are_recovered():
+    complete, broken, raw = fixture()
+    complete["Volume"] = complete.Volume.astype("int64")
+    broken["Volume"] = broken.Volume.astype("int64")
+    compact = broken.drop(broken.index[4:-1])
+    assert len(compact) == 5 and compact.Close.isna().sum() == 1
+    before = compact.copy(deep=True)
+    out = recover_tail(compact, "TEST", raw, now=NOW)
+    pd.testing.assert_frame_equal(out, complete)
+    pd.testing.assert_frame_equal(compact, before)
+    assert pd.Timestamp("2026-11-26") not in out.index  # Thanksgiving
+
+
 @pytest.mark.parametrize("case", ["symbol", "zone", "split", "missing", "bad_range", "conflict", "volume", "duplicate", "length"])
 def test_uncertain_source_never_overwrites_history(case):
     _, broken, raw = fixture()

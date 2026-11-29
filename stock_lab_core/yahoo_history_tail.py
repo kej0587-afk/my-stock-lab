@@ -22,11 +22,12 @@ def missing_tail_dates(frame, *, now=None):
     if not valid.any() or valid.iloc[-1]:
         return []
     last = valid.to_numpy().nonzero()[0][-1]
-    tail = frame.index[last + 1:]
-    if len(tail) < 2:
-        return []  # Keep the existing single missing-close recovery path.
+    # yfinance can omit intermediate sessions entirely, leaving only one null
+    # final row. Count real exchange sessions, not the remaining null rows.
+    tail = pd.date_range(frame.index[last].normalize() + pd.Timedelta(days=1), frame.index[-1].normalize())
     clock = pd.Timestamp.now(tz="UTC") if now is None else pd.Timestamp(now)
-    return list(tail[eligible_daily_dates(tail, "US", clock)])
+    completed = list(tail[eligible_daily_dates(tail, "US", clock)])
+    return completed if len(completed) >= 2 else []
 
 
 def recover_tail(frame, ticker, result, *, now=None):
@@ -66,11 +67,14 @@ def recover_tail(frame, ticker, result, *, now=None):
                 return frame
             # Existing known cells must agree; null/zero cells may be supplied.
             for field in keys:
-                old = frame.loc[date, field] if field in frame else None
+                old = frame.loc[date, field] if date in frame.index and field in frame else None
                 if pd.notna(old) and float(old) > 0 and not math.isclose(float(old), float(row[field]), rel_tol=1e-5):
                     return frame
             replacement[date] = row
-        out = frame.copy(deep=True)
+        # Add only sessions with verified supplier bars, inside the original
+        # response's date span. Never manufacture absent calendar/holiday bars.
+        out = frame.reindex(frame.index.union(pd.DatetimeIndex(pending)).sort_values()).copy(deep=True)
+        out.index.name = frame.index.name
         adj = result["indicators"].get("adjclose", [{}])[0].get("adjclose", [])
         for date, row in replacement.items():
             for field in keys:
@@ -79,6 +83,11 @@ def recover_tail(frame, ticker, result, *, now=None):
                 value = adj[dates.get_loc(pd.Timestamp(date).tz_localize(None).normalize())]
                 if value is not None and math.isfinite(float(value)) and float(value) > 0:
                     out.loc[date, "Adj Close"] = float(value)
+        for field in frame.columns:
+            if pd.api.types.is_integer_dtype(frame[field].dtype) and out[field].notna().all():
+                restored = out[field].astype(frame[field].dtype)
+                if restored.eq(out[field]).all():
+                    out[field] = restored
         out.attrs["daily_tail_repair"] = {
             "source": "Yahoo chart daily", "symbol": ticker,
             "dates": [str(d)[:10] for d in replacement], "anchor_count": 3,
