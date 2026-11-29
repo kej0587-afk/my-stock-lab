@@ -1,5 +1,17 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 개별주 단기매매 검증 (연구만)
+
+- 사용자 11-29 22:26 KST 결정 4번. 운영 코드·투자점수·판정·시장방어·월적립·L3·실행가능액·캐시 유효기간 불변. 국내 레버리지 결과를 개별주에 가정하지 않음.
+- **변경:** 프로토콜 `docs/maintenance/20261129_individual_stocks_protocol.md`(자료 전 5b5e953), `scripts/research_individual_stocks.py`, `scripts/fetch_kr_stocks_naver_dart.py`(사용자 PC, DART 키는 파일에 안 남김), `docs/research/individual_stocks_20261129/`(universe, 미국 Yahoo 일봉·실적일, 국내 네이버 일봉·DART 공시일 7,900건, results_us/kr.json), 테스트 `tests/test_individual_stocks_research.py`(6), 보고서 `docs/maintenance/20261129_individual_stocks_report.md`. `research_kr_leveraged.CALENDAR_NOT_TRADED`에 2026-05-25·06-03 추가(exchange_calendars 4.11.3에서 국내 레버리지 테스트 4개 실패하던 것 해결, 4.11.3·4.13.3 둘 다 통과).
+- 예약: 코스닥150레버리지 단계를 넣느라 모의 원장 예약을 `SOXL·TQQQ·UPRO·코스닥150레버리지 모의 원장 갱신`(trig_017NnW9nx9W8DCqcadrvUyC4, 화~토 07:17 KST)으로 교체, 옛 trig_01GKVWXqjCrVCvYjhdFvamN5 삭제(실행 이력 없음) → 예약 1개.
+
+| 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
+|---|---|---|---|---|
+| 미국 47·국내 59종목 × 급락 반등/상승추세 눌림/거래량 돌파, 하락 원인 분류 | 6개 모두 형식상 기준 충족. 사후 월 묶음 검정에서 거래량 돌파는 초과 0 이하, 미국 급락 반등은 대조군 대비 +0.07%p. 미국 눌림(기업 고유 눌림이 우위)·국내 급락 반등(공시 낀 급락이 우위)만 관찰 후보 권장 | 6통과 + 관련 연구 21통과 | 해당 없음(앱 변경 없음) | 사용자 결정: 관찰 장부 여부, 선택 편향(현재 목록) |
+
+- **Next Task Only:** 사용자 결정 대기(미국 눌림·국내 급락 반등 모의 장부 여부, 나머지 `근거 부족` 종료). 장부를 만들면 동시 보유 한도·하락 원인 기록 칸부터 정한다.
+
 ## 2026-11-29 코스닥150레버리지 눌림 모의 장부 · 국내 레버리지 5개 종료 (연구만)
 
 - 사용자 11-29 22:26 KST 결정. 운영 코드·투자점수·판정·시장방어·월적립·L3·실행가능액·캐시 유효기간 불변. 실제 매수 허용·추천 미연결.
