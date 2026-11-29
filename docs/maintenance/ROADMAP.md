@@ -33,7 +33,7 @@
 3. **한국 공시:** 운영 2회 모두 DART 28건 접속 실패(원천 미수신) → 실제치 0. 값 대체 없음. [기록](20261129_report_persistence_speed.md).
 4. **운영 확인:** 21:04 Reboot, 이력 저장 18.44→2.17초, 임시 요약 18.5초 만에 표시, 한국 공시 연결 28개(간헐 접속 문제 확정).
 5. **리팩토링:** `render_full_print_report` 387→248줄(차트 → `full_print_report_figures`, 화면 동등성 테스트, 운영 인쇄 모드 21:21 KST 차트 5개·예외 0 확인). `calc_scores_and_decision`은 [설계·검증계획](20261129_calc_scores_structure_plan.md)만 제출.
-6. **다음:** `_render_portfolio_risk_charts` 337→126줄 완료 → `build_fin_judgements`(판정값 동등성 우선). Yahoo·SEC 보관은 [비교 문서](20261129_yahoo_sec_storage_comparison.md)로 사용자 결정 대기.
+6. **다음:** `_render_portfolio_risk_charts` 337→126줄 완료(운영 21:52 KST 확인) → `build_fin_judgements` 1단계 368→300줄(판정값 동등성). Yahoo 보관은 B안 조건부 승인 후 권한 불명확으로 저장 보류([권한 확인](20261129_yahoo_metadata_permission_check.md), 대안 W 결정 대기). calc_scores는 설계 v2 제출, 분리 미승인.
 
 ## 2026-11-29 남은 문제 통합 · 빠졌던 속도 과제 복원
 
@@ -767,7 +767,7 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
 | calc_scores_and_decision | app.py | 476 | 미착수. 판정 동등성 우선이라 별도 승인 범위 |
 | render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |
-| build_fin_judgements | app.py | 368 | 미착수 |
+| build_fin_judgements | app.py | 300 | 1단계: 금융업 덮어쓰기 분리(11-29, 무작위 4,000건 동등). 다음: 분기·연간 판정 |
 | _render_portfolio_risk_charts | app.py | 126 | 차트·표 분리 완료(`portfolio_risk_figures`, 11-29) |
 | build_pre_buy_final_checks | app.py | 334 | 미착수(최종체크 근거 보존 작업과 겹침) |
 | _render_today_queue_tab, _render_portfolio_detailed_evaluation, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |

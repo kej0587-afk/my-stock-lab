@@ -4883,6 +4883,81 @@ def get_financial_profile_from_fin(fin, latest_a=None, latest_q=None):
             return value
     return "general"
 
+def _apply_financial_business_overrides(annual_j, quarter_j, latest_a, latest_q, financial_label):
+    """Financial-statement companies (bank/insurance/securities): replace OCF, cash and debt-ratio
+    criteria with profit/equity/ROE checks. Moved verbatim from build_fin_judgements (2026-11-29);
+    mutates both dicts in place exactly as the inline block did."""
+    annual_j["annual_profitability_good"] = (
+        f"✅ 수익성 양호: 순이익 {fmt_num(latest_a.get('net_income'))}, ROE {fmt_pct(latest_a.get('roe'))}"
+        if finite_num(latest_a.get("net_income")) and latest_a.get("net_income") >= 0 and (
+            finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 5
+            or finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
+        )
+        else f"⚠️ 수익성 양호: 순이익 {fmt_num(latest_a.get('net_income'))}, ROE {fmt_pct(latest_a.get('roe'))}"
+    )
+    annual_j["annual_ocf_strength"] = (
+        f"➖ 영업현금흐름 양호: {financial_label}은 OCF가 영업 체력을 왜곡할 수 있어 점수에서 중립 처리"
+    )
+    annual_j["annual_cash_buffer"] = (
+        f"➖ 현금확보(유지): {financial_label}은 현금/매출보다 순이익, ROE, 자본 유지 중심으로 확인"
+    )
+    annual_j["annual_debt_stability"] = (
+        f"✅ 자본안정: 자본 {fmt_num(latest_a.get('equity'))}, 순이익 {fmt_num(latest_a.get('net_income'))}"
+        if finite_num(latest_a.get("equity")) and latest_a.get("equity") > 0 and finite_num(latest_a.get("net_income")) and latest_a.get("net_income") >= 0
+        else f"⚠️ 자본안정: 자본 {fmt_num(latest_a.get('equity'))}, 순이익 {fmt_num(latest_a.get('net_income'))}"
+    )
+    annual_j["annual_debt_ratio_quality"] = (
+        f"➖ 부채비율품질: {financial_label}은 보험계약부채/예수부채 특성상 단순 부채비율 벌점 제외"
+    )
+    annual_j["annual_margin_quality"] = (
+        f"✅ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}, ROE {fmt_pct(latest_a.get('roe'))}"
+        if (
+            finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
+        ) or (
+            finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 6
+        )
+        else f"⚠️ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}, ROE {fmt_pct(latest_a.get('roe'))}"
+    )
+    annual_hard_risk_fin = (
+        finite_num(latest_a.get("net_income")) and latest_a.get("net_income") < 0
+    ) or (
+        finite_num(latest_a.get("equity")) and latest_a.get("equity") <= 0
+    )
+    annual_j["annual_hard_risk"] = (
+        f"🚨 하드리스크: {financial_label} 순이익 적자 또는 자본 훼손"
+        if annual_hard_risk_fin else f"✅ 하드리스크: {financial_label} 핵심 하드리스크 미발생"
+    )
+    if latest_q:
+        quarter_j["quarter_cashflow_quality"] = (
+            f"➖ 최근분기현금흐름양호: {financial_label}은 OCF 대신 분기 순이익/자본 유지 확인"
+        )
+        quarter_j["quarter_ocf_positive"] = (
+            f"➖ 최근분기OCF흑자: {financial_label}은 OCF 항목 점수 제외"
+        )
+        quarter_j["quarter_cash_quality"] = (
+            f"➖ 분기현금품질: {financial_label}은 현금흐름보다 자본·이익 안정성 중심"
+        )
+        quarter_j["quarter_debt_stability"] = (
+            f"✅ 최근분기자본유지: 자본 {fmt_num(latest_q.get('equity'))}, 순이익 {fmt_num(latest_q.get('net_income'))}"
+            if finite_num(latest_q.get("equity")) and latest_q.get("equity") > 0 and finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
+            else f"⚠️ 최근분기자본유지: 자본 {fmt_num(latest_q.get('equity'))}, 순이익 {fmt_num(latest_q.get('net_income'))}"
+        )
+        quarter_j["quarter_margin_good"] = (
+            f"✅ 최근분기수익성양호: 순이익 {fmt_num(latest_q.get('net_income'))}"
+            if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
+            else f"⚠️ 최근분기수익성양호: 순이익 {fmt_num(latest_q.get('net_income'))}"
+        )
+        quarter_j["quarter_margin_quality"] = quarter_j["quarter_margin_good"]
+        quarter_j["quarter_debt_ratio_quality"] = (
+            f"➖ 분기부채비율품질: {financial_label}은 단순 부채비율 벌점 제외"
+        )
+        quarter_j["quarter_warning"] = (
+            f"🚨 분기경고: {financial_label} 최근분기 순이익 적자"
+            if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") < 0
+            else f"✅ 분기경고: {financial_label} 중대 분기 경고 없음"
+        )
+
+
 def build_fin_judgements(fin: dict, order_profile: bool = False):
     annual = fin.get("annual", []) or []
     quarter = fin.get("quarter", []) or []
@@ -5149,75 +5224,7 @@ def build_fin_judgements(fin: dict, order_profile: bool = False):
         quarter_j = build_missing_quarter_judgements("DART 단일분기 데이터 부족")
 
     if financial_business:
-        annual_j["annual_profitability_good"] = (
-            f"✅ 수익성 양호: 순이익 {fmt_num(latest_a.get('net_income'))}, ROE {fmt_pct(latest_a.get('roe'))}"
-            if finite_num(latest_a.get("net_income")) and latest_a.get("net_income") >= 0 and (
-                finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 5
-                or finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
-            )
-            else f"⚠️ 수익성 양호: 순이익 {fmt_num(latest_a.get('net_income'))}, ROE {fmt_pct(latest_a.get('roe'))}"
-        )
-        annual_j["annual_ocf_strength"] = (
-            f"➖ 영업현금흐름 양호: {financial_label}은 OCF가 영업 체력을 왜곡할 수 있어 점수에서 중립 처리"
-        )
-        annual_j["annual_cash_buffer"] = (
-            f"➖ 현금확보(유지): {financial_label}은 현금/매출보다 순이익, ROE, 자본 유지 중심으로 확인"
-        )
-        annual_j["annual_debt_stability"] = (
-            f"✅ 자본안정: 자본 {fmt_num(latest_a.get('equity'))}, 순이익 {fmt_num(latest_a.get('net_income'))}"
-            if finite_num(latest_a.get("equity")) and latest_a.get("equity") > 0 and finite_num(latest_a.get("net_income")) and latest_a.get("net_income") >= 0
-            else f"⚠️ 자본안정: 자본 {fmt_num(latest_a.get('equity'))}, 순이익 {fmt_num(latest_a.get('net_income'))}"
-        )
-        annual_j["annual_debt_ratio_quality"] = (
-            f"➖ 부채비율품질: {financial_label}은 보험계약부채/예수부채 특성상 단순 부채비율 벌점 제외"
-        )
-        annual_j["annual_margin_quality"] = (
-            f"✅ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}, ROE {fmt_pct(latest_a.get('roe'))}"
-            if (
-                finite_num(latest_a.get("net_margin")) and latest_a.get("net_margin") >= 3
-            ) or (
-                finite_num(latest_a.get("roe")) and latest_a.get("roe") >= 6
-            )
-            else f"⚠️ 이익률유지: 순이익률 {fmt_pct(latest_a.get('net_margin'))}, ROE {fmt_pct(latest_a.get('roe'))}"
-        )
-        annual_hard_risk_fin = (
-            finite_num(latest_a.get("net_income")) and latest_a.get("net_income") < 0
-        ) or (
-            finite_num(latest_a.get("equity")) and latest_a.get("equity") <= 0
-        )
-        annual_j["annual_hard_risk"] = (
-            f"🚨 하드리스크: {financial_label} 순이익 적자 또는 자본 훼손"
-            if annual_hard_risk_fin else f"✅ 하드리스크: {financial_label} 핵심 하드리스크 미발생"
-        )
-        if latest_q:
-            quarter_j["quarter_cashflow_quality"] = (
-                f"➖ 최근분기현금흐름양호: {financial_label}은 OCF 대신 분기 순이익/자본 유지 확인"
-            )
-            quarter_j["quarter_ocf_positive"] = (
-                f"➖ 최근분기OCF흑자: {financial_label}은 OCF 항목 점수 제외"
-            )
-            quarter_j["quarter_cash_quality"] = (
-                f"➖ 분기현금품질: {financial_label}은 현금흐름보다 자본·이익 안정성 중심"
-            )
-            quarter_j["quarter_debt_stability"] = (
-                f"✅ 최근분기자본유지: 자본 {fmt_num(latest_q.get('equity'))}, 순이익 {fmt_num(latest_q.get('net_income'))}"
-                if finite_num(latest_q.get("equity")) and latest_q.get("equity") > 0 and finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
-                else f"⚠️ 최근분기자본유지: 자본 {fmt_num(latest_q.get('equity'))}, 순이익 {fmt_num(latest_q.get('net_income'))}"
-            )
-            quarter_j["quarter_margin_good"] = (
-                f"✅ 최근분기수익성양호: 순이익 {fmt_num(latest_q.get('net_income'))}"
-                if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") >= 0
-                else f"⚠️ 최근분기수익성양호: 순이익 {fmt_num(latest_q.get('net_income'))}"
-            )
-            quarter_j["quarter_margin_quality"] = quarter_j["quarter_margin_good"]
-            quarter_j["quarter_debt_ratio_quality"] = (
-                f"➖ 분기부채비율품질: {financial_label}은 단순 부채비율 벌점 제외"
-            )
-            quarter_j["quarter_warning"] = (
-                f"🚨 분기경고: {financial_label} 최근분기 순이익 적자"
-                if finite_num(latest_q.get("net_income")) and latest_q.get("net_income") < 0
-                else f"✅ 분기경고: {financial_label} 중대 분기 경고 없음"
-            )
+        _apply_financial_business_overrides(annual_j, quarter_j, latest_a, latest_q, financial_label)
 
     all_j = {}
     all_j.update(annual_j)
