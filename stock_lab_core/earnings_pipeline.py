@@ -30,6 +30,11 @@ def _source_reason(ticker, context):
         reason = text(failures[0].get("reason"))
         if reason.startswith("http_"):
             return "공식 출처 HTTP " + reason[5:]
+        # Connection failure (no response) and timeout are different causes; keep them apart.
+        if reason == "request_transport_error":
+            return "공식 출처 접속 실패(응답 없음)"
+        if reason == "request_timeout":
+            return "공식 원문 조회 시간초과"
         if reason.startswith("request_"):
             return "공식 원문 조회 실패·시간초과"
         if reason == "ticker_limit":

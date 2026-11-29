@@ -12,7 +12,39 @@ def before_report_timing(node):
         return node
 
     class Restore(ast.NodeTransformer):
+        # Reviewed 2026-11-29 display-only opt-in: the generating-state interim summary.
+        # Its imports, placeholder, callback and on_prices_ready keyword never reach decisions.
+        INTERIM_STATEMENTS = {"interim_slot = st.empty()",
+                              "_previous_label = last_complete_label(st.session_state)"}
+
+        def visit_arguments(self, value):
+            if node.name == '_collect_today_report_context' and value.kwonlyargs and value.kwonlyargs[-1].arg == 'on_prices_ready':
+                assert ast.unparse(value.kw_defaults[-1]) == 'None'
+                value.kwonlyargs.pop()
+                value.kw_defaults.pop()
+            return value
+
+        def visit_Assign(self, value):
+            if ast.unparse(value) in self.INTERIM_STATEMENTS:
+                return None
+            return self.generic_visit(value)
+
+        def visit_FunctionDef(self, value):
+            if value.name == '_show_interim':
+                assert ast.unparse(value.body[-1]) == 'interim_slot.markdown(interim_summary_markdown(partial, _previous_label))'
+                return None
+            return self.generic_visit(value)
+
+        def visit_keyword(self, value):
+            if value.arg == 'on_prices_ready':
+                assert ast.unparse(value.value) in {'on_prices_ready', '_show_interim'}
+                return None
+            return value
+
         def visit_ImportFrom(self, value):
+            if value.module in {'stock_lab_core.report_interim', 'stock_lab_core.report_latest'} and \
+                    [x.name for x in value.names] in (['interim_summary_markdown'], ['last_complete_label']):
+                return None
             if value.module == 'stock_lab_core.report_generation_performance':
                 assert all(x.asname is None and x.name in {'render_generation_timing', 'generation_measurement',
                                      'set_report_stage', 'component', 'report_degraded'} for x in value.names)

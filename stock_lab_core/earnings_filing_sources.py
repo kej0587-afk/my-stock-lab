@@ -92,6 +92,10 @@ def _cached(key, now, loader, *, ttl=CACHE_TTL, valid=None):
     return value, False
 
 
+_TRANSPORT_CLASSES = frozenset({"ConnectionError", "SSLError", "ProxyError", "ConnectTimeout", "ChunkedEncodingError",
+                                "ContentDecodingError", "TooManyRedirects", "InvalidURL", "RetryError"})
+
+
 def _request(url, *, deadline, user_agent="", params=None, get=requests.get):
     archive = bool(user_agent and not params and _ARCHIVE.fullmatch(str(url)))
     if archive and (body := _archive_get(url)) is not None:
@@ -130,7 +134,10 @@ def _request(url, *, deadline, user_agent="", params=None, get=requests.get):
         raise ValueError("sec_rate_limited") from None
     except requests.Timeout:
         raise ValueError("request_timeout") from None
-    except requests.RequestException:
+    except requests.RequestException as error:
+        # Exception class only (no message/URL): tells DNS/TLS/proxy/connection failures apart.
+        kind = type(error).__name__
+        count_event("earnings_discovery.transport_class." + (kind if kind in _TRANSPORT_CLASSES else "other"))
         raise ValueError("request_transport_error") from None
 
 

@@ -28938,6 +28938,14 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
 
         if auto_generate:
             from stock_lab_core.report_generation_performance import generation_measurement, set_report_stage, report_degraded
+            from stock_lab_core.report_interim import interim_summary_markdown
+            from stock_lab_core.report_latest import last_complete_label
+            interim_slot = st.empty()
+            _previous_label = last_complete_label(st.session_state)
+
+            def _show_interim(partial):
+                # Placeholder only: replaced by the finished report on rerun; never stored as a report.
+                interim_slot.markdown(interim_summary_markdown(partial, _previous_label))
             with st.spinner("자동 뉴스픽 초안을 만드는 중입니다..."), generation_measurement(
                 st.session_state, entrypoint=__file__, script_started=SCRIPT_RUN_STARTED,
                 options={'include_market_rss': include_market_rss, 'include_watch_rss': include_rss_news,
@@ -28966,7 +28974,8 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
                 market_news_rows = []
                 report_context = _collect_today_report_context(
                     memo_summary_df, event_rows, include_news=include_market_rss,
-                    news_categories=tuple(selected_market_story_categories), news_per_category=market_story_per_category)
+                    news_categories=tuple(selected_market_story_categories), news_per_category=market_story_per_category,
+                    on_prices_ready=_show_interim)
                 market_news_rows = report_context.get("session_news", []) + report_context.get("next_session_news", [])
                 set_report_stage('news')
                 if include_rss_news:
@@ -29281,7 +29290,8 @@ def render_today_holdings_risk_panel(risk_df, title: str = "#### 세부 근거: 
     )
 
 
-def _collect_today_report_context(summary_df, event_rows, *, include_news=True, news_categories=None, news_per_category=None):
+def _collect_today_report_context(summary_df, event_rows, *, include_news=True, news_categories=None, news_per_category=None,
+                                  on_prices_ready=None):
     from stock_lab_core.report_generation_performance import set_report_stage, component
     from stock_lab_core.report_context import collect_report_context
     from stock_lab_core.report_history import update_report_history
@@ -29293,7 +29303,8 @@ def _collect_today_report_context(summary_df, event_rows, *, include_news=True, 
         context = collect_report_context(summary_df, event_rows, include_news=include_news, include_company_prices=True,
                                          news_categories=options["categories"] if news_categories is None else news_categories,
                                          news_per_category=options["per_category"] if news_per_category is None else news_per_category,
-                                         flow_snapshot=get_cached_today_market_flow_snapshot())
+                                         flow_snapshot=get_cached_today_market_flow_snapshot(),
+                                         on_prices_ready=on_prices_ready)
     except Exception as exc:
         logging.warning("Report context unavailable (%s)", type(exc).__name__)
         from stock_lab_core.report_generation_performance import report_degraded
