@@ -1,9 +1,21 @@
 # Stock Lab Work Handoff
 
+## 2026-11-29 단기매매 후속 2 · QLD 종료 · UPRO 모의 장부 · TQQQ/UPRO 자동 갱신 통합 (연구만)
+
+- 사용자 11-29 20:15 KST 결정. QLD는 `근거 부족` 종료(문서 보존, 장부·신호 없음). UPRO 모의 장부만(실전 허용 미승인). TQQQ를 기존 SOXL 예약에 통합.
+- **변경:** `scripts/mock_drop_ledger.py`(TQQQ·UPRO 공통, 종목별 독립 원장·재진입 제한·`app_status.csv`(앱 허용/보류+시장방어, 사람이 화면 보고 `--record`)), `tqqq_deep_drop_forward.py`는 이것으로 대체(미병합 PR 안에서). `docs/research/upro_drop_rebound_forward/` 신설. 테스트 `tests/test_mock_drop_ledger.py`(12). 예약 `SOXL 급락 반등 모의 원장 갱신` 프롬프트에 TQQQ·UPRO 단계 추가(일정·SOXL 단계 그대로).
+
+| 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
+|---|---|---|---|---|
+| UPRO 모의 장부(거래 수·독립 급락 사건 수 분리) | 과거 48건/독립 15건, +10% +2.42%(사건별 첫 진입 +2.00%), +20% +5.19%(+3.56%). 신규 0건·성과 미산출 | 연구 테스트 52통과(새 12 포함, 실패 0) | 해당 없음(앱 변경 없음) | 12-04 종가부터 신호 가능 |
+| TQQQ·UPRO 자동 갱신(기존 예약 1개) | 첫 실행 12-01 07:17 KST(11-30 종가) | 실패 시 무기록·재실행 동일·중복 기록 거부 테스트 | 예약 결과 12-01 확인 필요 | PR #135 병합 전에는 예약이 TQQQ/UPRO 스크립트를 못 찾음 → 그 경우 해당 단계만 "미병합" 보고 |
+
+- **Next Task Only:** 속도 측정 끝나면 PR #135 회귀검증 후 병합 → 국내 레버리지 ETF 연구(자료원·거래시간·갭·비용 먼저) → 개별주. 결과 나쁘면 `근거 부족` 종료.
+
 ## 2026-11-29 단기매매 후속 · TQQQ −30% 모의 장부 · QLD/UPRO 추가 검증 (연구만)
 
 - 시작 f758d0e1(main, #133 병합 19:50 KST, 속도 측정 시작 전 조율). 사용자 11-29 19:48 KST 결정 반영. 운영 코드·점수·판정·시장방어·월적립·L3·게이트·실행가능 금액·SOXL 장부 불변.
-- **변경 파일:** `scripts/tqqq_deep_drop_forward.py` + `docs/research/tqqq_deep_drop_forward/`, `docs/maintenance/20261129_qld_upro_followup_protocol.md`(추가 자료 전 고정 805e76f), `scripts/research_qld_upro_followup.py` + `docs/research/qld_upro_followup_20261129/`(QQQ·SPY·^NDX·^GSPC·^IRX 스냅숏·results.json), 테스트 `tests/test_tqqq_deep_drop_forward.py`(5)·`tests/test_qld_upro_followup.py`(4), 보고서 `docs/maintenance/20261129_short_term_followup_tqqq_qld_upro.md`.
+- **변경 파일:** `docs/research/tqqq_deep_drop_forward/`(스크립트는 아래 후속 2에서 `mock_drop_ledger.py`로 통합), `docs/maintenance/20261129_qld_upro_followup_protocol.md`(추가 자료 전 고정 805e76f), `scripts/research_qld_upro_followup.py` + `docs/research/qld_upro_followup_20261129/`(QQQ·SPY·^NDX·^GSPC·^IRX 스냅숏·results.json), 테스트 `tests/test_qld_upro_followup.py`(4), 보고서 `docs/maintenance/20261129_short_term_followup_tqqq_qld_upro.md`.
 
 | 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
 |---|---|---|---|---|

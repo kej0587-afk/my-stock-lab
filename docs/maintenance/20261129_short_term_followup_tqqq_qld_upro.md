@@ -16,7 +16,7 @@
 - 규칙(11-29 보고서 §3-4 그대로, 최적화 없음): **신호일 제외 직전 20거래일 최고 정규장 종가** 대비 종가 −30% 이하 → 다음 정규장 시가 진입(+0.10% 슬리피지, 0.05% 수수료).
   청산은 기존 SOXL 규칙: +10%(기본)/+20%(비교), 손절 −10%, 진입일 포함 10세션, #108 갭·재진입 제한.
 - 관측기간: 과거 2010-03-11~2026-11-27(보고서와 같음). **2026-11-27 이후 신호만 "신규"**로 센다.
-- 파일: `scripts/tqqq_deep_drop_forward.py` → `docs/research/tqqq_deep_drop_forward/`(`history.csv`, `ledger.csv`, `manifest.json`). 앱은 이 파일을 읽지 않는다(테스트로 확인).
+- 파일: `scripts/mock_drop_ledger.py --symbol TQQQ` → `docs/research/tqqq_deep_drop_forward/`(`history.csv`, `ledger.csv`, `manifest.json`, 앱 판정 기록 시 `app_status.csv`). 앱은 이 파일을 읽지 않는다(테스트로 확인).
 - 현재: 신규 신호 0건·성과 미산출. 마지막 모의 진입 2026-11-20(같은 날 손절 −10.18%), 재진입 제한(진입일 포함 10세션)이 남아 **12-04 종가 신호부터** 다음 시가(12-07) 진입이 가능하다.
 
 과거 기록(같은 규칙, 32건, 모두 청산):
@@ -117,6 +117,18 @@ UPRO 50건 +2.94%(실제 48건 +2.42%)로 실제 결과와 가깝다.
 3. 다음 단계는 사용자 순서대로 국내 레버리지 ETF → 개별주. SOXL 수치를 그대로 쓰지 않고 상품별 변동성·기초지수·거래시간·갭·비용을 먼저 보고,
    급락 반등 / 상승추세 눌림 / 거래량 돌파를 나눠 검증한다.
 
+## 4-1. 사용자 결정 반영 (11-29 20:15 KST)
+
+- **QLD: `근거 부족`으로 종료.** 연구 문서·결과는 보존하고 모의 장부·운영 신호는 만들지 않는다. 독립적인 새 근거가 있을 때만 재검토.
+- **UPRO: 모의 장부만**(실전 매수 허용 미승인). `scripts/mock_drop_ledger.py --symbol UPRO` → `docs/research/upro_drop_rebound_forward/`.
+  거래 건수와 **독립 급락 사건 수**(사건 = 진입 신호 기준가 대비 −10% 위로 회복할 때까지)를 따로 세고, 사건별 첫 진입만의 성과도 함께 낸다.
+  과거: 48건 / 독립 사건 15건, +10% 평균 +2.42%(사건별 첫 진입 15건 +2.00%), +20% +5.19%(+3.56%). 2000·2008 합성 결과는
+  manifest의 `synthetic_stress_reference`에 "합산 금지"로 따로 둔다. 신규 신호 행: 다음 거래 가능 가격(다음 정규장 시가)·체결가(비용 포함)·
+  비용·익절가 +10/+20·손절가·최대 보유일·보유 중 최대낙폭·결과·당시 앱 허용/보류와 **시장방어 상태**(운영 화면을 본 사람이 `--record`로만 기록, 추정 금지).
+- **TQQQ·UPRO 갱신:** 기존 SOXL 예약(화~토 07:17 KST) 하나에서 SOXL → TQQQ → UPRO를 각각 따로 실행. 종목별 원장·재진입 제한·파일 분리,
+  미국 정규장 완료 세션만, 결측·조회 실패 시 해당 종목은 아무것도 쓰지 않고 오류로 보고(`신규 신호 0건`으로 기록하지 않음), 같은 날 재실행은 같은 파일.
+- 현재(11-27 종가 기준): TQQQ·UPRO 모두 신규 신호 0건·성과 미산출. 둘 다 11-20 마지막 모의 진입의 재진입 제한이 남아 12-04 종가 신호부터 진입 가능.
+
 ## 5. 한계
 
 - 일봉만 사용(같은 봉 손절·익절 동시 도달은 손절 우선). 합성 자료의 장중 고가·저가는 지수 고가·저가에 배수를 곱한 근사다.
@@ -126,7 +138,8 @@ UPRO 50건 +2.94%(실제 48건 +2.42%)로 실제 결과와 가깝다.
 ## 6. 재현
 
 ```
-python scripts/tqqq_deep_drop_forward.py --offline          # 스냅숏만으로 과거 기록 재계산(네트워크 쓰면 새 봉 추가)
+python scripts/mock_drop_ledger.py --symbol TQQQ --offline   # 스냅숏만으로 과거 기록 재계산(--offline 빼면 새 완료 세션 추가)
+python scripts/mock_drop_ledger.py --symbol UPRO --offline
 python scripts/research_qld_upro_followup.py                 # 해시 확인 후 오프라인 재생
-python -m pytest -q tests/test_tqqq_deep_drop_forward.py tests/test_qld_upro_followup.py
+python -m pytest -q tests/test_mock_drop_ledger.py tests/test_qld_upro_followup.py
 ```
