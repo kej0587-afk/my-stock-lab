@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import os
+import re
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,6 +25,11 @@ register_loaded_source(__name__, __file__)
 TODAY_QUEUE_LOGIC_VERSION = "20261031_consensus_raw_price_v14"
 TODAY_QUEUE_SUMMARY_SNAPSHOT_PATH = Path(__file__).resolve().parents[1] / "cache" / "today_queue_summary_snapshot.json"
 _LOG = logging.getLogger(__name__)
+
+
+def _calculation_measurement_id(value):
+    # Preserve only the calculation's opaque ID, not the full trace/account data.
+    return value if isinstance(value, str) and re.fullmatch(r"[a-fA-F0-9-]{32,36}", value) else ""
 
 
 def invalidate_incompatible_summary_state(state) -> bool:
@@ -117,6 +123,10 @@ def save_today_queue_summary_snapshot(
             }),
         }
         envelope = summary_df.attrs.get(INPUTS_KEY)
+        reference = summary_df.attrs.get("queue_measurement", {})
+        identity = _calculation_measurement_id(reference.get("measurement_id")) if isinstance(reference, dict) else ""
+        if identity:
+            payload["calculation_measurement_id"] = identity
         if isinstance(envelope, dict) and envelope.get("version") == SCHEMA_VERSION:
             # Keep legacy data for previous-date readers; use exact floats/types for new restores.
             exact_frame = summary_df.copy(deep=True)
@@ -223,6 +233,9 @@ def decode_snapshot_payload(payload, *, owner_scope, expected_signature=None):
             except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
                 # Keep the historical raw result readable; reject the entire optional restore route.
                 _LOG.warning("Today Queue restore attributes invalid; raw snapshot only")
+        identity = _calculation_measurement_id(payload.get("calculation_measurement_id"))
+        if identity:
+            frame.attrs["queue_measurement"] = {"measurement_id": identity}
         return frame, signature, str(payload.get("last_run", ""))
     except FileNotFoundError:
         return empty

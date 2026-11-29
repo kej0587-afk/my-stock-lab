@@ -80,6 +80,45 @@ def test_only_original_measurement_id_is_retained_not_account_or_latest_trace():
     assert decode_snapshot_value(json.loads(text)['payload'])['calculation']['measurement_id'] is None
 
 
+def test_actual_durable_snapshot_path_preserves_exact_review_packet(tmp_path, monkeypatch):
+    from stock_lab_core.today_snapshot import save_today_queue_summary_snapshot, decode_snapshot_payload
+    from stock_lab_core.today_snapshot_store import pack_payload, unpack_payload
+    from stock_lab_core.today_restore_inputs import INPUTS_KEY, SCHEMA_VERSION
+    monkeypatch.setattr(socket.socket, 'connect', lambda *a: pytest.fail('network forbidden'))
+    raw, shown, _ = frames(structure_risk=np.bool_(True))
+    raw.attrs[INPUTS_KEY] = {'version': SCHEMA_VERSION}
+    raw.attrs['queue_measurement'] = {'measurement_id': 'a' * 32, 'owner_email': 'PRIVATE_EMAIL',
+                                    'measurement_status': 'running', 'trace': 'PRIVATE_TRACE'}
+    before = build_final_check_review(raw, shown)
+    payload = save_today_queue_summary_snapshot(raw, 'signature', '2026-11-29 13:43',
+                                               path=tmp_path/'snapshot.json', owner_scope='synthetic')
+    assert payload['calculation_measurement_id'] == 'a' * 32
+    assert 'PRIVATE_' not in json.dumps(payload)
+    # The durable store compression/JSON boundary, not just the generic frame codec.
+    packed = pack_payload(payload)
+    restored, sig, at = decode_snapshot_payload(unpack_payload(packed), owner_scope='synthetic')
+    assert sig == 'signature' and at == '2026-11-29 13:43'
+    assert restored.attrs['queue_measurement'] == {'measurement_id': 'a' * 32}
+    pd.testing.assert_frame_equal(raw, restored)
+    pd.testing.assert_frame_equal(before, build_final_check_review(restored, shown))
+    assert replay_final_check_review(before.iloc[0]['재검증입력'])['status'] == '부분체크 일치'
+
+
+@pytest.mark.parametrize('identity', [None, '', 'person@example.com', {'token': 'PRIVATE_TOKEN'}, 'invalid'])
+def test_snapshot_invalid_or_legacy_measurement_id_is_not_inferred(tmp_path, identity):
+    from stock_lab_core.today_snapshot import save_today_queue_summary_snapshot, decode_snapshot_payload
+    raw, shown, _ = frames()
+    raw.attrs['queue_measurement'] = {'measurement_id': identity}
+    payload = save_today_queue_summary_snapshot(raw, 'signature', '2026-11-29 13:43',
+                                               path=tmp_path/'snapshot.json', owner_scope='synthetic')
+    assert 'calculation_measurement_id' not in payload
+    payload['calculation_measurement_id'] = identity
+    restored, _, _ = decode_snapshot_payload(payload, owner_scope='synthetic')
+    assert 'queue_measurement' not in restored.attrs
+    packet = build_final_check_review(restored, shown).iloc[0]['재검증입력']
+    assert decode_snapshot_value(json.loads(packet)['payload'])['calculation']['measurement_id'] is None
+
+
 @pytest.mark.parametrize('value', ['person@example.com', 'https://private.example', 'Bearer secret', '01012345678'])
 def test_private_text_in_allowed_field_withholds_packet(value):
     raw, shown, env = frames()
