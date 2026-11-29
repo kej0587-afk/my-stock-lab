@@ -4,6 +4,7 @@ import re
 from zoneinfo import ZoneInfo
 
 from stock_lab_core.report_build import register_loaded_source
+from stock_lab_core.performance import timed_call
 from stock_lab_core.report_evidence import _cell, citation, first, macro_stress, number, records, stamp, text
 from stock_lab_core.report_presentation import is_preopen_outlook, is_preopen_price_recap, korean_market_catalysts, market_cause_candidates, news_theme
 
@@ -299,6 +300,7 @@ def _intraday_snapshot_only(row, fact):
     return bool(early and not closed)
 
 
+@timed_call("report_assembly", "market_summary")
 def market_summary(context, news, flow_rows, states, now, *, futures_line=""):
     """Market moves -> reported background -> macro/medium-term interpretation."""
     facts = [_market_fact(context, market, states, now) for market in ("KR", "US")]

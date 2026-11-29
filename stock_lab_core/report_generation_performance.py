@@ -5,7 +5,7 @@ from functools import wraps
 import hashlib
 import json
 from collections import Counter
-from threading import get_ident
+from threading import active_count, get_ident
 
 from stock_lab_core.performance import PerformanceTrace, count_event, measure
 from stock_lab_core.report_build import get_report_build_info, register_loaded_source
@@ -29,6 +29,8 @@ def set_report_stage(name):
     old = run['stage']
     run['seconds'][old] = run['seconds'].get(old, 0.0) + max(0, now - run['stage_started'])
     run.update(stage=name, stage_started=now)
+    # Observation only: live thread count when a stage starts (background workers left by earlier stages).
+    run.setdefault('threads', {}).setdefault(name, active_count())
 
 
 def report_phase(name):
@@ -133,6 +135,7 @@ def generation_measurement(state, *, options=None, entrypoint=None, script_start
                       generation_path='fallback' if run['degraded'] else 'normal',
                       degraded_reasons=sorted(run['degraded']),
                       official_coverage=run.get('official_coverage', {}),
+                      stage_start_thread_counts=dict(run.get('threads', {})),
                       quote_observations=run.get('quote_observations', {}),
                       options=dict(options or {}), cache_state={'policy': 'unchanged_no_clear', 'initial_warmth': 'unknown'},
                       build=get_report_build_info(entrypoint),

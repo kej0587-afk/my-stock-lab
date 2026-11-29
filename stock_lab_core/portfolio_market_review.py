@@ -12,6 +12,7 @@ import pandas as pd
 from stock_lab_core.earnings_discovery import canonical_ticker
 from stock_lab_core.earnings_pipeline import build_earnings_pipeline
 from stock_lab_core.earnings_reconciliation import METRIC_LABELS
+from stock_lab_core.performance import timed_call
 from stock_lab_core.portfolio import portfolio_flow_ticker_key
 from stock_lab_core.report_evidence import curate_news, number, records, safe_link, stamp, text
 from stock_lab_core.report_holdings import UNDERLYINGS
@@ -22,6 +23,7 @@ _FIELDS = ("sessions", "prices", "intraday_prices", "extended_prices", "closed_f
            "quote_checked_at", "market_states", "missing")
 
 
+@timed_call("report_persistence", "capture_market_review")
 def capture_market_review(state, scope, context, summary_rows=()):
     checked = stamp(context.get("quote_checked_at"))
     if not scope or checked is None or not context.get("sessions"):
