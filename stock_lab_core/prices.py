@@ -18,6 +18,7 @@ import pandas as pd
 import streamlit as st
 import yfinance as yf
 
+from stock_lab_core.security_identity import verified_listing
 from stock_lab_core.yahoo_transport import YAHOO_HISTORY_LOCK, yahoo_session_kwargs
 from stock_lab_core.result_cache import cache_result
 from stock_lab_core import result_cache as _result_cache
@@ -486,8 +487,8 @@ def _fetch_pykrx_latest_close(ticker: str) -> float:
 
 
 def _yahoo_history_symbol(ticker: str) -> str:
-    """Translate known share classes only at the Yahoo history boundary."""
-    symbol = normalize_price_lookup_key(ticker)
+    """Translate verified listings and share classes at the Yahoo history boundary."""
+    symbol = verified_listing(normalize_price_lookup_key(ticker))
     return {"BRK.B": "BRK-B", "BRK.A": "BRK-A"}.get(symbol, symbol)
 
 
@@ -497,7 +498,7 @@ def _yfinance_history_candidates(ticker: str) -> list[str]:
     if not raw:
         return []
     candidates = [_yahoo_history_symbol(raw)]
-    if _is_kr_ticker(raw) and not re.search(r"\.(KS|KQ)$", raw, flags=re.IGNORECASE):
+    if _is_kr_ticker(raw) and not candidates[0].endswith((".KS", ".KQ")):
         code = _kr_code(raw)
         candidates.extend([f"{code}.KS", f"{code}.KQ"])
     return list(dict.fromkeys(candidates))

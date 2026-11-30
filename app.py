@@ -1478,6 +1478,9 @@ def resolve_display_name_for_ticker(ticker, fallback=""):
     if not ticker_clean:
         return str(fallback or "").strip()
 
+    from stock_lab_core.security_identity import VERIFIED_KR_LISTINGS
+    if symbol in VERIFIED_KR_LISTINGS:
+        return VERIFIED_KR_LISTINGS[symbol][1]
     known_name = KNOWN_TICKER_DISPLAY_NAMES.get(symbol, "")
     if known_name:
         return known_name
@@ -2235,6 +2238,13 @@ def save_holdings_db(df):
         for row in (existing_res.data or [])
         if sanitize_ticker_value(row.get("ticker", ""))
     ]
+
+    from stock_lab_core.security_identity import preserve_existing_listing_keys
+    try:
+        rows = preserve_existing_listing_keys(rows, existing_holdings)
+    except ValueError as exc:
+        st.error(str(exc))
+        return False
 
     run_supabase(
         supabase.table("holdings").upsert(rows, on_conflict="owner_email,ticker,account_type"),
