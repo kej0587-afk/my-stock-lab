@@ -1,5 +1,30 @@
 # Stock Lab Work Handoff
 
+## 2026-11-30 단기매매 연구·모의 장부 전체 인계 (다른 AI가 이어받을 때 이것부터)
+
+연구 기록만이다. 어떤 장부도 실제 매수 허용·추천·금액 산정·실행게이트에 연결돼 있지 않고, 투자점수·판정·시장방어·월적립·L3·실행가능액·캐시 TTL도 건드리지 않았다. 규칙은 모두 사용자가 고정했으니 결과를 보고 바꾸지 말 것.
+
+**진행 중인 작업: 없음.** 모든 PR은 병합됐다(#129·#133·#135·#139·#141·#143·#148·#149). 지금은 신규 신호가 쌓이기를 기다리는 단계다.
+
+| 장부 | 스크립트 | 기록 폴더 | 고정 규칙 | 현재 상태(11-27 종가 기준) |
+|---|---|---|---|---|
+| SOXL 급락 반등 단기 스윙 | `scripts/soxl_drop_rebound_forward.py` | `docs/research/soxl_drop_rebound_forward/` | 20일 최고 종가 대비 −20%, +10%(기준)/+20%(비교), 손절 −10%, 10세션 | 신규 0건. 11-24 모의 진입의 재진입 제한 → 첫 진입 가능 12-09 시가 |
+| TQQQ −30% 관찰 | `scripts/mock_drop_ledger.py --symbol TQQQ` | `docs/research/tqqq_deep_drop_forward/` | −30%, 나머지 SOXL과 같음 | 신규 0건. 12-04 종가 신호부터 가능 |
+| UPRO | `scripts/mock_drop_ledger.py --symbol UPRO` | `docs/research/upro_drop_rebound_forward/` | −20%, 나머지 SOXL과 같음 | 신규 0건. 12-04 종가 신호부터 가능 |
+| KODEX 코스닥150레버리지 상승추세 눌림 | `scripts/mock_kr_pullback_ledger.py` | `docs/research/kosdaq150_pullback_forward/` | k 0.75, 익절 1.0σ60√10, 손절 없음, 5세션 | 신규 0건. 지금 상승추세 아님 |
+| 미국 47종목 상승추세 눌림 | `scripts/mock_stock_ledgers.py --market us` | `docs/research/us_stock_pullback_forward/` | k 1.0, 익절 1.5σ60√10, 손절 없음, 10세션 | 신규 0건. SNDK는 Yahoo 결측(11-23~25)으로 매일 미확인 |
+| 국내 59종목 급락 반등 | `scripts/mock_stock_ledgers.py --market kr` | `docs/research/kr_stock_drop_forward/` | k 1.5, 익절 1.5σ60√10, 손절 없음, 10세션 | 신규 0건. 네이버 접속 11-30 허용 확인(59종목 실패 0) |
+
+- **자동 갱신:** 예약 1개 `단기 모의 원장 갱신 (SOXL·TQQQ·UPRO·코스닥150레버리지·개별주)`(trig_01SJaEpkM2N3W3u74J2fzsxe), 화~토 07:17 KST, 실행마다 새 스레드. 새 완료 세션이 있으면 장부 파일만 바꾼 PR을 만들어 병합한다. **첫 실행 12-01 07:17 KST → 결과 확인이 다음 할 일.**
+- **반드시 지킬 것:** 자료를 못 받거나 세션이 빠지면 아무것도 쓰지 않고 오류를 보고한다("신규 신호 0건"으로 기록 금지). 한 종목·장부의 실패가 다른 것에 영향을 주면 안 된다. 국내 종가는 네이버(정규장 종가)만 쓴다. Yahoo `.KS/.KQ` 종가는 2026년부터 시간외 값이라 쓰면 안 된다. 앱 허용/보류·시장방어 기록(`--record`)은 사람이 운영 화면을 보고 입력한 값만 쓴다.
+- **종료된 것(근거 부족, 자료만 보존):** TQQQ 실전 규칙, QLD, 국내 레버리지 5개 조합, 개별주 4개(미국 급락 반등, 미국·국내 거래량 돌파, 국내 상승추세 눌림).
+- **남은 일:**
+  1. 12-01 첫 예약 실행 결과 확인. 실패 단계가 있으면 원인만 고치고 규칙은 바꾸지 않는다.
+  2. 신규 신호와 독립 국면이 쌓이면 개별주 장부 manifest의 `new_period.portfolio`로 동시 보유 1·3·5·10종목 현금 포함 수익률·최대낙폭을 보고한다(사용자 11-30 결정 4번). 과거값(`history_portfolio_reference`)은 선택 편향이 있어 합산하지 않는다.
+  3. 손절이 없는 모형(코스닥150 2배, 개별주 2개)의 손실 위험을 보고할 때마다 같이 적는다(과거 최악 미국 −40.5%, 국내 −46.5%).
+- **보고서:** `docs/maintenance/20261129_short_term_products_report.md`, `20261129_short_term_followup_tqqq_qld_upro.md`, `20261129_kr_leveraged_report.md`(§7), `20261129_individual_stocks_report.md`(§8·§9).
+- **재현·테스트:** `python -m pytest -q tests/test_short_term_products_research.py tests/test_qld_upro_followup.py tests/test_mock_drop_ledger.py tests/test_kr_leveraged_research.py tests/test_mock_kr_pullback_ledger.py tests/test_individual_stocks_research.py tests/test_mock_stock_ledgers.py`. 클라우드에서는 `pip install yfinance exchange_calendars requests streamlit plotly`가 필요하다. 국내 원자료(네이버·DART)를 새로 받을 때는 사용자 PC에서 `scripts/fetch_kr_stocks_naver_dart.py`를 쓴다(DART 키는 `STOCK_LAB_SECRETS` 경로로만 읽음).
+
 ## 2026-11-30 calc_scores S1 · locals() 제거 (V4 실제 입력 재생 통과)
 
 - 사용자 11-30 06:39 KST 결정 3번. 투자점수·판정·게이트·시장방어·월적립·L3·실행가능액·캐시 TTL 불변.
