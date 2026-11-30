@@ -7,10 +7,12 @@
 
 | 수정 내용 | 수치 | 테스트 | 운영 확인 | 남은 문제 |
 |---|---|---|---|---|
-| locals() → 명시 문맥 | V2 1만 건·V3 11건·실제 일봉 117종목 26,016건·실제 운영 입력 91종목 차이 0, 음성 대조 검출 | 결정 1,674, 전체 12304통과/실패0/skip1 | 병합 후 기록 | - |
+| locals() → 명시 문맥 | V2 1만 건·V3 11건·실제 일봉 117종목 26,016건·실제 운영 입력 91종목 차이 0, 음성 대조 검출 | 결정 1,674, 전체 12304통과/실패0/skip1 | #154 병합(main 7857e98a). Reboot 09:57 KST, 09:58~10:00 오늘 점검 새 계산 133.3초·103종목·예외 0, 방어우선 102·데이터확인 1(시장판정 위험) | 빌드 정보 `decision_context`는 화면에 없어 미확인(정밀 내보내기 ZIP) |
 | V4용 읽기 전용 수집·재생 도구 | 클라우드 모의 4종목 누락 0·차이 0, 하위 단계 16개 동일, 음성 대조 4/4·입력 훼손 검출 | `tests/test_engine_input_capture.py` 5개 통과 | 운영 무관(환경변수 꺼짐) | 회사 PC 2차 수집(09:49 KST) 91종목 누락 0·차이 0, 하위 단계 364개 동일 → V4 통과 |
 
 - **V4 실제 입력 재생(11-30 B안):** `STOCK_LAB_ENGINE_CAPTURE_DIR=cache/engine_inputs`로 로컬 앱 실행 → 오늘 점검 새 계산 → `python -X utf8 scripts/replay_engine_inputs.py cache/engine_inputs/run_… --base a8228d00b9b5214598e65c15c4dc65194067b72c`. 수집 중 Supabase 쓰기는 거절·기록. 누락 입력은 채우지 않고 멈춤. 통과하면 S1 병합·운영 확인 후 S2(같은 재생 유지, 새 입력 생기면 수집 범위 확장).
+- **실제 입력 수집 방법(회사 PC, 다음 AI용):** 로컬 Google 로그인은 secrets의 `redirect_uri`가 운영 주소라 불가. 대신 헤드리스 드라이버 `cache/today_engine_capture/collect.py <코드 폴더> <출력 폴더>`(회사 PC 작업 폴더 `.claude/worktrees/quirky-babbage-611fb9` 안, Git 제외)를 `my-stock-lab\venv`(Python 3.11)로 실행. 코드 폴더는 `git archive <커밋>`으로 cache 안에 풀고 `SOURCE_COMMIT.txt`·`.streamlit/secrets.toml`(최신본은 `my-stock-lab\.streamlit\secrets.toml`, Git 제외·OneDrive 동기화)을 넣는다. `STOCK_LAB_ENGINE_CAPTURE_DIR`를 cache 안으로 주면 앱 자체 캡처 스위치가 기록. 재생은 같은 코드 폴더에서 `GIT_DIR=<my-stock-lab\.git>`을 주고 `scripts/replay_engine_inputs.py`. manifest의 commit은 작업 폴더 HEAD가 찍히므로 실제 코드는 archive 커밋으로 따로 적는다. 운영과 다른 조건: 계좌 필터 전체, 돈흐름 자동후보 0건, 재무점수 맵 빈 상태 시작.
+- **Next Task Only:** S2 착수(같은 실제 입력 재생 기준 유지). 위 ①~④ 기존 표시 사용자 확인. `decision_context` 빌드 등록은 다음 정밀 내보내기 ZIP에서 확인.
 
 ## 2026-11-30 큰 함수 분리 · build_pre_buy_final_checks 1단계
 
