@@ -247,7 +247,7 @@ def render_today_queue_details(st, summary_df, *, queue_masks, flow_shortlist_df
     render_summary_signal_validation_panel(
         summary_df,
         key_prefix="today_queue_signal_validation",
-        title="🧪 오늘점검 신호 과거 검증",
+        title="🧪 오늘점검 · 가격조건 참고검증",
     )
 
     st.caption(

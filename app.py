@@ -25456,6 +25456,8 @@ def calc_forward_drawdown(close_series, idx, horizon):
 
 
 def build_signal_backtest(ticker, name, asset_class, signal_type, period="2y", min_gap=10):
+    if signal_type not in SIGNAL_BACKTEST_TYPES:
+        return pd.DataFrame(), pd.DataFrame(), "미지원 가격조건입니다."
     price_df = load_price_df(ticker, period)
     if price_df is None or price_df.empty or len(price_df) < 140:
         return pd.DataFrame(), pd.DataFrame(), f"{ticker} 가격 데이터가 부족합니다."
@@ -25540,7 +25542,7 @@ def build_signal_backtest(ticker, name, asset_class, signal_type, period="2y", m
     elif signal_type == "구조훼손 경고":
         signal_mask = structure_damage
     else:
-        signal_mask = trend_up & rs_strong & macd_ok
+        return pd.DataFrame(), df, "미지원 가격조건입니다."
 
     events = []
     last_event_idx = -9999
@@ -25938,7 +25940,8 @@ def format_signal_validation_summary_for_display(summary_df):
     for col in ["검증적중률", "20일승률", "20일평균", "60일평균", "20일평균낙폭"]:
         if col in out.columns:
             out[col] = out[col].apply(format_backtest_percent)
-    return out
+    out = out.drop(columns=["20일승률"], errors="ignore")
+    return out.rename(columns={"검증신호": "가격조건 참고검증", "검증적중률": "20일 양의 수익률 비율", "자동해석": "가격조건 표본 해석"})
 
 
 def render_signal_validation_controls(
@@ -25980,16 +25983,16 @@ def render_signal_validation_controls(
         st.session_state[context_key] = context
     st.caption(f"현재 기술판정: {decision_label or '미수신'} · 코드: {decision_code or '미수신'}")
     if inferred:
-        st.caption("가격조건 대리검증: " + " / ".join(inferred) + " · 현재 매수 허용이나 원판정 전체 재현을 뜻하지 않습니다.")
+        st.caption("가격조건 참고검증 · " + " / ".join(inferred) + " · 현재 매수 허용이나 원판정 전체 재현을 뜻하지 않습니다.")
     else:
-        st.caption("현재 판정에 연결된 가격조건 검증이 없습니다. 별도 연구할 신호를 직접 선택하세요.")
+        st.caption("가격조건 참고검증 · 현재 코드 자동 연결 미지원. 별도로 살펴볼 가격조건은 직접 선택할 수 있습니다.")
     st.caption(
-        "다음 봉 시가 진입을 가정한 가격조건 사건연구입니다. 당시 매크로·뉴스·비중을 포함한 실전판정 검증은 저장된 실전 로그를 사용합니다."
+        "다음 봉 시가에 진입해 5·20·60번째 거래일 종가로 평가합니다. 손절·익절 체결, 비용, 당시 시장방어·매크로·뉴스·계좌 상태는 재현하지 않습니다."
     )
     c1, c2, c3 = st.columns([2.0, 0.9, 0.9])
     with c1:
         selected_signals = st.multiselect(
-            "검증 신호",
+            "참고할 과거 가격조건",
             options,
             default=default,
             key=f"{key_prefix}_signals",
@@ -26046,7 +26049,7 @@ def render_inline_signal_validation_panel(
     key_prefix="inline_signal_validation",
     expanded=False,
 ):
-    with st.expander("🧪 이 신호 과거 검증", expanded=expanded):
+    with st.expander("🧪 가격조건 참고검증", expanded=expanded):
         render_signal_validation_controls(
             name=name,
             ticker=ticker,
@@ -26082,7 +26085,7 @@ def _summary_validation_asset_class(row):
 
 
 @timed_call("phase", "signal_validation_render")
-def render_summary_signal_validation_panel(summary_df, *, key_prefix, title="🧪 현재 표 신호 검증"):
+def render_summary_signal_validation_panel(summary_df, *, key_prefix, title="🧪 현재 표 · 가격조건 참고검증"):
     if summary_df is None or summary_df.empty or "티커" not in summary_df.columns:
         return
     base = summary_df.copy()
@@ -26092,7 +26095,7 @@ def render_summary_signal_validation_panel(summary_df, *, key_prefix, title="�
         return
 
     with st.expander(title, expanded=False):
-        st.caption("오늘점검/전광판에서 나온 현재 판정을 선택해 과거 유사 신호 성과를 바로 확인합니다.")
+        st.caption("현재 판정 코드와 연결된 가격조건을 골라 과거 수익률 분포를 확인합니다.")
         labels = []
         for idx, row in base.iterrows():
             ticker = sanitize_ticker_value(row.get("티커", ""))
@@ -26133,7 +26136,7 @@ def render_summary_signal_validation_panel(summary_df, *, key_prefix, title="�
 # ════════════════════════════════════════════════════════════════════════════
 
 def render_signal_backtest_tab(holdings_table, watchlist_items):
-    st.subheader("신호 검증")
+    st.subheader("가격조건 참고검증")
     st.caption("과거 가격조건 충족 후 다음 봉 시가 진입 가정의 5/20/60거래일 수익률입니다. 실전판정 재현이나 매매 수익률은 아니며 비용·뉴스·매크로·비중은 미반영입니다. 간격 60봉 미만에서는 표본이 겹칩니다.")
 
     universe_df = build_signal_backtest_universe_v2(holdings_table, watchlist_items)
@@ -26167,7 +26170,7 @@ def render_signal_backtest_tab(holdings_table, watchlist_items):
             )
             selected_subset = universe_df[universe_df["label"].isin(selected_labels)].copy()
     with c2:
-        signal_type = st.selectbox("검증 신호", SIGNAL_BACKTEST_TYPES, key="signal_backtest_type")
+        signal_type = st.selectbox("참고할 과거 가격조건", SIGNAL_BACKTEST_TYPES, key="signal_backtest_type")
     with c3:
         period = st.selectbox("기간", ["1y", "2y", "5y"], index=1, key="signal_backtest_period")
 
@@ -34084,7 +34087,7 @@ if main_page == "dashboard":
         render_summary_signal_validation_panel(
             summary_df,
             key_prefix="dashboard_signal_validation",
-            title="🧪 전광판 신호 과거 검증",
+            title="🧪 전광판 · 가격조건 참고검증",
         )
 
 if main_page == "precision":
