@@ -137,4 +137,43 @@ def test_changed_ticker_resets_and_supported_proxy_is_explicit(controls):
     assert ui.session_state["fixed_signals"] == ["우량주 회복 후보"]
     assert ui.session_state["fixed_ready"] is False
     assert calls == []
-    assert any("원판정 전체 재현을 뜻하지 않습니다" in text for text in ui.captions)
+    assert any("가격조건 참고검증" in text for text in ui.captions)
+
+
+def test_unknown_price_proxy_does_not_fetch_or_guess(app_module, monkeypatch):
+    monkeypatch.setattr(app_module, "load_price_df", lambda *args: pytest.fail("unexpected fetch"))
+    events, prices, message = app_module.build_signal_backtest("TEST", "테스트", "us_stock", "미지원")
+    assert events.empty and prices.empty and "미지원" in message
+
+
+def test_supported_price_rules_keep_original_conditions_and_returns():
+    """Compare the six supported paths with their deployed parent, independent of labels."""
+    import ast
+    from pathlib import Path
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    parent = subprocess.check_output(["git", "show", "cd141193:app.py"], cwd=root, encoding="utf-8")
+
+    def supported_body(source, *, current):
+        fn = next(n for n in ast.parse(source).body if getattr(n, "name", "") == "build_signal_backtest")
+        if current:
+            assert ast.unparse(fn.body[0].test) == "signal_type not in SIGNAL_BACKTEST_TYPES"
+            fn.body.pop(0)
+        branch = next(n for n in fn.body if isinstance(n, ast.If)
+                      and ast.unparse(n.test) == "signal_type == '신규대장 후보'")
+        for _ in range(5):
+            branch = branch.orelse[0]
+        assert ast.unparse(branch.test) == "signal_type == '구조훼손 경고'"
+        # Ignore only the fallback reached by none of the supported six.
+        branch.orelse = []
+        return ast.dump(fn)
+
+    assert supported_body((root / "app.py").read_text(encoding="utf-8-sig"), current=True) == supported_body(parent, current=False)
+
+
+def test_price_study_view_names_the_actual_return_measure(app_module):
+    source = pd.DataFrame([{"검증신호": "S급 눌림목", "검증적중률": 50., "20일승률": 50.}])
+    result = app_module.format_signal_validation_summary_for_display(source)
+    assert "가격조건 참고검증" in result and "20일 양의 수익률 비율" in result
+    assert "검증적중률" in source and "20일승률" in source

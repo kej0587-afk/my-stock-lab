@@ -65,6 +65,8 @@ def compiled_section(source):
     # Keep the retained renderer, values, row ordering, CSV bytes and callbacks;
     # amend only its explicitly superseded column positions.
     for node in ast.walk(fn):
+        if isinstance(node, ast.Constant) and node.value == "🧪 오늘점검 신호 과거 검증":
+            node.value = "🧪 오늘점검 · 가격조건 참고검증"
         if (isinstance(node, ast.Assign) and isinstance(node.value, ast.List)
                 and any(isinstance(t, ast.Name) and t.id == "show_cols" for t in node.targets)):
             names = [item.value for item in node.value.elts]

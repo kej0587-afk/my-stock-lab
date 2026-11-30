@@ -118,6 +118,10 @@ LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict",
                   "calc_scores_and_decision", "get_precision_build_info",
                   "_build_cluster_list", "_cluster_number", "_index_cluster_members", "_build_cluster_row",
+                  # Price event study and its display are checked by test_signal_validation_mapping.
+                  "build_signal_backtest", "format_signal_validation_summary_for_display",
+                  "render_signal_validation_controls", "render_inline_signal_validation_panel",
+                  "render_summary_signal_validation_panel", "render_signal_backtest_tab",
                   *STAGES, *OUTCOME_HELPERS}
 
 
