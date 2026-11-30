@@ -12,7 +12,7 @@ Independent phases: uptrend phase = run of regime-up sessions; pullback episode 
 or above that signal's 20-day reference, or the regime ends.
 History = 2015-12-17 ~ 2026-11-27 (Naver snapshot + scaled Yahoo prefix); signals after 2026-11-27 are "new".
 
-  python scripts/mock_kr_pullback_ledger.py            # snapshot + fresh Yahoo .KS completed KRX sessions
+  python scripts/mock_kr_pullback_ledger.py            # snapshot + Naver completed KRX sessions
   python scripts/mock_kr_pullback_ledger.py --offline  # snapshot only
 A failed fetch, a missing completed session or a revised overlap exits with an error and writes nothing
 (never "신규 신호 0건"). Re-running on the same data rewrites identical files.
@@ -21,7 +21,7 @@ A failed fetch, a missing completed session or a revised overlap exits with an e
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import hashlib
 import json
 import math
@@ -35,6 +35,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import research_kr_leveraged as kr  # noqa: E402
 import short_term_products_engine as eng  # noqa: E402
+from mock_stock_ledgers import completed_sessions, fetch_naver  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs/research/kosdaq150_pullback_forward"
@@ -61,21 +62,18 @@ def _check_fresh(snapshot: pd.DataFrame, fresh: pd.DataFrame, name: str) -> pd.D
 
 def fetch_fresh(sym: str, now) -> pd.DataFrame:
     """Completed XKRX sessions only (close + 1h); a missing completed session aborts and nothing is written."""
-    import exchange_calendars as xc
-    import yfinance as yf
-    data = yf.Ticker(sym).history(start="2026-10-01", interval="1d", auto_adjust=False, back_adjust=False,
-                                  repair=False, actions=True, prepost=False, timeout=30)
-    if data is None or data.empty:
-        raise SystemExit(f"{sym}: Yahoo returned no data")
-    data.index = data.index.tz_convert("Asia/Seoul").tz_localize(None).normalize()
-    sch = xc.get_calendar("XKRX").schedule.loc["2026-10-01":str(pd.Timestamp(now).date())]
-    done = sch.loc[sch["close"] + timedelta(hours=1) <= pd.Timestamp(now)].index
-    done = done.difference(pd.DatetimeIndex(sorted(kr.CALENDAR_NOT_TRADED)))
-    data = data.loc[data.index.isin(done), ["Open", "High", "Low", "Close", "Volume"]].astype(float)
+    done = completed_sessions("kr", "2026-10-01", now)
+    raw = fetch_naver(sym.removesuffix(".KS"), count=len(done) + 5)
+    completed = raw.loc[raw.index.isin(done)].sort_index()
+    if completed.index.has_duplicates or completed["Halt"].any():
+        raise SystemExit(f"{sym}: duplicate or halted Naver session; not recorded")
+    data = completed[["Open", "High", "Low", "Close", "Volume"]].copy()
     missing = done.difference(data.index)
     if len(missing):
         raise SystemExit(f"{sym}: missing completed sessions, not filled: {[str(d.date()) for d in missing]}")
-    if (data[["Open", "High", "Low", "Close"]] <= 0).any().any() or data.isna().any().any():
+    if (not np.isfinite(data.to_numpy()).all() or (data <= 0).any().any()
+            or (data.High < data[["Open", "Low", "Close"]].max(axis=1)).any()
+            or (data.Low > data[["Open", "Close"]].min(axis=1)).any()):
         raise SystemExit(f"{sym}: invalid OHLC on a completed session; not recorded")
     data["Dividends"] = 0.0
     return data
@@ -269,7 +267,7 @@ def run(offline: bool, now=None, out: Path = OUT) -> dict:
         "stop_note": "사전 확정 규칙에 손절 없음 · 최대 5세션 시간 청산 · 국내 시가 갭 위험(최악 시가 갭 −13.0%) 그대로 노출",
         "comparisons": "같은 시장 국면(상승추세)의 매일 임의 매수(같은 청산·잠금 없음) / 현금 보유 0%",
         "independent_phases": "상승 국면 = 연속된 상승추세 세션 구간, 눌림 국면 = 신호부터 종가가 그 신호의 20일 기준가 이상으로 회복하거나 상승추세가 끝날 때까지",
-        "data": "네이버 일봉 스냅숏(2014-09 이후, 사용자 PC 수집) + 그 이전 Yahoo, 이후 신규 세션은 Yahoo .KS 완료 세션만",
+        "data": "네이버 일봉 스냅숏(2014-09 이후, 사용자 PC 수집) + 그 이전 Yahoo, 이후 신규 세션은 네이버 정규장 일봉만",
         "history_window": [str(frame.index[0].date()), str(LAST_SESSION_BEFORE.date())], **info,
         "last_completed_bar": str(frame.index[-1].date()), "rows": n,
         "prices_sha256": hashlib.sha256(raw.encode()).hexdigest(),

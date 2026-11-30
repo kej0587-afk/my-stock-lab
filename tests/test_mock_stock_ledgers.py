@@ -43,9 +43,17 @@ def _snapshot_fetcher(market, broken=()):
 
 
 def test_one_stock_failure_is_isolated_and_reported(tmp_path):
+    # Previously confirmed rows for a failed symbol survive the next partial run.
+    saved = pd.DataFrame([{"symbol": "AAPL", "signal_date": "2026-11-30", "status": "pending_entry"}],
+                         columns=ml.COLUMNS).fillna("")
+    ledger = tmp_path / "ledger.csv"
+    saved.to_csv(ledger, index=False)
     m = ml.run("us", offline=False, now=NOW, out=tmp_path, fetchers={"price": _snapshot_fetcher("us", broken={"AAPL"})})
     assert "AAPL" in m["update_failed"] and "갱신 실패" in m["summary"]
     assert m["history"]["closed"] == 2376          # AAPL keeps its snapshot rows
+    assert m["new_signals"] is None and "미확인" in m["summary"]
+    assert "신규 신호 0건" not in m["summary"] and m["new_period"] == m["summary"]
+    pd.testing.assert_frame_equal(pd.read_csv(ledger, dtype=str, keep_default_na=False), saved)
 
 
 def test_market_or_total_failure_writes_nothing(tmp_path):
