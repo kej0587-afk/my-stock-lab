@@ -89,7 +89,8 @@ def current():
         if isinstance(n, ast.ImportFrom) and n.module in {
                 "stock_lab_core.decision_followup", "stock_lab_core.decision_context"}:
             exec(compile(ast.Module(body=[n], type_ignores=[]), "<followup-import>", "exec"), env)
-    return function(source), env
+    from tests.decision_observation_ast_contract import before_coordinator
+    return before_coordinator(function(source)), env
 
 
 BRANCHES = [
