@@ -372,7 +372,10 @@ from stock_lab_core.decision_policies import (
 )
 from stock_lab_core.decision_priority import select_portfolio_priority_decision
 from stock_lab_core.decision_followup import select_portfolio_followup_decision
-from stock_lab_core.decision_inputs import prepare_decision_price_inputs, prepare_decision_technical_inputs
+from stock_lab_core.decision_inputs import (
+    normalize_decision_identity, prepare_decision_runtime_context,
+    prepare_decision_price_inputs, prepare_decision_technical_inputs,
+)
 # Same report 20-minute/session contract for Today, demo and precision preparation.
 # Unknown/manual scalars retain their policy; known stale observations use source history.
 from stock_lab_core.decision_quote_eligibility import prepare_eligible_live_context as apply_live_price_with_indicators
@@ -16598,20 +16601,14 @@ def calc_scores_and_decision(name, ticker, is_etf, asset_class, df, my_price, ha
                              _macro_penalty=None, _final_macro_risk=None, _total_eval=None,
                              _cash_available=None, _reserve_available=None,
                              live_price: float = 0.0, _live_indicator_context=None, _observation_sink=None):
-    # 글로벌 매크로 값을 명시적 파라미터로 주입 가능 (미전달 시 모듈 전역 변수 사용)
-    _mp, _fmr, _te = resolve_decision_runtime_inputs(_macro_penalty, _final_macro_risk, _total_eval)
-    # A-6 (2026-11-25): missing macro is neither risk nor normal. The stock decision runs without
-    # macro effect (no penalty, macro conditions neutral) and the execution gate shows DATA_CHECK.
-    macro_risk_observed = _fmr
-    macro_missing_components = ()
-    if not finite_num(_fmr):
-        macro_missing_components = current_macro_missing_components()
-        _fmr, _mp = 0.0, 0.0
-    ticker = sanitize_ticker_value(ticker)
-    name = sanitize_asset_name(name, ticker)
-    if is_known_individual_stock_ticker(ticker):
-        is_etf = False
-        asset_class = normalize_individual_stock_asset_class(ticker, asset_class)
+    _mp, _fmr, _te, macro_risk_observed, macro_missing_components = prepare_decision_runtime_context(
+        _macro_penalty, _final_macro_risk, _total_eval,
+        resolve_decision_runtime_inputs=resolve_decision_runtime_inputs,
+        current_macro_missing_components=current_macro_missing_components,
+    )
+    name, ticker, is_etf, asset_class = normalize_decision_identity(
+        name, ticker, is_etf, asset_class, sanitize_asset_name=sanitize_asset_name,
+    )
 
     price_inputs = prepare_decision_price_inputs(
         df, ticker, live_price, build_indicators=build_indicators,

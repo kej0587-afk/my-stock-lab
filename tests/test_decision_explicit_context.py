@@ -261,16 +261,64 @@ def test_hard_blocks_win_over_a_buy_signal_in_both_engines(app_module, monkeypat
         assert result["macro_data_status"] == "missing"
 
 
-def test_only_the_engine_tail_changed_and_decision_modules_are_untouched():
-    """V5: decision modules, codes and thresholds are byte-identical to BASE; in app.py only the
-    engine tail (context literal + its two uses) differs once the S1 normalizer undoes it."""
+def test_engine_wiring_restores_to_base_and_policy_modules_are_untouched():
+    """V5: inline the reviewed wiring and compare the entire engine to the original."""
     from tests.decision_observation_ast_contract import before_explicit_context
     changed = subprocess.check_output(["git", "diff", "--name-only", BASE, "--", "stock_lab_core/decision_*.py",
                                        "stock_lab_core/market_guard_observation.py"],
                                       cwd=ROOT, encoding="utf-8").split()
-    assert not [p for p in changed if p != "stock_lab_core/decision_context.py"], changed
+    assert set(changed) <= {"stock_lab_core/decision_context.py", "stock_lab_core/decision_inputs.py"}
     old, new = _node(_base_source_text()), before_explicit_context(_node(_function_text()))
     assert ast.dump(old) == ast.dump(new)
+
+
+def test_only_stage_zero_helpers_and_their_pure_imports_added_to_decision_inputs(app_module):
+    from stock_lab_core import decision_inputs
+
+    path = "stock_lab_core/decision_inputs.py"
+    old = ast.parse(subprocess.check_output(["git", "show", BASE + ":" + path], cwd=ROOT, encoding="utf-8"))
+    current = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+    additions = {"prepare_decision_runtime_context", "normalize_decision_identity"}
+    assert additions <= {getattr(n, "name", None) for n in current.body}
+    current.body = [n for n in current.body if not (isinstance(n, ast.FunctionDef) and n.name in additions)]
+    pure = {"is_known_individual_stock_ticker", "normalize_individual_stock_asset_class", "sanitize_ticker_value"}
+    for name in pure | {"finite_num"}:
+        assert getattr(decision_inputs, name) is getattr(app_module, name)
+    for stmt in list(current.body):
+        if isinstance(stmt, ast.ImportFrom) and stmt.module in ("stock_lab_core.asset_classifier", "stock_lab_core.formatters"):
+            stmt.names = [alias for alias in stmt.names if alias.name not in pure]
+            if not stmt.names:
+                current.body.remove(stmt)
+    assert ast.dump(current) == ast.dump(old)
+
+
+@pytest.mark.parametrize("stop_at", ["resolve_decision_runtime_inputs", "current_macro_missing_components",
+                                     "sanitize_asset_name", "prepare_decision_price_inputs"])
+def test_runtime_and_identity_keep_read_order_and_propagate_exceptions(app_module, monkeypatch, stop_at):
+    calls = []
+
+    def tracked(name, result):
+        def call(*args, **kwargs):
+            calls.append((name, args))
+            if name == stop_at:
+                raise LookupError(name)
+            return result
+        return call
+
+    reads = {"resolve_decision_runtime_inputs": (1.0, float("nan"), 0.0),
+             "current_macro_missing_components": ("credit",), "sanitize_asset_name": "테스트",
+             "prepare_decision_price_inputs": None}
+    for name, result in reads.items():
+        monkeypatch.setattr(app_module, name, tracked(name, result))
+    args = ("표시명", " aapl ", True, "us_etf", None, 0, False, 3)
+    with pytest.raises(LookupError, match=stop_at):
+        frozen_engine(app_module)(*args)
+    expected = list(calls)
+    calls.clear()
+    with pytest.raises(LookupError, match=stop_at):
+        app_module.calc_scores_and_decision(*args)
+    assert calls == expected
+    assert [name for name, _ in calls] == list(reads)[:list(reads).index(stop_at) + 1]
 
 
 @lru_cache

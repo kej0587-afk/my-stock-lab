@@ -1,5 +1,32 @@
 """Remove only the opt-in, read-only branch trace from historical engine contracts."""
 import ast
+import inspect
+
+
+def before_runtime_and_identity(fn):
+    """Inline the actual S3 helper bodies after checking parameter binding and returned names."""
+    from stock_lab_core import decision_inputs
+
+    names = ("prepare_decision_runtime_context", "normalize_decision_identity")
+    expanded, seen = [], []
+    for stmt in fn.body:
+        call = stmt.value if isinstance(stmt, ast.Assign) else None
+        name = getattr(call.func, "id", None) if isinstance(call, ast.Call) else None
+        if name not in names:
+            expanded.append(stmt)
+            continue
+        helper = ast.parse(inspect.getsource(getattr(decision_inputs, name))).body[0]
+        assert [ast.unparse(a) for a in call.args] == [a.arg for a in helper.args.args]
+        assert [k.arg for k in call.keywords] == [a.arg for a in helper.args.kwonlyargs]
+        assert all(ast.unparse(k.value) == k.arg for k in call.keywords)
+        assert len(stmt.targets) == 1 and isinstance(helper.body[-1], ast.Return)
+        assert ast.unparse(stmt.targets[0]) == ast.unparse(helper.body[-1].value)
+        assert ast.get_docstring(helper) is not None
+        expanded.extend(helper.body[1:-1])
+        seen.append(name)
+    assert not seen or tuple(seen) == names
+    fn.body = expanded
+    return fn
 
 
 def before_branch_arguments(fn):
@@ -57,7 +84,7 @@ def before_explicit_context(fn):
     """
     if not isinstance(fn, ast.FunctionDef) or fn.name != "calc_scores_and_decision":
         return fn
-    fn = before_branch_arguments(fn)
+    fn = before_branch_arguments(before_runtime_and_identity(fn))
     kept = []
     for node in fn.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)

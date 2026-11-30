@@ -4,6 +4,7 @@ Provider-dependent callbacks stay explicit; these helpers do not fetch extra dat
 or cache results across calculations.
 """
 
+from stock_lab_core.asset_classifier import is_known_individual_stock_ticker, normalize_individual_stock_asset_class
 from stock_lab_core.decision_engine import (
     build_day_return_context,
     build_return_window_context,
@@ -12,12 +13,38 @@ from stock_lab_core.decision_engine import (
     get_source_close_values,
     resolve_current_price_for_decision,
 )
-from stock_lab_core.formatters import finite_num
+from stock_lab_core.formatters import finite_num, sanitize_ticker_value
 from stock_lab_core.decision_quote_eligibility import prepare_decision_quote_context
 from stock_lab_core.report_build import register_loaded_source
 from stock_lab_core.ta_engine import get_macd_state, get_sqz_status, get_trend
 
 register_loaded_source(__name__, __file__)
+
+
+def prepare_decision_runtime_context(
+    _macro_penalty, _final_macro_risk, _total_eval, *, resolve_decision_runtime_inputs, current_macro_missing_components,
+):
+    """Read the existing app defaults and retain the observed macro risk before neutralizing a missing value."""
+    # 글로벌 매크로 값을 명시적 파라미터로 주입 가능 (미전달 시 모듈 전역 변수 사용)
+    _mp, _fmr, _te = resolve_decision_runtime_inputs(_macro_penalty, _final_macro_risk, _total_eval)
+    # A-6 (2026-11-25): missing macro is neither risk nor normal. The stock decision runs without
+    # macro effect (no penalty, macro conditions neutral) and the execution gate shows DATA_CHECK.
+    macro_risk_observed = _fmr
+    macro_missing_components = ()
+    if not finite_num(_fmr):
+        macro_missing_components = current_macro_missing_components()
+        _fmr, _mp = 0.0, 0.0
+    return _mp, _fmr, _te, macro_risk_observed, macro_missing_components
+
+
+def normalize_decision_identity(name, ticker, is_etf, asset_class, *, sanitize_asset_name):
+    """Normalize the ticker before resolving its display name and correcting stale ETF metadata."""
+    ticker = sanitize_ticker_value(ticker)
+    name = sanitize_asset_name(name, ticker)
+    if is_known_individual_stock_ticker(ticker):
+        is_etf = False
+        asset_class = normalize_individual_stock_asset_class(ticker, asset_class)
+    return name, ticker, is_etf, asset_class
 
 
 def prepare_decision_price_inputs(
