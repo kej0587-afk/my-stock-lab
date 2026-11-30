@@ -187,7 +187,21 @@ def run(source, frame, *, masks=None, watch_items=None, ui=None):
         else:
             assert freeze(before) == freeze(after)
     assert ui.session_state == {"sentinel": "unchanged"}
-    return ui.log
+    # The compact projection has a separate field/value contract. Retain all legacy
+    # detail tables, CSV bytes, widget keys and callback order in this comparison.
+    import json
+    from stock_lab_core.compact_review import review_row
+    compact_columns = list(review_row({}))
+    comparable = []
+    for event, args, kwargs in ui.log:
+        if event == "expander" and args[0] in ("상세 분석 · 패턴·기술·재무·업종", "데이터 근거·고급 진단"):
+            continue
+        if event == "dataframe" and args[0][0] == "frame":
+            columns = json.loads(args[0][1])["columns"]
+            if columns == compact_columns:
+                continue
+        comparable.append((event, args, kwargs))
+    return comparable
 
 
 @pytest.mark.parametrize("kind", ["normal", "empty", "minimal", "no_ticker", "states", "noncontiguous",
@@ -449,8 +463,12 @@ exec(compiled_section(source), globals())
         assert [t.label for t in old.tabs] == [t.label for t in new.tabs]
         assert len(new.tabs) == 12
         assert [c.value for c in old.caption] == [c.value for c in new.caption]
-        assert len(old.dataframe) == len(new.dataframe) == (6 if sparse else 22)
-        for a, b in zip(old.dataframe, new.dataframe):
+        from stock_lab_core.compact_review import review_row
+        compact = [f for f in new.dataframe if list(f.value) == list(review_row({}))]
+        assert len(compact) == (3 if sparse else 11)
+        details = [f for f in new.dataframe if list(f.value) != list(review_row({}))]
+        assert len(old.dataframe) == len(details) == (6 if sparse else 22)
+        for a, b in zip(old.dataframe, details):
             pd.testing.assert_frame_equal(a.value, b.value, check_exact=True)
         assert len(old.get("download_button")) == len(new.get("download_button")) == (3 if sparse else 11)
         assert old.session_state["callback_order"] == new.session_state["callback_order"] == list(CALLBACKS)

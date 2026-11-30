@@ -31,6 +31,9 @@ DETAIL_COLUMNS = [
 ]
 
 
+AUDIT_COLUMNS = ('가격입력ID', '현재가관측UTC', 'ATR기준일', 'ATR가격봉수', '원자료봉상태', '현재가출처', '임시봉날짜의미', '현재가시각종류', '등락비교기준', '등락봉시간상태', '최신가비교기준', '분석경로', '보유확인', '선택유형', '점검결과출처', '점검입력맥락')
+
+
 def prepare_detail_view(summary_df):
     """Build presentation fields once per render without changing stored decisions."""
     view_df = summary_df.copy()
@@ -88,36 +91,45 @@ def _render_detail_table(st, view_df: pd.DataFrame, empty_msg: str, sort_low_fir
             st.caption(
                 f"애널목표Upside 없음 {int(missing_analyst_targets)}개: 국내 중소형/우선주/ETF는 목표가 소스가 비어 있을 수 있어 차트목표와 R/R을 우선 참고합니다."
             )
-    st.dataframe(
-        view_df[display_cols],
-        column_config={
-            "애널목표Upside": st.column_config.TextColumn("애널목표Upside", help="애널리스트 평균 목표가 기준 현재가 대비 상승여력입니다. R/R용 차트목표와 다른 값입니다. 데이터 없으면 — 표시"),
-            "목표가요약": st.column_config.TextColumn("목표가요약", help="애널 목표가, 상승여력, 참여수만 압축 표시합니다. 출처 URL/조회시각은 기본표에서 숨깁니다."),
-            "애널목표출처": st.column_config.TextColumn("애널목표출처", help="목표가를 제공한 데이터 소스입니다."),
-            "애널목표출처URL": st.column_config.LinkColumn("애널목표출처URL", display_text="원자료"),
-            "애널목표기준일": st.column_config.TextColumn("애널목표기준일", help="제공처가 명시한 목표가 기준일입니다. 기준일을 제공하지 않으면 비워 둡니다."),
-            "후보품질": st.column_config.TextColumn("기존 종합후보", help="기술·재무 혼합 순위입니다. 별도의 기업 품질 점수와 실행 게이트에 다시 합산하지 않습니다."),
-            "섹터분류출처": st.column_config.LinkColumn("섹터분류출처", display_text="분류 근거"),
-            "섹터RS변화": st.column_config.NumberColumn("섹터RS변화", format="%.2f%%", help="동일 거래일의 종목/벤치 가격비가 관측기간 동안 변한 비율입니다."),
-            "업사이드상태": st.column_config.TextColumn("업사이드상태", help="애널 목표가 업사이드 데이터의 사용 가능 상태입니다."),
-            "게이트상태": st.column_config.TextColumn("1차 게이트", help="종목 선별 결과입니다. 정밀관측소 최종 체크의 실행 허용과 구분합니다."),
-            "게이트근거": st.column_config.TextColumn("게이트근거", help="실행 후보에서 대기/방어로 내려간 직접 사유입니다."),
-            "현재실행안내": st.column_config.TextColumn("현재 실행 안내"),
-            "R/R": st.column_config.TextColumn("R/R", help="정밀관측소와 같은 2ATR 손절 기준의 현재가 손익비입니다. 일반 표에서는 Adj점수 다음 정렬 기준입니다."),
-            "R/R성격": st.column_config.TextColumn("R/R성격", help="차트 구조 고점 기준인지, 현재가+4ATR 투영 상단인지 구분합니다."),
-            "R/R출처": st.column_config.TextColumn("R/R출처", help="R/R 목표값을 산출한 기준입니다. 투영상단은 확정 목표가가 아닙니다."),
-            "섹터RS상태": st.column_config.TextColumn("섹터RS상태", help="섹터 RS가 강함/보통/약함인지, 또는 섹터 벤치 미매핑인지 보여줍니다."),
-            "돈흐름_판정": st.column_config.TextColumn("돈흐름_판정", help="돈흐름 후보판에서 같은 종목을 어떻게 보고 있는지입니다."),
-            "돈흐름_주의요인": st.column_config.TextColumn("돈흐름_주의요인", help="돈흐름 후보판의 과열, 내부확산, 약한축 등 주의 사유입니다."),
-            "차트목표": st.column_config.TextColumn("차트목표", help="R/R 계산에 쓰는 차트 구조 목표가 또는 강세 시나리오 상단입니다. 애널리스트 목표가와 다를 수 있습니다."),
-            "손절가": st.column_config.TextColumn("손절가", help="R/R 계산에 쓰는 2ATR 기준 손절선입니다."),
-            "1차기준": st.column_config.TextColumn("1차기준", help="현재가 실행이 아니면 MA5/MA20/FVG/ATR 중 가장 가까운 1차 확인 가격입니다."),
-            "현재진입조건": st.column_config.TextColumn("현재 진입 조건"),
-            "부족액": st.column_config.TextColumn("부족액", help="목표비중 대비 남은 매수 필요액입니다. 실제 주문 전에는 정밀관측소에서 회차 금액을 다시 확인하세요."),
-        },
-        width='stretch',
-        hide_index=True,
-    )
+    from stock_lab_core.compact_review import review_row
+    compact = pd.DataFrame([review_row(row) for row in view_df.to_dict("records")], index=view_df.index)
+    st.dataframe(compact, width="stretch", hide_index=True)
+    audit_cols = [col for col in AUDIT_COLUMNS if col in view_df]
+    with st.expander("상세 분석 · 패턴·기술·재무·업종"):
+        st.dataframe(
+            view_df[[col for col in display_cols if col not in audit_cols]],
+            column_config={
+                "애널목표Upside": st.column_config.TextColumn("애널목표Upside", help="애널리스트 평균 목표가 기준 현재가 대비 상승여력입니다. R/R용 차트목표와 다른 값입니다. 데이터 없으면 — 표시"),
+                "목표가요약": st.column_config.TextColumn("목표가요약", help="애널 목표가, 상승여력, 참여수만 압축 표시합니다. 출처 URL/조회시각은 기본표에서 숨깁니다."),
+                "애널목표출처": st.column_config.TextColumn("애널목표출처", help="목표가를 제공한 데이터 소스입니다."),
+                "애널목표출처URL": st.column_config.LinkColumn("애널목표출처URL", display_text="원자료"),
+                "애널목표기준일": st.column_config.TextColumn("애널목표기준일", help="제공처가 명시한 목표가 기준일입니다. 기준일을 제공하지 않으면 비워 둡니다."),
+                "후보품질": st.column_config.TextColumn("기존 종합후보", help="기술·재무 혼합 순위입니다. 별도의 기업 품질 점수와 실행 게이트에 다시 합산하지 않습니다."),
+                "섹터분류출처": st.column_config.LinkColumn("섹터분류출처", display_text="분류 근거"),
+                "섹터RS변화": st.column_config.NumberColumn("섹터RS변화", format="%.2f%%", help="동일 거래일의 종목/벤치 가격비가 관측기간 동안 변한 비율입니다."),
+                "업사이드상태": st.column_config.TextColumn("업사이드상태", help="애널 목표가 업사이드 데이터의 사용 가능 상태입니다."),
+                "게이트상태": st.column_config.TextColumn("1차 게이트", help="종목 선별 결과입니다. 정밀관측소 최종 체크의 실행 허용과 구분합니다."),
+                "게이트근거": st.column_config.TextColumn("게이트근거", help="실행 후보에서 대기/방어로 내려간 직접 사유입니다."),
+                "현재실행안내": st.column_config.TextColumn("현재 실행 안내"),
+                "R/R": st.column_config.TextColumn("R/R", help="정밀관측소와 같은 2ATR 손절 기준의 현재가 손익비입니다. 일반 표에서는 Adj점수 다음 정렬 기준입니다."),
+                "R/R성격": st.column_config.TextColumn("R/R성격", help="차트 구조 고점 기준인지, 현재가+4ATR 투영 상단인지 구분합니다."),
+                "R/R출처": st.column_config.TextColumn("R/R출처", help="R/R 목표값을 산출한 기준입니다. 투영상단은 확정 목표가가 아닙니다."),
+                "섹터RS상태": st.column_config.TextColumn("섹터RS상태", help="섹터 RS가 강함/보통/약함인지, 또는 섹터 벤치 미매핑인지 보여줍니다."),
+                "돈흐름_판정": st.column_config.TextColumn("돈흐름_판정", help="돈흐름 후보판에서 같은 종목을 어떻게 보고 있는지입니다."),
+                "돈흐름_주의요인": st.column_config.TextColumn("돈흐름_주의요인", help="돈흐름 후보판의 과열, 내부확산, 약한축 등 주의 사유입니다."),
+                "차트목표": st.column_config.TextColumn("차트목표", help="R/R 계산에 쓰는 차트 구조 목표가 또는 강세 시나리오 상단입니다. 애널리스트 목표가와 다를 수 있습니다."),
+                "손절가": st.column_config.TextColumn("손절가", help="R/R 계산에 쓰는 2ATR 기준 손절선입니다."),
+                "1차기준": st.column_config.TextColumn("1차기준", help="현재가 실행이 아니면 MA5/MA20/FVG/ATR 중 가장 가까운 1차 확인 가격입니다."),
+                "현재진입조건": st.column_config.TextColumn("현재 진입 조건"),
+                "부족액": st.column_config.TextColumn("부족액", help="목표비중 대비 남은 매수 필요액입니다. 실제 주문 전에는 정밀관측소에서 회차 금액을 다시 확인하세요."),
+            },
+            width='stretch',
+            hide_index=True,
+        )
+    if audit_cols:
+        with st.expander("데이터 근거·고급 진단"):
+            identity = [col for col in ("종목명", "티커") if col in view_df]
+            st.dataframe(view_df[identity + audit_cols], width="stretch", hide_index=True)
     with st.expander("기술 원계획 · 실행 허용 아님"):
         raw_cols = [col for col in ("종목명", "티커", "실행메모", "1차조건") if col in view_df]
         st.dataframe(view_df[raw_cols], width='stretch', hide_index=True)

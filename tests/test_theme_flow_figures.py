@@ -137,7 +137,26 @@ def test_no_other_app_function_changed():
     loader = next(n for n in ast.parse(base_source()).body if getattr(n, "name", "") == "_load_sector_map")
     loader.body[1:] = ast.parse("from stock_lab_core.security_master import sector_benchmarks\nreturn dict(sector_benchmarks())").body
     expected[loader.name] = ast.dump(loader)
-    assert funcs(current_source()) == expected
+    # Restore only the reviewed demo layout changes; keep every calculation and
+    # widget in the rest of the historical renderer under its original AST check.
+    source = current_source()
+    demo = next(n for n in ast.parse(source).body if getattr(n, "name", "") == "render_public_demo_fast_shell")
+    old = ast.get_source_segment(source, demo)
+    normalized = old.replace(
+        '        st.subheader("정밀관측소")\n        precision_execution_slot = st.empty()\n        precision_facts_slot = st.empty()',
+        '        st.subheader("정밀관측소")',
+    ).replace('        with precision_execution_slot.container():', '        precision_execution_slot = st.empty()\n        with precision_execution_slot.container():', 1)
+    helpers = '''        from stock_lab_core.compact_review import render_precision_summary
+        from stock_lab_core.decision_governance import role_rows
+        precision_quality = role_rows(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf=is_etf)[0]["평가"]
+        with st.expander("후보·기업품질·선별 게이트 상세"):
+            render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)'''
+    normalized = normalized.replace(helpers, '        render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)')
+    normalized = normalized.replace('''        with precision_facts_slot.container():
+            render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr,
+                                     is_etf=is_etf, quality=precision_quality)
+''', '')
+    assert funcs(source.replace(old, normalized)) == expected
 
 
 def _exec_frozen(stmts, **env):
