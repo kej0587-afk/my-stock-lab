@@ -97,7 +97,7 @@ def _frame(prices, damage):
 
 
 def _jsonable(value):
-    return json.loads(json.dumps(_to_jsonable(value), sort_keys=True, default=str, allow_nan=False))
+    return json.loads(json.dumps(_to_jsonable(value), default=str, allow_nan=False))
 
 
 def _outcome(engine, frame, live, kwargs):
@@ -130,7 +130,8 @@ def test_frozen_and_explicit_context_engines_agree_on_seeded_inputs(app_module, 
         if after[0] == "raise":
             raised += 1
             continue
-        assert list(after[1]) == list(before[1]), seed  # key order too
+        # Dict equality ignores insertion order, including inside the observation.
+        assert json.dumps(after[1:], ensure_ascii=False) == json.dumps(before[1:], ensure_ascii=False), seed
         codes.add(after[1]["decision_code"])
         captured += after[2].get("status") == "captured"
     assert captured > 850 and raised < 150  # very short (2-3 day) frames raise in both

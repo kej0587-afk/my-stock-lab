@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 from stock_lab_core import decision_engine, decision_smc
+from tests.decision_observation_ast_contract import before_staged_context
 from tests.decision_smc_reference import (
     ROOT, OUTPUTS, DEPENDENCIES, baseline, function, smc_block, restore_smc_for_ast, run_original,
 )
@@ -93,8 +94,8 @@ def test_dependency_failure_not_retried_or_hidden(app_module, failed):
 
 
 def test_only_assembly_extracted_with_same_expressions_and_wiring(app_module):
-    current = function((ROOT / "app.py").read_text(encoding="utf-8-sig"))
-    assert ast.dump(restore_weight_defaults(restore_smc_for_ast(current))) == ast.dump(baseline())
+    current = before_staged_context(function((ROOT / "app.py").read_text(encoding="utf-8-sig")))
+    assert ast.dump(restore_weight_defaults(restore_smc_for_ast(deepcopy(current)))) == ast.dump(baseline())
     helper = next(n for n in ast.parse(Path(decision_smc.__file__).read_text(encoding="utf8")).body
                   if isinstance(n, ast.FunctionDef))
     start, end = smc_block(baseline())
