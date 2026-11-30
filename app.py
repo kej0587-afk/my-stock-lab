@@ -382,7 +382,7 @@ from stock_lab_core.decision_quote_eligibility import prepare_eligible_live_cont
 from stock_lab_core.decision_signals import build_entry_signal_context
 from stock_lab_core.decision_finalization import finalize_decision_sizing
 from stock_lab_core.decision_context import (
-    FOLLOWUP_ARGUMENTS, FREE_MODE_ARGUMENTS, PRIORITY_ARGUMENTS, branch_arguments, checked_decision_context,
+    FOLLOWUP_ARGUMENTS, FREE_MODE_ARGUMENTS, PRIORITY_ARGUMENTS, add_stage_fields, branch_arguments, checked_decision_context,
 )
 # Read-only engine input capture (refactor parity): off unless STOCK_LAB_ENGINE_CAPTURE_DIR is set; when on,
 # Supabase writes are refused from here on and the engine is wrapped below, before the pages run.
@@ -16595,6 +16595,229 @@ def enforce_non_core_panic_scope_on_result(c, *, is_core_dca_allowed=False, is_e
     return out
 
 
+def _add_decision_price_context(ctx):
+    price_inputs = prepare_decision_price_inputs(
+        ctx["df"], ctx["ticker"], ctx["live_price"], build_indicators=build_indicators,
+        apply_live_price_with_indicators=apply_live_price_with_indicators,
+        _live_indicator_context=ctx["_live_indicator_context"],
+    )
+    add_stage_fields(ctx, price_inputs, (
+        "df", "last", "prev", "indicator_data_issue", "daily_close", "cur_p", "live_price_used", "ret_1m",
+        "ret_3m", "ret_6m", "regular_day_ret", "live_ref_ret", "day_ret", "day_ret_label", "live_gap_move",
+    ))
+    live_rebound_context = build_live_rebound_context(is_kr_listed(ctx["ticker"]))
+    add_stage_fields(ctx, live_rebound_context, (
+        "live_rebound_label", "live_rebound_holding_label", "live_rebound_note", "live_rebound_holding_note",
+    ))
+    price_history_context = build_price_history_context(ctx["df"], ctx["last"], ctx["cur_p"])
+    add_stage_fields(ctx, price_history_context, ("high_52w", "current_dd", "short_history",))
+
+
+def _add_decision_technical_context(ctx):
+    technical_inputs = prepare_decision_technical_inputs(
+        ctx["df"], ctx["last"], ctx["prev"], ctx["ticker"], ctx["asset_class"], get_rs_score=get_rs_score,
+        get_rs_slope=get_rs_slope, score_technical_components=score_technical_components,
+    )
+    add_stage_fields(ctx, technical_inputs, (
+        "trend", "macd_state", "rt_macd_label", "rsi_now", "mfi_now", "pct_b_now", "rs_label",
+        "rs_slope_val", "rs_slope_label", "rs_slope_s", "sqz_status", "rs_s", "mfi_s", "trend_s", "macd_s",
+        "sqz_s", "tech_total",
+    ))
+    tactical_price_context = build_tactical_price_context(ctx["df"], ctx["last"], ctx["cur_p"])
+    add_stage_fields(ctx, tactical_price_context, ("vol_ma20", "vol_ratio",))
+    ctx["last_volume"] = tactical_price_context.get("last_volume", np.nan)
+    ctx["vol_valid_count"] = tactical_price_context.get("vol_valid_count", 0)
+    add_stage_fields(ctx, tactical_price_context, (
+        "ma5_now", "ma20_now", "ma50_now", "ma120_now", "below_ma5", "below_ma20", "below_ma50",
+    ))
+    ctx["has_down_session_pressure"] = _has_down_session_pressure(
+        day_ret=ctx["day_ret"],
+        regular_day_ret=ctx["regular_day_ret"],
+        live_ref_ret=ctx["live_ref_ret"],
+        live_gap_move=ctx["live_gap_move"],
+        live_price_used=ctx["live_price_used"],
+    )
+    breakdown_risk_flags = build_breakdown_risk_flags(
+        is_etf=ctx["is_etf"],
+        live_price_used=ctx["live_price_used"],
+        live_gap_move=ctx["live_gap_move"],
+        day_ret=ctx["day_ret"],
+        vol_ratio=ctx["vol_ratio"],
+    )
+    add_stage_fields(ctx, breakdown_risk_flags, ("is_live_gap_shock", "is_single_day_breakdown",))
+
+
+def _add_decision_candidate_quality(ctx):
+    ctx["main_score"] = score_main_entry(ctx["trend"], ctx["macd_state"], ctx["rsi_now"], ctx["day_ret"], ctx["vol_ratio"])
+    # rs_slope_s(±1)는 adj_tech_score에만 반영 — grade 임계값 안정성 유지
+    ctx["adj_tech_score"] = (ctx["main_score"] + ctx["rs_s"] + ctx["mfi_s"] + ctx["rs_slope_s"]) - ctx["_mp"]
+
+    candidate_grade = classify_candidate_grade(ctx["is_etf"], ctx["tech_total"], ctx["fin_score"])
+    ctx["t_score"] = candidate_grade.t_score
+    ctx["grade"] = candidate_grade.grade
+
+    # 조직도 상태값 (additive) — 기존 dec/col 분기 로직은 변경하지 않음.
+    # safety_state: 안전관리자(tech_total) 상태. RED/YELLOW/GREEN.
+    # macro_state : 매크로/재난경보(final_macro_risk) 상태. STORM/CAUTION/NORMAL.
+    # 다음 단계에서 dec 분기를 이 상태값 기준으로 재배선할 예정.
+    ctx["safety_state"] = classify_safety_state(ctx["tech_total"])
+    ctx["macro_state"] = classify_macro_state(ctx["macro_risk_observed"])
+
+
+def _add_decision_market_structure(ctx):
+    levels = get_recent_levels(ctx["df"])
+
+    rr_context = build_rr_context(ctx["df"], ctx["cur_p"], levels)
+    add_stage_fields(ctx, rr_context, (
+        "_atr", "rr_stop_atr", "rr_risk_atr", "rr_tp1_price", "rr_tp2_price", "rr_tp3_price",
+        "rr_target_price", "rr_target_source", "rr_target_is_projection", "rr_stop_source", "rr_reward",
+        "rr_ratio",
+    ))
+
+    # Feature ④: 52주 신고가 돌파 감지 — near_high 제외, 실제 돌파만 인정
+    _bk_info = detect_52w_breakout(ctx["df"])
+    ctx["is_52w_breakout"] = (
+        _bk_info["breakout"] and
+        ctx["rs_label"] == "🚀강함" and
+        ctx["day_ret"] > 0
+    )
+
+    # Feature ③: 섹터 머니플로우 상태
+    _bench_info = get_auto_benchmark_info(ctx["ticker"], ctx["name"], ctx["asset_class"], ctx["is_etf"])
+    ctx["sector_flow_state"] = get_sector_flow_state(_bench_info.get("sector_bench", ""))
+
+    (
+        smc_structure_labels, ctx["ext_structure"], ctx["int_structure"], ctx["int_event"], ctx["ext_event"],
+        ctx["liq_state"], ctx["fvg_info"], ctx["pd_zone"], ctx["smc_action"], ctx["smc_insight"],
+    ) = build_decision_smc_context(
+        df=ctx["df"], levels=levels, trend=ctx["trend"], rs_label=ctx["rs_label"], macd_state=ctx["macd_state"],
+        rsi_now=ctx["rsi_now"], mfi_now=ctx["mfi_now"], pct_b_now=ctx["pct_b_now"],
+        sqz_status=ctx["sqz_status"], rs_slope_label=ctx["rs_slope_label"],
+        build_smc_structure_labels=build_smc_structure_labels, detect_structure_event=detect_structure_event,
+        detect_liquidity_grab=detect_liquidity_grab, detect_recent_fvg=detect_recent_fvg,
+        get_pd_zone=get_pd_zone, summarize_smc_action=summarize_smc_action, build_smc_insight=build_smc_insight,
+    )
+
+
+def _add_decision_position_context(ctx):
+    ctx["position_context"] = build_position_management_context(
+        name=ctx["name"],
+        ticker=ctx["ticker"],
+        asset_class=ctx["asset_class"],
+        is_etf=ctx["is_etf"],
+        has_pos=ctx["has_pos"],
+        my_price=ctx["my_price"],
+        cur_p=ctx["cur_p"],
+        total_eval_value=ctx["_te"],
+        user_total_asset=ctx["user_total_asset"],
+        user_curr_w=ctx["user_curr_w"],
+        user_targ_w=ctx["user_targ_w"],
+        current_dd=ctx["current_dd"],
+        pct_b_now=ctx["pct_b_now"],
+        rsi_now=ctx["rsi_now"],
+        mfi_now=ctx["mfi_now"],
+        ma20_now=ctx["ma20_now"],
+        day_ret=ctx["day_ret"],
+        live_gap_move=ctx["live_gap_move"],
+        trend=ctx["trend"],
+        app_mode=ctx["app_mode"],
+        macro_risk_value=ctx["_fmr"],
+        adj_tech_score=ctx["adj_tech_score"],
+        has_down_session_pressure=ctx["has_down_session_pressure"],
+        below_ma5=ctx["below_ma5"],
+        cash_available_snapshot=ctx["_cash_available"],
+        reserve_available_snapshot=ctx["_reserve_available"],
+    )
+    add_stage_fields(ctx, ctx["position_context"], (
+        "eff_total", "curr_w", "targ_w", "buy_amount", "price_vs_avg", "weight_gap", "effective_bucket",
+        "is_core_etf", "is_zero_target_holding", "is_leveraged_or_inverse", "is_concentrated_etf",
+        "is_concentrated_upper_wait", "is_tdf_or_fund", "leveraged_drop_ret", "is_leveraged_daily_drop",
+        "is_leveraged_dca_candidate", "is_leveraged_dca_wait_high", "is_leveraged_dca_conditional",
+        "is_holding_upper_pullback_wait", "core_dca_context", "core_dca_rate", "is_core_dca_allowed",
+    ))
+
+
+def _add_decision_entry_signals(ctx):
+    entry_signal_context = build_entry_signal_context(
+        is_etf=ctx["is_etf"],
+        has_pos=ctx["has_pos"],
+        my_price=ctx["my_price"],
+        cur_p=ctx["cur_p"],
+        targ_w=ctx["targ_w"],
+        weight_gap=ctx["weight_gap"],
+        price_vs_avg=ctx["price_vs_avg"],
+        trend=ctx["trend"],
+        rs_label=ctx["rs_label"],
+        rs_slope_label=ctx["rs_slope_label"],
+        macd_state=ctx["macd_state"],
+        last_macd=ctx["last"]["MACD"],
+        prev_macd=ctx["prev"]["MACD"],
+        fin_score=ctx["fin_score"],
+        adj_tech_score=ctx["adj_tech_score"],
+        mfi_now=ctx["mfi_now"],
+        rsi_now=ctx["rsi_now"],
+        pct_b_now=ctx["pct_b_now"],
+        vol_ratio=ctx["vol_ratio"],
+        macro_risk_value=ctx["_fmr"],
+        current_dd=ctx["current_dd"],
+        ret_1m=ctx["ret_1m"],
+        ret_3m=ctx["ret_3m"],
+        ret_6m=ctx["ret_6m"],
+        short_history=ctx["short_history"],
+        is_single_day_breakdown=ctx["is_single_day_breakdown"],
+        ma20_now=ctx["ma20_now"],
+        ma50_now=ctx["ma50_now"],
+        ma120_now=ctx["ma120_now"],
+        ma5_raw=ctx["last"]["MA5"],
+        low_now=ctx["last"]["Low"],
+        below_ma20=ctx["below_ma20"],
+        below_ma50=ctx["below_ma50"],
+        day_ret=ctx["day_ret"],
+        fvg_info=ctx["fvg_info"],
+        is_leveraged_or_inverse=ctx["is_leveraged_or_inverse"],
+    )
+    add_stage_fields(ctx, entry_signal_context, (
+        "is_stock_add_on_strength", "is_early_entry", "is_breakout_extreme", "is_breakout_normal", "ma5_now",
+        "low_now", "is_leader_base", "ma5_gap", "is_ma5_pullback", "is_bullish_fvg_pullback",
+        "is_exception_not_chasing", "is_exception_entry", "is_macd_recovering", "is_rs_recovering",
+        "was_quality_drawdown_or_trend_damage", "is_quality_recovery_base", "is_quality_recovery_watch",
+        "is_quality_recovery_scout", "is_quality_recovery_candidate", "_rs_strong", "_is_leader_grade",
+        "_is_momentum_leader", "_ma50_damage", "_is_extreme_momentum", "_dd_threshold",
+        "_is_recovering_from_drop", "is_structure_damage_entry_risk", "is_clean_leader_entry",
+        "is_etf_accumulation_ok",
+    ))
+
+
+def _add_decision_damage_context(ctx):
+    structure_damage_context = build_structure_damage_context(
+        is_structure_damage_entry_risk=ctx["is_structure_damage_entry_risk"],
+        current_dd=ctx["current_dd"],
+        dd_threshold=ctx["_dd_threshold"],
+        ma50_damage=ctx["_ma50_damage"],
+        below_ma20=ctx["below_ma20"],
+        rs_strong=ctx["_rs_strong"],
+        rs_label=ctx["rs_label"],
+        is_single_day_breakdown=ctx["is_single_day_breakdown"],
+        is_extreme_momentum=ctx["_is_extreme_momentum"],
+        trend=ctx["trend"],
+        ret_1m=ctx["ret_1m"],
+        ret_3m=ctx["ret_3m"],
+        rsi_now=ctx["rsi_now"],
+        pct_b_now=ctx["pct_b_now"],
+        ma20_now=ctx["ma20_now"],
+        cur_p=ctx["cur_p"],
+        ma50_now=ctx["ma50_now"],
+        day_ret=ctx["day_ret"],
+        mfi_now=ctx["mfi_now"],
+    )
+    add_stage_fields(ctx, structure_damage_context, (
+        "_sd_reasons", "_true_structure_damage_reasons", "_drawdown_only_entry_risk",
+        "_single_day_only_entry_risk", "_sd_reasons_t", "_entry_risk_label", "_entry_risk_code",
+        "_holding_risk_label", "_holding_risk_code", "_is_recovered_drawdown_zone",
+        "is_capitulation_selloff",
+    ))
+
+
 @timed_call("decision")
 def calc_scores_and_decision(name, ticker, is_etf, asset_class, df, my_price, has_pos, fin_score,
                              is_free=False, app_mode="개인모드", user_total_asset=0.0, user_curr_w=None, user_targ_w=None,
@@ -16610,328 +16833,59 @@ def calc_scores_and_decision(name, ticker, is_etf, asset_class, df, my_price, ha
         name, ticker, is_etf, asset_class, sanitize_asset_name=sanitize_asset_name,
     )
 
-    price_inputs = prepare_decision_price_inputs(
-        df, ticker, live_price, build_indicators=build_indicators,
-        apply_live_price_with_indicators=apply_live_price_with_indicators,
-        _live_indicator_context=_live_indicator_context,
-    )
-    df = price_inputs["df"]
-    last = price_inputs["last"]
-    prev = price_inputs["prev"]
-    indicator_data_issue = price_inputs["indicator_data_issue"]
-    daily_close = price_inputs["daily_close"]
-    cur_p = price_inputs["cur_p"]
-    live_price_used = price_inputs["live_price_used"]
-    ret_1m = price_inputs["ret_1m"]
-    ret_3m = price_inputs["ret_3m"]
-    ret_6m = price_inputs["ret_6m"]
-    regular_day_ret = price_inputs["regular_day_ret"]
-    live_ref_ret = price_inputs["live_ref_ret"]
-    day_ret = price_inputs["day_ret"]
-    day_ret_label = price_inputs["day_ret_label"]
-    live_gap_move = price_inputs["live_gap_move"]
-    live_rebound_context = build_live_rebound_context(is_kr_listed(ticker))
-    live_rebound_label = live_rebound_context["live_rebound_label"]
-    live_rebound_holding_label = live_rebound_context["live_rebound_holding_label"]
-    live_rebound_note = live_rebound_context["live_rebound_note"]
-    live_rebound_holding_note = live_rebound_context["live_rebound_holding_note"]
-    price_history_context = build_price_history_context(df, last, cur_p)
-    high_52w = price_history_context["high_52w"]
-    current_dd = price_history_context["current_dd"]
-    short_history = price_history_context["short_history"]
-    technical_inputs = prepare_decision_technical_inputs(
-        df, last, prev, ticker, asset_class, get_rs_score=get_rs_score,
-        get_rs_slope=get_rs_slope, score_technical_components=score_technical_components,
-    )
-    trend = technical_inputs["trend"]
-    macd_state = technical_inputs["macd_state"]
-    rt_macd_label = technical_inputs["rt_macd_label"]
-    rsi_now = technical_inputs["rsi_now"]
-    mfi_now = technical_inputs["mfi_now"]
-    pct_b_now = technical_inputs["pct_b_now"]
-    rs_label = technical_inputs["rs_label"]
-    rs_slope_val = technical_inputs["rs_slope_val"]
-    rs_slope_label = technical_inputs["rs_slope_label"]
-    rs_slope_s = technical_inputs["rs_slope_s"]
-    sqz_status = technical_inputs["sqz_status"]
-    rs_s = technical_inputs["rs_s"]
-    mfi_s = technical_inputs["mfi_s"]
-    trend_s = technical_inputs["trend_s"]
-    macd_s = technical_inputs["macd_s"]
-    sqz_s = technical_inputs["sqz_s"]
-    tech_total = technical_inputs["tech_total"]
-    tactical_price_context = build_tactical_price_context(df, last, cur_p)
-    vol_ma20 = tactical_price_context["vol_ma20"]
-    vol_ratio = tactical_price_context["vol_ratio"]
-    last_volume = tactical_price_context.get("last_volume", np.nan)
-    vol_valid_count = tactical_price_context.get("vol_valid_count", 0)
-    ma5_now = tactical_price_context["ma5_now"]
-    ma20_now = tactical_price_context["ma20_now"]
-    ma50_now = tactical_price_context["ma50_now"]
-    ma120_now = tactical_price_context["ma120_now"]
-    below_ma5 = tactical_price_context["below_ma5"]
-    below_ma20 = tactical_price_context["below_ma20"]
-    below_ma50 = tactical_price_context["below_ma50"]
-    has_down_session_pressure = _has_down_session_pressure(
-        day_ret=day_ret,
-        regular_day_ret=regular_day_ret,
-        live_ref_ret=live_ref_ret,
-        live_gap_move=live_gap_move,
-        live_price_used=live_price_used,
-    )
-    breakdown_risk_flags = build_breakdown_risk_flags(
-        is_etf=is_etf,
-        live_price_used=live_price_used,
-        live_gap_move=live_gap_move,
-        day_ret=day_ret,
-        vol_ratio=vol_ratio,
-    )
-    is_live_gap_shock = breakdown_risk_flags["is_live_gap_shock"]
-    is_single_day_breakdown = breakdown_risk_flags["is_single_day_breakdown"]
-
-    main_score = score_main_entry(trend, macd_state, rsi_now, day_ret, vol_ratio)
-    # rs_slope_s(±1)는 adj_tech_score에만 반영 — grade 임계값 안정성 유지
-    adj_tech_score = (main_score + rs_s + mfi_s + rs_slope_s) - _mp
-
-    candidate_grade = classify_candidate_grade(is_etf, tech_total, fin_score)
-    t_score = candidate_grade.t_score
-    grade = candidate_grade.grade
-
-    # 조직도 상태값 (additive) — 기존 dec/col 분기 로직은 변경하지 않음.
-    # safety_state: 안전관리자(tech_total) 상태. RED/YELLOW/GREEN.
-    # macro_state : 매크로/재난경보(final_macro_risk) 상태. STORM/CAUTION/NORMAL.
-    # 다음 단계에서 dec 분기를 이 상태값 기준으로 재배선할 예정.
-    safety_state = classify_safety_state(tech_total)
-    macro_state = classify_macro_state(macro_risk_observed)
-
-    levels = get_recent_levels(df)
-
-    rr_context = build_rr_context(df, cur_p, levels)
-    _atr = rr_context["_atr"]
-    rr_stop_atr = rr_context["rr_stop_atr"]
-    rr_risk_atr = rr_context["rr_risk_atr"]
-    rr_tp1_price = rr_context["rr_tp1_price"]
-    rr_tp2_price = rr_context["rr_tp2_price"]
-    rr_tp3_price = rr_context["rr_tp3_price"]
-    rr_target_price = rr_context["rr_target_price"]
-    rr_target_source = rr_context["rr_target_source"]
-    rr_target_is_projection = rr_context["rr_target_is_projection"]
-    rr_stop_source = rr_context["rr_stop_source"]
-    rr_reward = rr_context["rr_reward"]
-    rr_ratio = rr_context["rr_ratio"]
-
-    # Feature ④: 52주 신고가 돌파 감지 — near_high 제외, 실제 돌파만 인정
-    _bk_info = detect_52w_breakout(df)
-    is_52w_breakout = (
-        _bk_info["breakout"] and
-        rs_label == "🚀강함" and
-        day_ret > 0
-    )
-
-    # Feature ③: 섹터 머니플로우 상태
-    _bench_info = get_auto_benchmark_info(ticker, name, asset_class, is_etf)
-    sector_flow_state = get_sector_flow_state(_bench_info.get("sector_bench", ""))
-
-    (smc_structure_labels, ext_structure, int_structure, int_event, ext_event,
-     liq_state, fvg_info, pd_zone, smc_action, smc_insight) = build_decision_smc_context(
-        df=df, levels=levels, trend=trend, rs_label=rs_label, macd_state=macd_state,
-        rsi_now=rsi_now, mfi_now=mfi_now, pct_b_now=pct_b_now,
-        sqz_status=sqz_status, rs_slope_label=rs_slope_label,
-        build_smc_structure_labels=build_smc_structure_labels, detect_structure_event=detect_structure_event,
-        detect_liquidity_grab=detect_liquidity_grab, detect_recent_fvg=detect_recent_fvg,
-        get_pd_zone=get_pd_zone, summarize_smc_action=summarize_smc_action, build_smc_insight=build_smc_insight,
-    )
-
-    position_context = build_position_management_context(
-        name=name,
-        ticker=ticker,
-        asset_class=asset_class,
-        is_etf=is_etf,
-        has_pos=has_pos,
-        my_price=my_price,
-        cur_p=cur_p,
-        total_eval_value=_te,
-        user_total_asset=user_total_asset,
-        user_curr_w=user_curr_w,
-        user_targ_w=user_targ_w,
-        current_dd=current_dd,
-        pct_b_now=pct_b_now,
-        rsi_now=rsi_now,
-        mfi_now=mfi_now,
-        ma20_now=ma20_now,
-        day_ret=day_ret,
-        live_gap_move=live_gap_move,
-        trend=trend,
-        app_mode=app_mode,
-        macro_risk_value=_fmr,
-        adj_tech_score=adj_tech_score,
-        has_down_session_pressure=has_down_session_pressure,
-        below_ma5=below_ma5,
-        cash_available_snapshot=_cash_available,
-        reserve_available_snapshot=_reserve_available,
-    )
-    eff_total = position_context["eff_total"]
-    curr_w = position_context["curr_w"]
-    targ_w = position_context["targ_w"]
-    buy_amount = position_context["buy_amount"]
-    price_vs_avg = position_context["price_vs_avg"]
-    weight_gap = position_context["weight_gap"]
-    effective_bucket = position_context["effective_bucket"]
-    is_core_etf = position_context["is_core_etf"]
-    is_zero_target_holding = position_context["is_zero_target_holding"]
-    is_leveraged_or_inverse = position_context["is_leveraged_or_inverse"]
-    is_concentrated_etf = position_context["is_concentrated_etf"]
-    is_concentrated_upper_wait = position_context["is_concentrated_upper_wait"]
-    is_tdf_or_fund = position_context["is_tdf_or_fund"]
-    leveraged_drop_ret = position_context["leveraged_drop_ret"]
-    is_leveraged_daily_drop = position_context["is_leveraged_daily_drop"]
-    is_leveraged_dca_candidate = position_context["is_leveraged_dca_candidate"]
-    is_leveraged_dca_wait_high = position_context["is_leveraged_dca_wait_high"]
-    is_leveraged_dca_conditional = position_context["is_leveraged_dca_conditional"]
-    is_holding_upper_pullback_wait = position_context["is_holding_upper_pullback_wait"]
-    core_dca_context = position_context["core_dca_context"]
-    core_dca_rate = position_context["core_dca_rate"]
-    is_core_dca_allowed = position_context["is_core_dca_allowed"]
-
-    entry_signal_context = build_entry_signal_context(
-        is_etf=is_etf,
-        has_pos=has_pos,
-        my_price=my_price,
-        cur_p=cur_p,
-        targ_w=targ_w,
-        weight_gap=weight_gap,
-        price_vs_avg=price_vs_avg,
-        trend=trend,
-        rs_label=rs_label,
-        rs_slope_label=rs_slope_label,
-        macd_state=macd_state,
-        last_macd=last["MACD"],
-        prev_macd=prev["MACD"],
-        fin_score=fin_score,
-        adj_tech_score=adj_tech_score,
-        mfi_now=mfi_now,
-        rsi_now=rsi_now,
-        pct_b_now=pct_b_now,
-        vol_ratio=vol_ratio,
-        macro_risk_value=_fmr,
-        current_dd=current_dd,
-        ret_1m=ret_1m,
-        ret_3m=ret_3m,
-        ret_6m=ret_6m,
-        short_history=short_history,
-        is_single_day_breakdown=is_single_day_breakdown,
-        ma20_now=ma20_now,
-        ma50_now=ma50_now,
-        ma120_now=ma120_now,
-        ma5_raw=last["MA5"],
-        low_now=last["Low"],
-        below_ma20=below_ma20,
-        below_ma50=below_ma50,
-        day_ret=day_ret,
-        fvg_info=fvg_info,
-        is_leveraged_or_inverse=is_leveraged_or_inverse,
-    )
-    is_stock_add_on_strength = entry_signal_context["is_stock_add_on_strength"]
-    is_early_entry = entry_signal_context["is_early_entry"]
-    is_breakout_extreme = entry_signal_context["is_breakout_extreme"]
-    is_breakout_normal = entry_signal_context["is_breakout_normal"]
-    ma5_now = entry_signal_context["ma5_now"]
-    low_now = entry_signal_context["low_now"]
-    is_leader_base = entry_signal_context["is_leader_base"]
-    ma5_gap = entry_signal_context["ma5_gap"]
-    is_ma5_pullback = entry_signal_context["is_ma5_pullback"]
-    is_bullish_fvg_pullback = entry_signal_context["is_bullish_fvg_pullback"]
-    is_exception_not_chasing = entry_signal_context["is_exception_not_chasing"]
-    is_exception_entry = entry_signal_context["is_exception_entry"]
-    is_macd_recovering = entry_signal_context["is_macd_recovering"]
-    is_rs_recovering = entry_signal_context["is_rs_recovering"]
-    was_quality_drawdown_or_trend_damage = entry_signal_context["was_quality_drawdown_or_trend_damage"]
-    is_quality_recovery_base = entry_signal_context["is_quality_recovery_base"]
-    is_quality_recovery_watch = entry_signal_context["is_quality_recovery_watch"]
-    is_quality_recovery_scout = entry_signal_context["is_quality_recovery_scout"]
-    is_quality_recovery_candidate = entry_signal_context["is_quality_recovery_candidate"]
-    _rs_strong = entry_signal_context["_rs_strong"]
-    _is_leader_grade = entry_signal_context["_is_leader_grade"]
-    _is_momentum_leader = entry_signal_context["_is_momentum_leader"]
-    _ma50_damage = entry_signal_context["_ma50_damage"]
-    _is_extreme_momentum = entry_signal_context["_is_extreme_momentum"]
-    _dd_threshold = entry_signal_context["_dd_threshold"]
-    _is_recovering_from_drop = entry_signal_context["_is_recovering_from_drop"]
-    is_structure_damage_entry_risk = entry_signal_context["is_structure_damage_entry_risk"]
-    is_clean_leader_entry = entry_signal_context["is_clean_leader_entry"]
-    is_etf_accumulation_ok = entry_signal_context["is_etf_accumulation_ok"]
+    ctx = {
+        "name": name, "ticker": ticker, "is_etf": is_etf, "asset_class": asset_class, "df": df,
+        "my_price": my_price, "has_pos": has_pos, "fin_score": fin_score, "app_mode": app_mode,
+        "user_total_asset": user_total_asset, "user_curr_w": user_curr_w, "user_targ_w": user_targ_w,
+        "_cash_available": _cash_available, "_reserve_available": _reserve_available,
+        "live_price": live_price, "_live_indicator_context": _live_indicator_context, "_mp": _mp,
+        "_fmr": _fmr, "_te": _te, "macro_risk_observed": macro_risk_observed,
+    }
+    _add_decision_price_context(ctx)
+    _add_decision_technical_context(ctx)
+    _add_decision_candidate_quality(ctx)
+    _add_decision_market_structure(ctx)
+    _add_decision_position_context(ctx)
+    _add_decision_entry_signals(ctx)
     decision_outcome = None
-
-    structure_damage_context = build_structure_damage_context(
-        is_structure_damage_entry_risk=is_structure_damage_entry_risk,
-        current_dd=current_dd,
-        dd_threshold=_dd_threshold,
-        ma50_damage=_ma50_damage,
-        below_ma20=below_ma20,
-        rs_strong=_rs_strong,
-        rs_label=rs_label,
-        is_single_day_breakdown=is_single_day_breakdown,
-        is_extreme_momentum=_is_extreme_momentum,
-        trend=trend,
-        ret_1m=ret_1m,
-        ret_3m=ret_3m,
-        rsi_now=rsi_now,
-        pct_b_now=pct_b_now,
-        ma20_now=ma20_now,
-        cur_p=cur_p,
-        ma50_now=ma50_now,
-        day_ret=day_ret,
-        mfi_now=mfi_now,
-    )
-    _sd_reasons = structure_damage_context["_sd_reasons"]
-    _true_structure_damage_reasons = structure_damage_context["_true_structure_damage_reasons"]
-    _drawdown_only_entry_risk = structure_damage_context["_drawdown_only_entry_risk"]
-    _single_day_only_entry_risk = structure_damage_context["_single_day_only_entry_risk"]
-    _sd_reasons_t = structure_damage_context["_sd_reasons_t"]
-    _entry_risk_label = structure_damage_context["_entry_risk_label"]
-    _entry_risk_code = structure_damage_context["_entry_risk_code"]
-    _holding_risk_label = structure_damage_context["_holding_risk_label"]
-    _holding_risk_code = structure_damage_context["_holding_risk_code"]
-    _is_recovered_drawdown_zone = structure_damage_context["_is_recovered_drawdown_zone"]
-    is_capitulation_selloff = structure_damage_context["is_capitulation_selloff"]
-
+    _add_decision_damage_context(ctx)
 
     branch_context = {
-        "_entry_risk_code": _entry_risk_code, "_entry_risk_label": _entry_risk_label, "_fmr": _fmr,
-        "_holding_risk_code": _holding_risk_code, "_holding_risk_label": _holding_risk_label,
-        "_sd_reasons_t": _sd_reasons_t, "_single_day_only_entry_risk": _single_day_only_entry_risk,
-        "adj_tech_score": adj_tech_score, "core_dca_context": core_dca_context, "core_dca_rate": core_dca_rate,
-        "cur_p": cur_p, "curr_w": curr_w, "current_dd": current_dd, "day_ret": day_ret,
-        "day_ret_label": day_ret_label, "fin_score": fin_score, "grade": grade, "has_pos": has_pos,
-        "is_52w_breakout": is_52w_breakout, "is_breakout_extreme": is_breakout_extreme,
-        "is_breakout_normal": is_breakout_normal, "is_capitulation_selloff": is_capitulation_selloff,
-        "is_clean_leader_entry": is_clean_leader_entry,
-        "is_concentrated_upper_wait": is_concentrated_upper_wait, "is_core_dca_allowed": is_core_dca_allowed,
-        "is_core_etf": is_core_etf, "is_early_entry": is_early_entry, "is_etf": is_etf,
-        "is_etf_accumulation_ok": is_etf_accumulation_ok, "is_exception_entry": is_exception_entry,
-        "is_holding_upper_pullback_wait": is_holding_upper_pullback_wait,
-        "is_leveraged_daily_drop": is_leveraged_daily_drop,
-        "is_leveraged_dca_conditional": is_leveraged_dca_conditional,
-        "is_leveraged_dca_wait_high": is_leveraged_dca_wait_high,
-        "is_leveraged_or_inverse": is_leveraged_or_inverse, "is_live_gap_shock": is_live_gap_shock,
-        "is_quality_recovery_candidate": is_quality_recovery_candidate,
-        "is_quality_recovery_scout": is_quality_recovery_scout,
-        "is_quality_recovery_watch": is_quality_recovery_watch,
-        "is_stock_add_on_strength": is_stock_add_on_strength,
-        "is_structure_damage_entry_risk": is_structure_damage_entry_risk, "is_tdf_or_fund": is_tdf_or_fund,
-        "is_zero_target_holding": is_zero_target_holding, "leveraged_drop_ret": leveraged_drop_ret,
-        "live_gap_move": live_gap_move, "live_price_used": live_price_used,
-        "live_rebound_holding_label": live_rebound_holding_label,
-        "live_rebound_holding_note": live_rebound_holding_note, "live_rebound_label": live_rebound_label,
-        "live_rebound_note": live_rebound_note, "live_ref_ret": live_ref_ret, "ma20_now": ma20_now,
-        "ma5_now": ma5_now, "mfi_now": mfi_now, "my_price": my_price, "pct_b_now": pct_b_now,
-        "price_vs_avg": price_vs_avg, "ret_1m": ret_1m, "ret_3m": ret_3m, "rs_label": rs_label,
-        "rs_slope_label": rs_slope_label, "rsi_now": rsi_now, "short_history": short_history, "targ_w": targ_w,
-        "trend": trend, "weight_gap": weight_gap,
+        "_entry_risk_code": ctx["_entry_risk_code"], "_entry_risk_label": ctx["_entry_risk_label"], "_fmr": _fmr,
+        "_holding_risk_code": ctx["_holding_risk_code"], "_holding_risk_label": ctx["_holding_risk_label"],
+        "_sd_reasons_t": ctx["_sd_reasons_t"], "_single_day_only_entry_risk": ctx["_single_day_only_entry_risk"],
+        "adj_tech_score": ctx["adj_tech_score"], "core_dca_context": ctx["core_dca_context"], "core_dca_rate": ctx["core_dca_rate"],
+        "cur_p": ctx["cur_p"], "curr_w": ctx["curr_w"], "current_dd": ctx["current_dd"], "day_ret": ctx["day_ret"],
+        "day_ret_label": ctx["day_ret_label"], "fin_score": fin_score, "grade": ctx["grade"], "has_pos": has_pos,
+        "is_52w_breakout": ctx["is_52w_breakout"], "is_breakout_extreme": ctx["is_breakout_extreme"],
+        "is_breakout_normal": ctx["is_breakout_normal"], "is_capitulation_selloff": ctx["is_capitulation_selloff"],
+        "is_clean_leader_entry": ctx["is_clean_leader_entry"],
+        "is_concentrated_upper_wait": ctx["is_concentrated_upper_wait"], "is_core_dca_allowed": ctx["is_core_dca_allowed"],
+        "is_core_etf": ctx["is_core_etf"], "is_early_entry": ctx["is_early_entry"], "is_etf": is_etf,
+        "is_etf_accumulation_ok": ctx["is_etf_accumulation_ok"], "is_exception_entry": ctx["is_exception_entry"],
+        "is_holding_upper_pullback_wait": ctx["is_holding_upper_pullback_wait"],
+        "is_leveraged_daily_drop": ctx["is_leveraged_daily_drop"],
+        "is_leveraged_dca_conditional": ctx["is_leveraged_dca_conditional"],
+        "is_leveraged_dca_wait_high": ctx["is_leveraged_dca_wait_high"],
+        "is_leveraged_or_inverse": ctx["is_leveraged_or_inverse"], "is_live_gap_shock": ctx["is_live_gap_shock"],
+        "is_quality_recovery_candidate": ctx["is_quality_recovery_candidate"],
+        "is_quality_recovery_scout": ctx["is_quality_recovery_scout"],
+        "is_quality_recovery_watch": ctx["is_quality_recovery_watch"],
+        "is_stock_add_on_strength": ctx["is_stock_add_on_strength"],
+        "is_structure_damage_entry_risk": ctx["is_structure_damage_entry_risk"], "is_tdf_or_fund": ctx["is_tdf_or_fund"],
+        "is_zero_target_holding": ctx["is_zero_target_holding"], "leveraged_drop_ret": ctx["leveraged_drop_ret"],
+        "live_gap_move": ctx["live_gap_move"], "live_price_used": ctx["live_price_used"],
+        "live_rebound_holding_label": ctx["live_rebound_holding_label"],
+        "live_rebound_holding_note": ctx["live_rebound_holding_note"], "live_rebound_label": ctx["live_rebound_label"],
+        "live_rebound_note": ctx["live_rebound_note"], "live_ref_ret": ctx["live_ref_ret"], "ma20_now": ctx["ma20_now"],
+        "ma5_now": ctx["ma5_now"], "mfi_now": ctx["mfi_now"], "my_price": my_price, "pct_b_now": ctx["pct_b_now"],
+        "price_vs_avg": ctx["price_vs_avg"], "ret_1m": ctx["ret_1m"], "ret_3m": ctx["ret_3m"], "rs_label": ctx["rs_label"],
+        "rs_slope_label": ctx["rs_slope_label"], "rsi_now": ctx["rsi_now"], "short_history": ctx["short_history"], "targ_w": ctx["targ_w"],
+        "trend": ctx["trend"], "weight_gap": ctx["weight_gap"],
     }
     if is_free:
         decision_outcome = select_free_mode_decision(
-            **branch_arguments(FREE_MODE_ARGUMENTS, branch_context | {"history_days": len(df)})
+            **branch_arguments(FREE_MODE_ARGUMENTS, branch_context | {"history_days": len(ctx["df"])})
         )
         dec, col = decision_outcome.label, decision_outcome.color
     else:
@@ -16943,75 +16897,75 @@ def calc_scores_and_decision(name, ticker, is_etf, asset_class, df, my_price, ha
             dec, col = decision_outcome.label, decision_outcome.color
         else:
             decision_outcome = select_portfolio_followup_decision(
-                **branch_arguments(FOLLOWUP_ARGUMENTS, branch_context | {"history_days": len(df)})
+                **branch_arguments(FOLLOWUP_ARGUMENTS, branch_context | {"history_days": len(ctx["df"])})
             )
             dec, col = decision_outcome.label, decision_outcome.color
 
     # ── 포지션 사이징 힌트 ────────────────────────────────────────────────────
     decision_outcome, dec, col, buy_amount, sizing_hint = finalize_decision_sizing(
-        decision_outcome=decision_outcome, dec=dec, col=col, buy_amount=buy_amount,
-        safety_state=safety_state, has_pos=has_pos,
-        tech_total=tech_total, main_score=main_score, adj_tech_score=adj_tech_score,
-        weight_gap=weight_gap,
-        is_core_dca_allowed=is_core_dca_allowed,
-        is_etf=is_etf, current_dd=current_dd, indicator_data_issue=indicator_data_issue,
-        targ_w=targ_w, eff_total=eff_total, cur_p=cur_p, ticker=ticker,
+        decision_outcome=decision_outcome, dec=dec, col=col, buy_amount=ctx["buy_amount"],
+        safety_state=ctx["safety_state"], has_pos=has_pos,
+        tech_total=ctx["tech_total"], main_score=ctx["main_score"], adj_tech_score=ctx["adj_tech_score"],
+        weight_gap=ctx["weight_gap"],
+        is_core_dca_allowed=ctx["is_core_dca_allowed"],
+        is_etf=is_etf, current_dd=ctx["current_dd"], indicator_data_issue=ctx["indicator_data_issue"],
+        targ_w=ctx["targ_w"], eff_total=ctx["eff_total"], cur_p=ctx["cur_p"], ticker=ticker,
         _apply_safety_state_override=_apply_safety_state_override,
         _translate_new_entry_decision_for_holding=_translate_new_entry_decision_for_holding,
         enforce_non_core_panic_scope=enforce_non_core_panic_scope,
         build_decision_outcome=build_decision_outcome, _compute_sizing_hint=_compute_sizing_hint,
     )
-    if macro_state == "UNKNOWN":
+    if ctx["macro_state"] == "UNKNOWN":
         decision_outcome = mark_macro_unknown_reasons(decision_outcome)
         dec, col = decision_outcome.label, decision_outcome.color
 
     _decision_context = checked_decision_context({
-        "_atr": _atr, "_entry_risk_code": _entry_risk_code, "_entry_risk_label": _entry_risk_label, "_fmr": _fmr,
-        "_holding_risk_code": _holding_risk_code, "_holding_risk_label": _holding_risk_label, "_mp": _mp,
-        "_sd_reasons_t": _sd_reasons_t, "_single_day_only_entry_risk": _single_day_only_entry_risk,
-        "adj_tech_score": adj_tech_score, "app_mode": app_mode, "asset_class": asset_class,
-        "buy_amount": buy_amount, "core_dca_context": core_dca_context, "core_dca_rate": core_dca_rate,
-        "cur_p": cur_p, "curr_w": curr_w, "current_dd": current_dd, "daily_close": daily_close, "day_ret": day_ret,
-        "day_ret_label": day_ret_label, "decision_outcome": decision_outcome, "df": df, "eff_total": eff_total,
-        "effective_bucket": effective_bucket, "ext_event": ext_event, "ext_structure": ext_structure,
-        "fin_score": fin_score, "fvg_info": fvg_info, "grade": grade, "has_pos": has_pos,
-        "indicator_data_issue": indicator_data_issue, "int_event": int_event, "int_structure": int_structure,
-        "is_52w_breakout": is_52w_breakout, "is_breakout_extreme": is_breakout_extreme,
-        "is_breakout_normal": is_breakout_normal, "is_capitulation_selloff": is_capitulation_selloff,
-        "is_clean_leader_entry": is_clean_leader_entry, "is_concentrated_upper_wait": is_concentrated_upper_wait,
-        "is_core_dca_allowed": is_core_dca_allowed, "is_core_etf": is_core_etf, "is_early_entry": is_early_entry,
-        "is_etf": is_etf, "is_etf_accumulation_ok": is_etf_accumulation_ok,
-        "is_exception_entry": is_exception_entry, "is_free": is_free,
-        "is_holding_upper_pullback_wait": is_holding_upper_pullback_wait,
-        "is_leveraged_daily_drop": is_leveraged_daily_drop,
-        "is_leveraged_dca_conditional": is_leveraged_dca_conditional,
-        "is_leveraged_dca_wait_high": is_leveraged_dca_wait_high,
-        "is_leveraged_or_inverse": is_leveraged_or_inverse, "is_live_gap_shock": is_live_gap_shock,
-        "is_quality_recovery_candidate": is_quality_recovery_candidate,
-        "is_quality_recovery_scout": is_quality_recovery_scout,
-        "is_quality_recovery_watch": is_quality_recovery_watch,
-        "is_stock_add_on_strength": is_stock_add_on_strength,
-        "is_structure_damage_entry_risk": is_structure_damage_entry_risk, "is_tdf_or_fund": is_tdf_or_fund,
-        "is_zero_target_holding": is_zero_target_holding, "last": last, "last_volume": last_volume,
-        "leveraged_drop_ret": leveraged_drop_ret, "liq_state": liq_state, "live_gap_move": live_gap_move,
-        "live_price_used": live_price_used, "live_rebound_holding_label": live_rebound_holding_label,
-        "live_rebound_holding_note": live_rebound_holding_note, "live_rebound_label": live_rebound_label,
-        "live_rebound_note": live_rebound_note, "live_ref_ret": live_ref_ret, "ma20_now": ma20_now,
-        "ma5_now": ma5_now, "macd_s": macd_s, "macd_state": macd_state,
-        "macro_missing_components": macro_missing_components, "macro_state": macro_state, "main_score": main_score,
-        "mfi_now": mfi_now, "mfi_s": mfi_s, "my_price": my_price, "pct_b_now": pct_b_now, "pd_zone": pd_zone,
-        "position_context": position_context, "price_vs_avg": price_vs_avg, "regular_day_ret": regular_day_ret,
-        "ret_1m": ret_1m, "ret_3m": ret_3m, "ret_6m": ret_6m, "rr_ratio": rr_ratio, "rr_stop_atr": rr_stop_atr,
-        "rr_stop_source": rr_stop_source, "rr_target_is_projection": rr_target_is_projection,
-        "rr_target_price": rr_target_price, "rr_target_source": rr_target_source, "rr_tp1_price": rr_tp1_price,
-        "rr_tp2_price": rr_tp2_price, "rr_tp3_price": rr_tp3_price, "rs_label": rs_label, "rs_s": rs_s,
-        "rs_slope_label": rs_slope_label, "rs_slope_s": rs_slope_s, "rs_slope_val": rs_slope_val,
-        "rsi_now": rsi_now, "rt_macd_label": rt_macd_label, "safety_state": safety_state,
-        "sector_flow_state": sector_flow_state, "short_history": short_history, "sizing_hint": sizing_hint,
-        "smc_action": smc_action, "smc_insight": smc_insight, "sqz_s": sqz_s, "sqz_status": sqz_status,
-        "t_score": t_score, "targ_w": targ_w, "tech_total": tech_total, "ticker": ticker, "trend": trend,
-        "trend_s": trend_s, "vol_ma20": vol_ma20, "vol_ratio": vol_ratio, "vol_valid_count": vol_valid_count,
-        "weight_gap": weight_gap,
+        "_atr": ctx["_atr"], "_entry_risk_code": ctx["_entry_risk_code"], "_entry_risk_label": ctx["_entry_risk_label"], "_fmr": _fmr,
+        "_holding_risk_code": ctx["_holding_risk_code"], "_holding_risk_label": ctx["_holding_risk_label"], "_mp": _mp,
+        "_sd_reasons_t": ctx["_sd_reasons_t"], "_single_day_only_entry_risk": ctx["_single_day_only_entry_risk"],
+        "adj_tech_score": ctx["adj_tech_score"], "app_mode": app_mode, "asset_class": asset_class,
+        "buy_amount": buy_amount, "core_dca_context": ctx["core_dca_context"], "core_dca_rate": ctx["core_dca_rate"],
+        "cur_p": ctx["cur_p"], "curr_w": ctx["curr_w"], "current_dd": ctx["current_dd"], "daily_close": ctx["daily_close"], "day_ret": ctx["day_ret"],
+        "day_ret_label": ctx["day_ret_label"], "decision_outcome": decision_outcome, "df": ctx["df"], "eff_total": ctx["eff_total"],
+        "effective_bucket": ctx["effective_bucket"], "ext_event": ctx["ext_event"], "ext_structure": ctx["ext_structure"],
+        "fin_score": fin_score, "fvg_info": ctx["fvg_info"], "grade": ctx["grade"], "has_pos": has_pos,
+        "indicator_data_issue": ctx["indicator_data_issue"], "int_event": ctx["int_event"], "int_structure": ctx["int_structure"],
+        "is_52w_breakout": ctx["is_52w_breakout"], "is_breakout_extreme": ctx["is_breakout_extreme"],
+        "is_breakout_normal": ctx["is_breakout_normal"], "is_capitulation_selloff": ctx["is_capitulation_selloff"],
+        "is_clean_leader_entry": ctx["is_clean_leader_entry"], "is_concentrated_upper_wait": ctx["is_concentrated_upper_wait"],
+        "is_core_dca_allowed": ctx["is_core_dca_allowed"], "is_core_etf": ctx["is_core_etf"], "is_early_entry": ctx["is_early_entry"],
+        "is_etf": is_etf, "is_etf_accumulation_ok": ctx["is_etf_accumulation_ok"],
+        "is_exception_entry": ctx["is_exception_entry"], "is_free": is_free,
+        "is_holding_upper_pullback_wait": ctx["is_holding_upper_pullback_wait"],
+        "is_leveraged_daily_drop": ctx["is_leveraged_daily_drop"],
+        "is_leveraged_dca_conditional": ctx["is_leveraged_dca_conditional"],
+        "is_leveraged_dca_wait_high": ctx["is_leveraged_dca_wait_high"],
+        "is_leveraged_or_inverse": ctx["is_leveraged_or_inverse"], "is_live_gap_shock": ctx["is_live_gap_shock"],
+        "is_quality_recovery_candidate": ctx["is_quality_recovery_candidate"],
+        "is_quality_recovery_scout": ctx["is_quality_recovery_scout"],
+        "is_quality_recovery_watch": ctx["is_quality_recovery_watch"],
+        "is_stock_add_on_strength": ctx["is_stock_add_on_strength"],
+        "is_structure_damage_entry_risk": ctx["is_structure_damage_entry_risk"], "is_tdf_or_fund": ctx["is_tdf_or_fund"],
+        "is_zero_target_holding": ctx["is_zero_target_holding"], "last": ctx["last"], "last_volume": ctx["last_volume"],
+        "leveraged_drop_ret": ctx["leveraged_drop_ret"], "liq_state": ctx["liq_state"], "live_gap_move": ctx["live_gap_move"],
+        "live_price_used": ctx["live_price_used"], "live_rebound_holding_label": ctx["live_rebound_holding_label"],
+        "live_rebound_holding_note": ctx["live_rebound_holding_note"], "live_rebound_label": ctx["live_rebound_label"],
+        "live_rebound_note": ctx["live_rebound_note"], "live_ref_ret": ctx["live_ref_ret"], "ma20_now": ctx["ma20_now"],
+        "ma5_now": ctx["ma5_now"], "macd_s": ctx["macd_s"], "macd_state": ctx["macd_state"],
+        "macro_missing_components": macro_missing_components, "macro_state": ctx["macro_state"], "main_score": ctx["main_score"],
+        "mfi_now": ctx["mfi_now"], "mfi_s": ctx["mfi_s"], "my_price": my_price, "pct_b_now": ctx["pct_b_now"], "pd_zone": ctx["pd_zone"],
+        "position_context": ctx["position_context"], "price_vs_avg": ctx["price_vs_avg"], "regular_day_ret": ctx["regular_day_ret"],
+        "ret_1m": ctx["ret_1m"], "ret_3m": ctx["ret_3m"], "ret_6m": ctx["ret_6m"], "rr_ratio": ctx["rr_ratio"], "rr_stop_atr": ctx["rr_stop_atr"],
+        "rr_stop_source": ctx["rr_stop_source"], "rr_target_is_projection": ctx["rr_target_is_projection"],
+        "rr_target_price": ctx["rr_target_price"], "rr_target_source": ctx["rr_target_source"], "rr_tp1_price": ctx["rr_tp1_price"],
+        "rr_tp2_price": ctx["rr_tp2_price"], "rr_tp3_price": ctx["rr_tp3_price"], "rs_label": ctx["rs_label"], "rs_s": ctx["rs_s"],
+        "rs_slope_label": ctx["rs_slope_label"], "rs_slope_s": ctx["rs_slope_s"], "rs_slope_val": ctx["rs_slope_val"],
+        "rsi_now": ctx["rsi_now"], "rt_macd_label": ctx["rt_macd_label"], "safety_state": ctx["safety_state"],
+        "sector_flow_state": ctx["sector_flow_state"], "short_history": ctx["short_history"], "sizing_hint": sizing_hint,
+        "smc_action": ctx["smc_action"], "smc_insight": ctx["smc_insight"], "sqz_s": ctx["sqz_s"], "sqz_status": ctx["sqz_status"],
+        "t_score": ctx["t_score"], "targ_w": ctx["targ_w"], "tech_total": ctx["tech_total"], "ticker": ticker, "trend": ctx["trend"],
+        "trend_s": ctx["trend_s"], "vol_ma20": ctx["vol_ma20"], "vol_ratio": ctx["vol_ratio"], "vol_valid_count": ctx["vol_valid_count"],
+        "weight_gap": ctx["weight_gap"],
     })
     if isinstance(_observation_sink, dict):
         from stock_lab_core.market_guard_observation import capture_decision_branch_trace
