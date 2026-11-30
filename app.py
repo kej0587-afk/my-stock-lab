@@ -9905,6 +9905,273 @@ def _prev_cluster_strength_scores(today_key: str) -> dict:
     return history[other_days[-1]]
 
 
+def _cluster_number(value, default=np.nan):
+    return float(value) if finite_num(value) else default
+
+
+def _index_cluster_members(df):
+    members: dict = {}
+    for _, r in df.iterrows():
+        t     = str(r.get("Ticker", "")).upper()
+        rs3m  = r.get("RS(3M)",   np.nan)
+        rsmom = r.get("RS모멘텀", np.nan)
+        quad  = str(r.get("사분면", "-"))
+        r1m   = r.get("1개월수익률", np.nan)
+        r2w   = r.get("2주수익률", np.nan)
+        r1d = _flow_stat_first_num(r, ["1일수익률", "1D"], default=np.nan)
+        r5d = _flow_stat_first_num(r, ["5일수익률", "1주수익률", "5D"], default=np.nan)
+        if not finite_num(r1d) or not finite_num(r5d):
+            recent = _load_index_rotation_recent_returns(t)
+            r1d = r1d if finite_num(r1d) else recent.get("1D", np.nan)
+            r5d = r5d if finite_num(r5d) else recent.get("5D", np.nan)
+        short_accel = r.get("단기가속도", np.nan)
+        volume_growth = r.get("거래량증가", np.nan)
+        price_level = r.get("가격수준", np.nan)
+        rank_bonus = r.get("점수_랭킹보조", 0.0)
+        flow_score = r.get("돈흐름점수", np.nan)
+        # 섹터명 우선, 없으면 ticker 코드 그대로
+        name  = str(r.get("섹터", r.get("name", t)))
+        if finite_num(rs3m) and finite_num(rsmom):
+            members[t] = {
+                "rs3m":  float(rs3m),
+                "rsmom": float(rsmom),
+                "quad":  quad,
+                "r1m":   _cluster_number(r1m),
+                "r2w":   _cluster_number(r2w),
+                "r1d":   _cluster_number(r1d),
+                "r5d":   _cluster_number(r5d),
+                "short_accel": _cluster_number(short_accel),
+                "volume_growth": _cluster_number(volume_growth),
+                "price_level": _cluster_number(price_level),
+                "rank_bonus": _cluster_number(rank_bonus, 0.0),
+                "flow_score": _cluster_number(flow_score),
+                "naver_rank": str(r.get("네이버랭킹", "")),
+                "state": str(r.get("상태", "")),
+                "name":  name,
+                "ticker": t,
+            }
+    return members
+
+
+def _build_cluster_row(cl_name, matched, market_context, market_key):
+    def _clip_score(value, low, high):
+        if not finite_num(value):
+            return 0.0
+        return min(max(float(value), low), high)
+
+    def _avg(values):
+        vals = [float(v) for v in values if finite_num(v)]
+        return float(np.mean(vals)) if vals else float("nan")
+
+    def _positive_fraction(values, threshold=0.0):
+        vals = [float(v) for v in values if finite_num(v)]
+        if not vals:
+            return 0.0
+        return sum(v >= threshold for v in vals) / len(vals)
+
+    n         = len(matched)
+    core_member = matched[0]
+    is_kr_cluster = any(is_kr_listed(m.get("ticker", "")) for m in matched)
+    if is_kr_cluster:
+        kr_snapshot = _get_market_cluster_snapshot_cached("KOSPI", cl_name, cl_name, live_prices=True)
+        market_snapshot = kr_snapshot
+    else:
+        kr_snapshot = {}
+        market_snapshot = _get_market_cluster_snapshot_cached("US", cl_name, cl_name, live_prices=False)
+    kr_breadth = clean_float(kr_snapshot.get("breadth", np.nan), np.nan) if kr_snapshot else np.nan
+    kr_sector_change = clean_float(kr_snapshot.get("sector_avg_change_pct", np.nan), np.nan) if kr_snapshot else np.nan
+    kr_internal_weak = bool(
+        kr_snapshot
+        and (
+            (finite_num(kr_breadth) and kr_breadth < 0.40)
+            or (finite_num(kr_sector_change) and kr_sector_change < 0)
+        )
+    )
+    avg_rs3m  = float(np.mean([m["rs3m"]  for m in matched]))
+    avg_rsmom = float(np.mean([m["rsmom"] for m in matched]))
+    avg_r1m   = _avg([m["r1m"] for m in matched])
+    avg_r2w   = _avg([m["r2w"] for m in matched])
+    avg_r1d   = _avg([m["r1d"] for m in matched])
+    avg_r5d   = _avg([m["r5d"] for m in matched])
+    avg_short_accel = _avg([m["short_accel"] for m in matched])
+    avg_volume_growth = _avg([m["volume_growth"] for m in matched])
+    avg_price_level = _avg([m["price_level"] for m in matched])
+    rank_vals = [m["rank_bonus"] for m in matched if finite_num(m["rank_bonus"])]
+    avg_rank_bonus = float(np.mean(rank_vals)) if rank_vals else 0.0
+    max_rank_bonus = float(max(rank_vals)) if rank_vals else 0.0
+
+    qcnt = {"주도": 0, "개선": 0, "약화": 0, "소외": 0}
+    for m in matched:
+        if m["quad"] in qcnt:
+            qcnt[m["quad"]] += 1
+    pos_frac = (qcnt["주도"] + qcnt["개선"]) / n
+    r1m_pos_frac = _positive_fraction([m["r1m"] for m in matched])
+    r2w_pos_frac = _positive_fraction([m["r2w"] for m in matched])
+    breadth = pos_frac * 0.45 + r1m_pos_frac * 0.35 + r2w_pos_frac * 0.20
+    core_rs3m = float(core_member.get("rs3m", np.nan))
+    core_rsmom = float(core_member.get("rsmom", np.nan))
+    core_quad = str(core_member.get("quad", ""))
+    core_is_diverged = (
+        (core_quad == "소외" and (core_rs3m < 0 or core_rsmom < 0))
+        or (core_rs3m < 0 and core_rsmom < 0)
+    )
+    warning_bits = []
+    if core_is_diverged:
+        warning_bits.append(f"대표축 {core_member.get('name', core_member.get('ticker', ''))} 소외: 클러스터 내부 엇갈림")
+    if market_snapshot.get("warning"):
+        warning_bits.append(str(market_snapshot.get("warning")))
+    us_reps_unverified = bool(
+        not is_kr_cluster
+        and market_snapshot
+        and not _market_snapshot_representatives_verified(market_snapshot, market_label="US")
+    )
+    if us_reps_unverified:
+        warning_bits.append("US 대표주 실시간 등락률 확인 필요")
+    core_warning = " / ".join(warning_bits)
+
+    short_down = (finite_num(avg_r5d) and avg_r5d < 0) or (
+        (finite_num(avg_r1m) and avg_r1m <= -0.02
+         and (not finite_num(avg_r2w) or avg_r2w < 0))
+        or (finite_num(avg_r2w) and avg_r2w <= -0.03
+            and (not finite_num(avg_r1m) or avg_r1m <= 0))
+    )
+    short_confirm = (
+        (not finite_num(avg_r5d) or avg_r5d >= 0)
+        and
+        finite_num(avg_r1m) and avg_r1m >= 0
+        and (not finite_num(avg_r2w) or avg_r2w >= 0)
+    )
+    overheated_members = [
+        m for m in matched
+        if finite_num(m["price_level"]) and m["price_level"] >= 0.90
+    ]
+    # 평균 가격위치만 보면 과열 멤버가 다른 멤버에 희석돼 라벨이 어긋난다
+    # (예: SOXX/SMH는 이미 과열경보인데 클러스터 평균은 정상 범위로 보이는 경우).
+    is_overheated = (
+        (finite_num(avg_price_level) and avg_price_level >= 0.90 and avg_rs3m >= 0.08)
+        or (len(overheated_members) / n >= 0.3 and avg_rs3m >= 0.08)
+    )
+
+    # ── ① 강도 점수 (돈이 어디로 쏠리는가 — 3개월 RS 기준, 단기 변동에 흔들리지 않음) ──
+    lead_score = _clip_score(avg_rs3m * 95, -18, 28)
+    momentum_score = _clip_score(avg_rsmom * 130, -20, 26)
+    volume_score = _clip_score(avg_volume_growth * 7, -7, 11)
+    rank_score = min(max(avg_rank_bonus * 0.8 + max_rank_bonus * 0.7, 0.0), 8.0)
+    breadth_score = (breadth - 0.5) * 22
+    strength_score = lead_score + momentum_score + volume_score + rank_score + breadth_score
+
+    # 강도 라벨: 1개월/2주 단기 확인을 게이트로 쓰지 않는다
+    # ("장기로는 강한데 최근 한 달이 약해서 관망"이라는 모순을 없애기 위함).
+    if strength_score >= 12 and breadth >= 0.52:
+        flow_label = "주도"
+    elif strength_score >= 6 and avg_rsmom >= 0.02 and breadth >= 0.45:
+        flow_label = "부상"
+    elif strength_score <= -6 and breadth < 0.45:
+        flow_label = "소외"
+    else:
+        flow_label = "중립"
+
+    # ── ② 타이밍 상태 (지금 들어가도 되는가 — 1M/2W/가격위치만으로 독립 판정) ──
+    short_score = (
+        _clip_score(avg_r1m * 110, -18, 18)
+        + _clip_score(avg_r2w * 120, -12, 14)
+        + _clip_score(avg_short_accel * 45, -8, 10)
+    )
+    overheat_penalty = (
+        max(0.0, (avg_price_level - 0.86) * 45)
+        if finite_num(avg_price_level) else 0.0
+    )
+    if is_overheated:
+        overheat_penalty += 6.0
+    pullback_penalty = (
+        max(0.0, -avg_r1m * 120) if finite_num(avg_r1m) else 0.0
+    ) + (
+        max(0.0, -avg_r2w * 140) if finite_num(avg_r2w) else 0.0
+    )
+
+    if short_down:
+        timing_state = "하락 중"
+    elif is_overheated:
+        timing_state = "과열"
+    elif short_confirm:
+        timing_state = "진입 가능"
+    elif pullback_penalty > 0.1:
+        timing_state = "눌림 대기"
+    else:
+        timing_state = "확인 필요"
+    if core_is_diverged and timing_state == "진입 가능":
+        timing_state = "확인 필요"
+    if kr_internal_weak and timing_state == "진입 가능":
+        timing_state = "확인 필요"
+    if us_reps_unverified and timing_state == "진입 가능":
+        timing_state = "확인 필요"
+    regime_label, regime_hint = _classify_cluster_market_regime(
+        market_key or ("한국" if is_kr_cluster else "미국"),
+        avg_r1d,
+        avg_r5d,
+        strength_score,
+        flow_label,
+        market_context,
+    )
+
+    # 하위 호환을 위해 fit_score/heat은 강도+타이밍 결합 점수로 유지 (정렬 등에서 참조)
+    core_divergence_penalty = 10.0 if core_is_diverged else 0.0
+    fit_score = strength_score + short_score - overheat_penalty - pullback_penalty - core_divergence_penalty
+    is_surging = (
+        flow_label in {"주도", "부상"}
+        and timing_state == "진입 가능"
+        and avg_rsmom >= 0.02
+        and not us_reps_unverified
+    )
+    heat = strength_score
+
+    # 최근 확인이 되는 ETF를 먼저 보여준다. 오래 강했지만 한 달 하락 중인 후보는 뒤로 밀린다.
+    tickers_detail = sorted(
+        matched,
+        key=lambda x: (
+            _cluster_number(x.get("r1d"), -9.0),
+            _cluster_number(x.get("r5d"), -9.0),
+            _cluster_number(x.get("r1m"), -9.0),
+            _cluster_number(x.get("r2w"), -9.0),
+            x["rsmom"],
+            x["rs3m"],
+        ),
+        reverse=True,
+    )
+
+    return {
+        "name": cl_name, "rs3m": avg_rs3m, "rsmom": avg_rsmom,
+        "r1m": avg_r1m, "r2w": avg_r2w, "qcnt": qcnt, "n": n,
+        "r1d": avg_r1d, "r5d": avg_r5d,
+        "pos_frac": pos_frac, "breadth": breadth,
+        "volume_growth": avg_volume_growth,
+        "price_level": avg_price_level,
+        "rank_bonus": max_rank_bonus,
+        "fit_score": fit_score,
+        "strength_score": strength_score,
+        "timing_state": timing_state,
+        "flow_label": flow_label,
+        "is_surging": is_surging, "heat": heat,
+        "overheat_penalty": overheat_penalty,
+        "pullback_penalty": pullback_penalty,
+        "core_warning": core_warning,
+        "regime_label": regime_label,
+        "regime_hint": regime_hint,
+        "kr_snapshot": kr_snapshot,
+        "market_snapshot": market_snapshot,
+        "core_divergence_penalty": core_divergence_penalty,
+        "score_parts": {
+            "주도": lead_score,
+            "방향": momentum_score,
+            "단기": short_score,
+            "거래": volume_score,
+            "랭킹": rank_score,
+            "확산": breadth_score,
+        },
+        "tickers": tickers_detail,
+    }
+
+
 def _build_cluster_list(rotation_df, clusters: dict, market_context: dict | None = None, market_key: str = "") -> list:
     """rotation_df + clusters 로 클러스터 집계 리스트 생성 (내부 헬퍼).
 
@@ -9929,272 +10196,14 @@ def _build_cluster_list(rotation_df, clusters: dict, market_context: dict | None
         if col not in df.columns:
             df[col] = default
 
-    def _num(value, default=np.nan):
-        return float(value) if finite_num(value) else default
-
-    def _clip_score(value, low, high):
-        if not finite_num(value):
-            return 0.0
-        return min(max(float(value), low), high)
-
-    def _avg(values):
-        vals = [float(v) for v in values if finite_num(v)]
-        return float(np.mean(vals)) if vals else float("nan")
-
-    def _positive_fraction(values, threshold=0.0):
-        vals = [float(v) for v in values if finite_num(v)]
-        if not vals:
-            return 0.0
-        return sum(v >= threshold for v in vals) / len(vals)
-
-    t2: dict = {}
-    for _, r in df.iterrows():
-        t     = str(r.get("Ticker", "")).upper()
-        rs3m  = r.get("RS(3M)",   np.nan)
-        rsmom = r.get("RS모멘텀", np.nan)
-        quad  = str(r.get("사분면", "-"))
-        r1m   = r.get("1개월수익률", np.nan)
-        r2w   = r.get("2주수익률", np.nan)
-        r1d = _flow_stat_first_num(r, ["1일수익률", "1D"], default=np.nan)
-        r5d = _flow_stat_first_num(r, ["5일수익률", "1주수익률", "5D"], default=np.nan)
-        if not finite_num(r1d) or not finite_num(r5d):
-            recent = _load_index_rotation_recent_returns(t)
-            r1d = r1d if finite_num(r1d) else recent.get("1D", np.nan)
-            r5d = r5d if finite_num(r5d) else recent.get("5D", np.nan)
-        short_accel = r.get("단기가속도", np.nan)
-        volume_growth = r.get("거래량증가", np.nan)
-        price_level = r.get("가격수준", np.nan)
-        rank_bonus = r.get("점수_랭킹보조", 0.0)
-        flow_score = r.get("돈흐름점수", np.nan)
-        # 섹터명 우선, 없으면 ticker 코드 그대로
-        name  = str(r.get("섹터", r.get("name", t)))
-        if finite_num(rs3m) and finite_num(rsmom):
-            t2[t] = {
-                "rs3m":  float(rs3m),
-                "rsmom": float(rsmom),
-                "quad":  quad,
-                "r1m":   _num(r1m),
-                "r2w":   _num(r2w),
-                "r1d":   _num(r1d),
-                "r5d":   _num(r5d),
-                "short_accel": _num(short_accel),
-                "volume_growth": _num(volume_growth),
-                "price_level": _num(price_level),
-                "rank_bonus": _num(rank_bonus, 0.0),
-                "flow_score": _num(flow_score),
-                "naver_rank": str(r.get("네이버랭킹", "")),
-                "state": str(r.get("상태", "")),
-                "name":  name,
-                "ticker": t,
-            }
-
+    members = _index_cluster_members(df)
     cl_list = []
     for cl_name, cl_tickers in clusters.items():
-        matched = [{"ticker": t.upper(), **t2[t.upper()]}
-                   for t in cl_tickers if t.upper() in t2]
+        matched = [{"ticker": t.upper(), **members[t.upper()]}
+                   for t in cl_tickers if t.upper() in members]
         if not matched:
             continue
-        n         = len(matched)
-        core_member = matched[0]
-        is_kr_cluster = any(is_kr_listed(m.get("ticker", "")) for m in matched)
-        if is_kr_cluster:
-            kr_snapshot = _get_market_cluster_snapshot_cached("KOSPI", cl_name, cl_name, live_prices=True)
-            market_snapshot = kr_snapshot
-        else:
-            kr_snapshot = {}
-            market_snapshot = _get_market_cluster_snapshot_cached("US", cl_name, cl_name, live_prices=False)
-        kr_breadth = clean_float(kr_snapshot.get("breadth", np.nan), np.nan) if kr_snapshot else np.nan
-        kr_sector_change = clean_float(kr_snapshot.get("sector_avg_change_pct", np.nan), np.nan) if kr_snapshot else np.nan
-        kr_internal_weak = bool(
-            kr_snapshot
-            and (
-                (finite_num(kr_breadth) and kr_breadth < 0.40)
-                or (finite_num(kr_sector_change) and kr_sector_change < 0)
-            )
-        )
-        avg_rs3m  = float(np.mean([m["rs3m"]  for m in matched]))
-        avg_rsmom = float(np.mean([m["rsmom"] for m in matched]))
-        avg_r1m   = _avg([m["r1m"] for m in matched])
-        avg_r2w   = _avg([m["r2w"] for m in matched])
-        avg_r1d   = _avg([m["r1d"] for m in matched])
-        avg_r5d   = _avg([m["r5d"] for m in matched])
-        avg_short_accel = _avg([m["short_accel"] for m in matched])
-        avg_volume_growth = _avg([m["volume_growth"] for m in matched])
-        avg_price_level = _avg([m["price_level"] for m in matched])
-        rank_vals = [m["rank_bonus"] for m in matched if finite_num(m["rank_bonus"])]
-        avg_rank_bonus = float(np.mean(rank_vals)) if rank_vals else 0.0
-        max_rank_bonus = float(max(rank_vals)) if rank_vals else 0.0
-
-        qcnt = {"주도": 0, "개선": 0, "약화": 0, "소외": 0}
-        for m in matched:
-            if m["quad"] in qcnt:
-                qcnt[m["quad"]] += 1
-        pos_frac = (qcnt["주도"] + qcnt["개선"]) / n
-        r1m_pos_frac = _positive_fraction([m["r1m"] for m in matched])
-        r2w_pos_frac = _positive_fraction([m["r2w"] for m in matched])
-        breadth = pos_frac * 0.45 + r1m_pos_frac * 0.35 + r2w_pos_frac * 0.20
-        core_rs3m = float(core_member.get("rs3m", np.nan))
-        core_rsmom = float(core_member.get("rsmom", np.nan))
-        core_quad = str(core_member.get("quad", ""))
-        core_is_diverged = (
-            (core_quad == "소외" and (core_rs3m < 0 or core_rsmom < 0))
-            or (core_rs3m < 0 and core_rsmom < 0)
-        )
-        warning_bits = []
-        if core_is_diverged:
-            warning_bits.append(f"대표축 {core_member.get('name', core_member.get('ticker', ''))} 소외: 클러스터 내부 엇갈림")
-        if market_snapshot.get("warning"):
-            warning_bits.append(str(market_snapshot.get("warning")))
-        us_reps_unverified = bool(
-            not is_kr_cluster
-            and market_snapshot
-            and not _market_snapshot_representatives_verified(market_snapshot, market_label="US")
-        )
-        if us_reps_unverified:
-            warning_bits.append("US 대표주 실시간 등락률 확인 필요")
-        core_warning = " / ".join(warning_bits)
-
-        short_down = (finite_num(avg_r5d) and avg_r5d < 0) or (
-            (finite_num(avg_r1m) and avg_r1m <= -0.02
-             and (not finite_num(avg_r2w) or avg_r2w < 0))
-            or (finite_num(avg_r2w) and avg_r2w <= -0.03
-                and (not finite_num(avg_r1m) or avg_r1m <= 0))
-        )
-        short_confirm = (
-            (not finite_num(avg_r5d) or avg_r5d >= 0)
-            and
-            finite_num(avg_r1m) and avg_r1m >= 0
-            and (not finite_num(avg_r2w) or avg_r2w >= 0)
-        )
-        overheated_members = [
-            m for m in matched
-            if finite_num(m["price_level"]) and m["price_level"] >= 0.90
-        ]
-        # 평균 가격위치만 보면 과열 멤버가 다른 멤버에 희석돼 라벨이 어긋난다
-        # (예: SOXX/SMH는 이미 과열경보인데 클러스터 평균은 정상 범위로 보이는 경우).
-        is_overheated = (
-            (finite_num(avg_price_level) and avg_price_level >= 0.90 and avg_rs3m >= 0.08)
-            or (len(overheated_members) / n >= 0.3 and avg_rs3m >= 0.08)
-        )
-
-        # ── ① 강도 점수 (돈이 어디로 쏠리는가 — 3개월 RS 기준, 단기 변동에 흔들리지 않음) ──
-        lead_score = _clip_score(avg_rs3m * 95, -18, 28)
-        momentum_score = _clip_score(avg_rsmom * 130, -20, 26)
-        volume_score = _clip_score(avg_volume_growth * 7, -7, 11)
-        rank_score = min(max(avg_rank_bonus * 0.8 + max_rank_bonus * 0.7, 0.0), 8.0)
-        breadth_score = (breadth - 0.5) * 22
-        strength_score = lead_score + momentum_score + volume_score + rank_score + breadth_score
-
-        # 강도 라벨: 1개월/2주 단기 확인을 게이트로 쓰지 않는다
-        # ("장기로는 강한데 최근 한 달이 약해서 관망"이라는 모순을 없애기 위함).
-        if strength_score >= 12 and breadth >= 0.52:
-            flow_label = "주도"
-        elif strength_score >= 6 and avg_rsmom >= 0.02 and breadth >= 0.45:
-            flow_label = "부상"
-        elif strength_score <= -6 and breadth < 0.45:
-            flow_label = "소외"
-        else:
-            flow_label = "중립"
-
-        # ── ② 타이밍 상태 (지금 들어가도 되는가 — 1M/2W/가격위치만으로 독립 판정) ──
-        short_score = (
-            _clip_score(avg_r1m * 110, -18, 18)
-            + _clip_score(avg_r2w * 120, -12, 14)
-            + _clip_score(avg_short_accel * 45, -8, 10)
-        )
-        overheat_penalty = (
-            max(0.0, (avg_price_level - 0.86) * 45)
-            if finite_num(avg_price_level) else 0.0
-        )
-        if is_overheated:
-            overheat_penalty += 6.0
-        pullback_penalty = (
-            max(0.0, -avg_r1m * 120) if finite_num(avg_r1m) else 0.0
-        ) + (
-            max(0.0, -avg_r2w * 140) if finite_num(avg_r2w) else 0.0
-        )
-
-        if short_down:
-            timing_state = "하락 중"
-        elif is_overheated:
-            timing_state = "과열"
-        elif short_confirm:
-            timing_state = "진입 가능"
-        elif pullback_penalty > 0.1:
-            timing_state = "눌림 대기"
-        else:
-            timing_state = "확인 필요"
-        if core_is_diverged and timing_state == "진입 가능":
-            timing_state = "확인 필요"
-        if kr_internal_weak and timing_state == "진입 가능":
-            timing_state = "확인 필요"
-        if us_reps_unverified and timing_state == "진입 가능":
-            timing_state = "확인 필요"
-        regime_label, regime_hint = _classify_cluster_market_regime(
-            market_key or ("한국" if is_kr_cluster else "미국"),
-            avg_r1d,
-            avg_r5d,
-            strength_score,
-            flow_label,
-            market_context,
-        )
-
-        # 하위 호환을 위해 fit_score/heat은 강도+타이밍 결합 점수로 유지 (정렬 등에서 참조)
-        core_divergence_penalty = 10.0 if core_is_diverged else 0.0
-        fit_score = strength_score + short_score - overheat_penalty - pullback_penalty - core_divergence_penalty
-        is_surging = (
-            flow_label in {"주도", "부상"}
-            and timing_state == "진입 가능"
-            and avg_rsmom >= 0.02
-            and not us_reps_unverified
-        )
-        heat = strength_score
-
-        # 최근 확인이 되는 ETF를 먼저 보여준다. 오래 강했지만 한 달 하락 중인 후보는 뒤로 밀린다.
-        tickers_detail = sorted(
-            matched,
-            key=lambda x: (
-                _num(x.get("r1d"), -9.0),
-                _num(x.get("r5d"), -9.0),
-                _num(x.get("r1m"), -9.0),
-                _num(x.get("r2w"), -9.0),
-                x["rsmom"],
-                x["rs3m"],
-            ),
-            reverse=True,
-        )
-
-        cl_list.append({
-            "name": cl_name, "rs3m": avg_rs3m, "rsmom": avg_rsmom,
-            "r1m": avg_r1m, "r2w": avg_r2w, "qcnt": qcnt, "n": n,
-            "r1d": avg_r1d, "r5d": avg_r5d,
-            "pos_frac": pos_frac, "breadth": breadth,
-            "volume_growth": avg_volume_growth,
-            "price_level": avg_price_level,
-            "rank_bonus": max_rank_bonus,
-            "fit_score": fit_score,
-            "strength_score": strength_score,
-            "timing_state": timing_state,
-            "flow_label": flow_label,
-            "is_surging": is_surging, "heat": heat,
-            "overheat_penalty": overheat_penalty,
-            "pullback_penalty": pullback_penalty,
-            "core_warning": core_warning,
-            "regime_label": regime_label,
-            "regime_hint": regime_hint,
-            "kr_snapshot": kr_snapshot,
-            "market_snapshot": market_snapshot,
-            "core_divergence_penalty": core_divergence_penalty,
-            "score_parts": {
-                "주도": lead_score,
-                "방향": momentum_score,
-                "단기": short_score,
-                "거래": volume_score,
-                "랭킹": rank_score,
-                "확산": breadth_score,
-            },
-            "tickers": tickers_detail,
-        })
+        cl_list.append(_build_cluster_row(cl_name, matched, market_context, market_key))
 
     # 상세 카드는 사용자가 "지금 볼 축"으로 읽기 때문에 중기 강도만으로 정렬하지 않는다.
     # 강도는 남기되, 단기 타이밍이 하락 중인 축은 뒤로 보내 오늘점검의 주도 후보와 어긋나 보이는 문제를 줄인다.
