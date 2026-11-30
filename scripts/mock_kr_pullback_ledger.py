@@ -33,6 +33,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kr_ledger_close_check import evidence_root, verify_ledger_closes
 import research_kr_leveraged as kr  # noqa: E402
 import short_term_products_engine as eng  # noqa: E402
 from mock_stock_ledgers import completed_sessions, fetch_naver  # noqa: E402
@@ -87,8 +88,14 @@ def load(offline: bool, now=None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
     info = dict(fetched_at_utc=None)
     if not offline:
         now = now or datetime.now(timezone.utc)
-        frame = _check_fresh(frame, fetch_fresh(SYMBOL, now), SYMBOL)
-        regime = _check_fresh(regime, fetch_fresh(REGIME, now), REGIME)
+        try:
+            evidence_root()
+            frame = _check_fresh(frame, fetch_fresh(SYMBOL, now), SYMBOL)
+            regime = _check_fresh(regime, fetch_fresh(REGIME, now), REGIME)
+            verify_ledger_closes(SYMBOL.split(".")[0], frame, LAST_SESSION_BEFORE, 61, now)
+            verify_ledger_closes(REGIME.split(".")[0], regime, LAST_SESSION_BEFORE, 220, now)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
         info["fetched_at_utc"] = pd.Timestamp(now).isoformat(timespec="seconds")
     if not frame.index.equals(regime.loc[regime.index >= frame.index[0]].index):
         raise SystemExit("product and regime sessions differ; not recorded")

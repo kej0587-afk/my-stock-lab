@@ -10,6 +10,8 @@ import re
 
 import pandas as pd
 
+from stock_lab_core.security_identity import verified_listing
+
 
 def format_currency(val, ticker):
     if pd.isna(val):
@@ -185,7 +187,7 @@ def is_kr_code_like(ticker: str) -> bool:
 
 def ensure_kr_suffix_if_code(ticker: str, market_suffix: str = ".KS") -> str:
     """KRX 6자리 코드에 거래소 접미사가 없으면 기본 .KS/.KQ를 붙인다."""
-    text = sanitize_ticker_value(ticker)
+    text = verified_listing(sanitize_ticker_value(ticker))
     if not text or text.endswith((".KS", ".KQ")):
         return text
     suffix = ".KQ" if str(market_suffix or "").upper().endswith(".KQ") else ".KS"

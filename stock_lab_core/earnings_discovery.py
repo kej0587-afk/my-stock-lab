@@ -10,6 +10,7 @@ from datetime import timedelta
 import re
 
 from stock_lab_core.market_board_universe import STOCK_UNIVERSES
+from stock_lab_core.security_identity import verified_listing
 from stock_lab_core.asset_classifier import is_fin_score_exempt_asset
 from stock_lab_core.report_build import register_loaded_source
 from stock_lab_core.report_evidence import curate_news, first, is_held, records, stamp, text
@@ -43,7 +44,7 @@ TOPICS = (
 
 
 def canonical_ticker(value):
-    symbol = text(value).upper()
+    symbol = verified_listing(text(value).upper())
     return {"GOOG": "GOOGL", "005930": "005930.KS", "005935": "005930.KS", "005935.KS": "005930.KS", "000660": "000660.KS"}.get(symbol, symbol)
 
 

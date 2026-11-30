@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kr_ledger_close_check import evidence_root, verify_ledger_closes
 import research_individual_stocks as rs  # noqa: E402
 import short_term_products_engine as eng  # noqa: E402
 
@@ -358,15 +359,26 @@ def run(market: str, offline: bool, now=None, out: Path | None = None, fetchers=
         fetched_at = pd.Timestamp(now).isoformat(timespec="seconds")
         fetch = (fetchers or {}).get("price") or (
             (lambda s: fetch_yahoo(s, market)) if market == "us" else (lambda s: fetch_naver(s)))
+        if market == "kr" and not fetchers:
+            try:
+                evidence_root()
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
         for key in list(mframes):
             m0 = mframes[key]
             try:
-                mframes[key] = merge_fresh(m0, fetch(MARKET_SYMBOL[key]), completed_sessions(market, m0.index[-40], now))
+                updated = merge_fresh(m0, fetch(MARKET_SYMBOL[key]), completed_sessions(market, m0.index[-40], now))
+                if market == "kr":
+                    verify_ledger_closes(MARKET_SYMBOL[key], updated, LAST_SESSION_BEFORE, 270, now)
+                mframes[key] = updated
             except Exception as e:
                 raise SystemExit(f"시장 기준 {MARKET_SYMBOL[key]} 갱신 실패: {e}; 아무것도 쓰지 않음")
         for s in list(frames):
             try:
-                frames[s] = merge_fresh(frames[s], fetch(s), completed_sessions(market, frames[s].index[-40], now))
+                updated = merge_fresh(frames[s], fetch(s), completed_sessions(market, frames[s].index[-40], now))
+                if market == "kr":
+                    verify_ledger_closes(s, updated, LAST_SESSION_BEFORE, 270, now)
+                frames[s] = updated
             except Exception as e:
                 failed[s] = f"{type(e).__name__}: {e}"[:160]
         if len(failed) == len(frames):
