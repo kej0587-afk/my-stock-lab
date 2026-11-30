@@ -276,3 +276,32 @@ def test_only_the_engine_tail_changed_and_decision_modules_are_untouched():
 @lru_cache
 def _base_source_text():
     return subprocess.check_output(["git", "show", BASE + ":app.py"], cwd=ROOT, encoding="utf-8")
+
+
+def test_branch_arguments_preserve_order_and_require_every_parameter():
+    for names in (decision_context.FREE_MODE_ARGUMENTS, decision_context.PRIORITY_ARGUMENTS,
+                  decision_context.FOLLOWUP_ARGUMENTS):
+        values = {name: object() for name in reversed(names)}
+        selected = decision_context.branch_arguments(names, {**values, "unused": object()})
+        assert list(selected.items()) == [(name, values[name]) for name in names]
+        for missing in names:
+            with pytest.raises(TypeError, match=missing):
+                decision_context.branch_arguments(names, {k: v for k, v in values.items() if k != missing})
+
+
+def test_branch_argument_negative_control_catches_lost_financial_block(app_module, monkeypatch):
+    frame = _frame(dict(daily_drift=0.003, daily_vol=0.015, seed=2), None)
+    _patch(app_module, monkeypatch, frame, (2, "🚀강함"), (5.0, "📈RS상승중", 1))
+    blocked = {**V3_BASE, **V3_CASES["financial_f"][0]}
+    original = _outcome(frozen_engine(app_module), frame, 0, blocked)
+    assert original[0] == "ok" and original[1]["decision_code"] == "HARD_BLOCK_FINANCIAL_F"
+    select = decision_context.branch_arguments
+
+    def corrupt_priority(names, context):
+        if names == decision_context.PRIORITY_ARGUMENTS:
+            context = {**context, "fin_score": V3_BASE["fin_score"]}
+        return select(names, context)
+
+    monkeypatch.setattr(app_module, "branch_arguments", corrupt_priority)
+    current = _outcome(app_module.calc_scores_and_decision, frame, 0, blocked)
+    assert current[0] == "ok" and current[1]["decision_code"] != original[1]["decision_code"]

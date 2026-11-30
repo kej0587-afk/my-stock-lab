@@ -69,7 +69,10 @@ def defaults():
 
 def run_branch(fn, context, namespace=None):
     env = dict(vars(decision_policies), **deepcopy(context))
-    env.update(namespace or {})
+    if namespace is not None:
+        env.update(namespace)
+        # The isolated branch starts after the engine has assembled these values.
+        env["branch_context"] = {key: env[key] for key in context if key != "history_days"}
     # Match the old len(df) without involving data providers.
     env["df"] = range(context["history_days"])
     branch = deepcopy(choice(fn).orelse[1].orelse)
@@ -82,7 +85,8 @@ def current():
     source = (ROOT / "app.py").read_text(encoding="utf-8-sig")
     env = {}
     for n in ast.parse(source).body:
-        if isinstance(n, ast.ImportFrom) and n.module == "stock_lab_core.decision_followup":
+        if isinstance(n, ast.ImportFrom) and n.module in {
+                "stock_lab_core.decision_followup", "stock_lab_core.decision_context"}:
             exec(compile(ast.Module(body=[n], type_ignores=[]), "<followup-import>", "exec"), env)
     return function(source), env
 
