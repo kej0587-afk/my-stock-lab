@@ -21,8 +21,10 @@ KR new signals after 2026-11-27 have no DART dates in the cloud -> 실적 구분
 from __future__ import annotations
 
 import argparse
+import csv
 from datetime import datetime, timedelta, timezone
 import hashlib
+import io
 import json
 import math
 import os
@@ -92,9 +94,9 @@ def fetch_yahoo(sym: str, market: str) -> pd.DataFrame:
     return d[["Open", "High", "Low", "Close", "Volume", "Dividends"]].astype(float)
 
 
-def fetch_naver(code: str) -> pd.DataFrame:
+def fetch_naver(code: str, *, count: int = 60) -> pd.DataFrame:
     import requests
-    r = requests.get(f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count=60&requestType=0",
+    r = requests.get(f"https://fchart.stock.naver.com/sise.nhn?symbol={code}&timeframe=day&count={count}&requestType=0",
                      timeout=20, headers={"User-Agent": "Mozilla/5.0"})
     r.raise_for_status()
     rows = [x.split("|") for x in re.findall(r'<item data="([^"]+)"', r.content.decode("euc-kr", errors="replace"))]
@@ -286,13 +288,15 @@ def portfolio_table(rows, frames, market) -> dict:
 
 
 def summary_text(new: list[dict], failed: dict) -> str:
-    tail = f" · 갱신 실패 {len(failed)}종목(미확인)" if failed else ""
+    if failed:
+        known = f" · 정상 수신 종목에서 확인한 신호 {len(new)}건" if new else ""
+        return f"전체 신규 신호 미확인 · 갱신 실패 {len(failed)}종목{known} · 전체 성과 미산출"
     if not new:
-        return NO_SAMPLE + tail
+        return NO_SAMPLE
     s = stats(new)
     perf = f"완료 {s['closed']}건 평균 {s['mean'] * 100:+.2f}%" if s["closed"] else "완료 0건 · 성과 미산출"
     return (f"신규 신호 {s['signals']}건 · 모의 진입 {s['entries']}건({s['stocks']}종목)"
-            + (f" · 진입 대기 {s['pending']}건" if s["pending"] else "") + f" · {perf}" + tail)
+            + (f" · 진입 대기 {s['pending']}건" if s["pending"] else "") + f" · {perf}")
 
 
 def frame_rows(rows: list[dict]) -> pd.DataFrame:
@@ -315,6 +319,25 @@ def frame_rows(rows: list[dict]) -> pd.DataFrame:
                 x.update(exit_reason="보유 중", net_return="미산출")
         out.append(x)
     return pd.DataFrame(out, columns=COLUMNS)
+
+
+def ledger_csv(path: Path, rows: list[dict], failed: dict) -> str:
+    current = frame_rows(rows).to_csv(index=False, float_format="%.6f", lineterminator="\n")
+    if not failed or not path.exists():
+        return current
+    # A failed ticker has only the old price snapshot. Retain its last published trade states.
+    with path.open(encoding="utf-8-sig", newline="") as src:
+        reader = csv.DictReader(src)
+        if reader.fieldnames != COLUMNS:
+            raise ValueError(f"{path.name}: unexpected ledger columns; not recorded")
+        saved = [r for r in reader if r["symbol"] in failed]
+    saved_symbols = {r["symbol"] for r in saved}
+    records = saved + [r for r in csv.DictReader(io.StringIO(current)) if r["symbol"] not in saved_symbols]
+    buf = io.StringIO(newline="")
+    writer = csv.DictWriter(buf, fieldnames=COLUMNS, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(sorted(records, key=lambda r: (r["signal_date"], r["symbol"])))
+    return buf.getvalue()
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -379,7 +402,7 @@ def run(market: str, offline: bool, now=None, out: Path | None = None, fetchers=
         "stocks": len(frames), "fetched_at_utc": fetched_at, "update_failed": failed,
         "last_completed_bar": max(last_bars.values()), "last_bar_by_stock": last_bars,
         "prices_sha256": hashlib.sha256(prices.encode()).hexdigest(),
-        "new_signals": len(new), "summary": summary_text(new, failed),
+        "new_signals": None if failed else len(new), "summary": summary_text(new, failed),
         "no_stop_risk": NO_STOP_RISK,
         "history": stats(hist), "history_max_concurrent": max_concurrent(hist, all_idx),
         "history_portfolio_reference": {"label": "과거 참고(선택 편향 있음, 신규 성과 아님, 합산 금지)",
@@ -387,10 +410,12 @@ def run(market: str, offline: bool, now=None, out: Path | None = None, fetchers=
         "new_period": (stats(new) | {"max_concurrent": max_concurrent(new, all_idx),
                                      "portfolio": portfolio_table(new, frames, market),
                                      "comparison_every_day": control_mean(frames, fes, market, first_new), "cash": 0.0})
-        if new else NO_SAMPLE}
+        if new and not failed else summary_text(new, failed)}
+    history_csv = ledger_csv(out / "history.csv", hist, failed)
+    new_csv = ledger_csv(out / "ledger.csv", new, failed)
     out.mkdir(parents=True, exist_ok=True)
-    write_atomic(out / "history.csv", frame_rows(hist).to_csv(index=False, float_format="%.6f", lineterminator="\n"))
-    write_atomic(out / "ledger.csv", frame_rows(new).to_csv(index=False, float_format="%.6f", lineterminator="\n"))
+    write_atomic(out / "history.csv", history_csv)
+    write_atomic(out / "ledger.csv", new_csv)
     write_atomic(out / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1, default=str) + "\n")
     return manifest
 

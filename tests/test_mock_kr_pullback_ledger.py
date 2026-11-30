@@ -65,6 +65,30 @@ def test_revised_overlap_is_rejected(data):
     assert len(ml._check_fresh(frame, more, "x")) == len(frame) + 1
 
 
+@pytest.mark.parametrize("symbol", [ml.SYMBOL, ml.REGIME])
+def test_naver_only_includes_confirmed_regular_bars(monkeypatch, symbol):
+    index = pd.DatetimeIndex(["2026-11-27", "2026-11-30"])
+    bars = pd.DataFrame({"Open": 10., "High": 12., "Low": 9., "Close": [11., 12.],
+                         "Volume": 100., "Halt": False}, index=index)
+    calls = []
+
+    def naver(code, *, count):
+        calls.append(code)
+        return bars.copy()
+
+    monkeypatch.setattr(ml, "fetch_naver", naver)
+    # Keep the real exchange calendar and its one-hour close confirmation delay.
+    cutoff = pd.Timestamp("2026-11-30 16:30", tz="Asia/Seoul")
+    original = ml.completed_sessions
+    monkeypatch.setattr(ml, "completed_sessions", lambda market, start, now: original(market, index[0], now))
+    assert ml.fetch_fresh(symbol, cutoff - pd.Timedelta(seconds=1)).index.tolist() == [index[0]]
+    assert ml.fetch_fresh(symbol, cutoff).index.tolist() == list(index)
+    assert calls == [symbol.removesuffix(".KS")] * 2
+    bars.drop(index[-1], inplace=True)
+    with pytest.raises(SystemExit, match="missing completed"):
+        ml.fetch_fresh(symbol, cutoff)
+
+
 def test_offline_rerun_is_identical_and_no_sample_text(tmp_path):
     m1 = ml.run(offline=True, out=tmp_path)
     first = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
