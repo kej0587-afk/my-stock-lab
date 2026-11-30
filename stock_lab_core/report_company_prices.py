@@ -15,7 +15,7 @@ _FUND = re.compile(r"\b(?:ETF|ETN|TDF|fund|target[ -]?date)\b|펀드|타깃데�
 
 def company_catalog(summary_rows=()):
     """Reuse the representative universe, excluding fund aliases in report scope."""
-    return {ticker: row for ticker, row in issuer_catalog(summary_rows).items()
+    return {ticker: row for ticker, row in issuer_catalog(summary_rows, by_listing=True).items()
             if not any(_FUND.search(str(name)) for name in [row["name"], *row.get("aliases", ())])}
 
 

@@ -15779,49 +15779,7 @@ def get_rs_slope(ticker: str, asset_class: str) -> tuple:
         return round(slope_pct, 1), "➡️RS횡보", 0
 
 
-BENCHMARK_LABELS = {
-    "069500.KS": "KODEX 200",
-    "379810.KS": "나스닥100(국내상장)",
-    "379800.KS": "S&P500(국내상장)",
-    "QQQM": "QQQM(나스닥100)",
-    "SPY": "SPY(S&P500)",
-    "DRAM": "DRAM(메모리 ETF)",
-    "MAGS": "MAGS(Magnificent 7)",
-    "0227L0.KS": "HANARO 미국에이전틱AI TOP2+",
-    "^KS11": "KOSPI 종합지수",
-    "SMH": "SMH(반도체)",
-    "SOXX": "SOXX(반도체)",
-    "CIBR": "CIBR(사이버보안)",
-    "IGV": "IGV(소프트웨어)",
-    "IBB": "IBB(바이오)",
-    "COPX": "COPX(구리광산)",
-    "BTC-USD": "BTC(비트코인)",
-    "XLK": "XLK(미국 기술)",
-    "XLI": "XLI(미국 산업재)",
-    "XLC": "XLC(미국 커뮤니케이션)",
-    "XLV": "XLV(미국 헬스케어)",
-    "XLF": "XLF(미국 금융)",
-    "XLE": "XLE(미국 에너지)",
-    "XLY": "XLY(미국 경기소비재)",
-    "XLP": "XLP(미국 필수소비재)",
-    "XLB": "XLB(미국 소재)",
-    "XLU": "XLU(미국 유틸리티)",
-    "VNQ": "VNQ(미국 리츠/부동산)",
-    "396500.KS": "한국 반도체",
-    "487240.KS": "전력인프라",
-    "494670.KS": "조선",
-    "449450.KS": "방산",
-    "305540.KS": "2차전지",
-    "139260.KS": "IT/기술",
-    "434730.KS": "HANARO 원자력iSelect",
-    "479850.KS": "HANARO K-뷰티",
-    "139250.KS": "에너지화학",
-    "139270.KS": "금융",
-    "244580.KS": "바이오",
-    "329200.KS": "리츠/부동산",
-    "139220.KS": "건설/유틸",
-    "091180.KS": "자동차",
-}
+from stock_lab_core.security_master import BENCHMARK_LABELS
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -15832,17 +15790,8 @@ BENCHMARK_LABELS = {
 def _load_sector_map() -> dict:
     """sector_map.json 에서 섹터 벤치마크 맵을 로드합니다.
     새 종목 추가 시 app.py 대신 sector_map.json 만 수정하면 됩니다."""
-    _path = Path(__file__).parent / "sector_map.json"
-    try:
-        with open(_path, encoding="utf-8") as _f:
-            _raw = json.load(_f)
-        # "_"로 시작하는 메타 키 제외, 값이 리스트인 항목만 변환
-        return {k: tuple(v) for k, v in _raw.items()
-                if not k.startswith("_") and isinstance(v, list)}
-    except FileNotFoundError:
-        import warnings
-        warnings.warn(f"sector_map.json 을 찾을 수 없습니다: {_path}")
-        return {}
+    from stock_lab_core.security_master import sector_benchmarks
+    return dict(sector_benchmarks())
 
 SECTOR_BENCHMARK_MAP = _load_sector_map()
 

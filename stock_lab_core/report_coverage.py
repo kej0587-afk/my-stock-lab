@@ -74,6 +74,14 @@ def sector_coverage_lines(context, news, market, now):
 def company_coverage_lines(context, summary_rows, market):
     """Show available representative/registered stocks; count only same-day closes."""
     from stock_lab_core.report_company_prices import company_catalog
+    from stock_lab_core.security_master import listing_key, security_record
+    snapshots = {}
+    ambiguous = set()
+    for row in records(summary_rows):
+        key = listing_key(first(row, "ticker", "티커"))
+        if key in snapshots and text(snapshots[key].get("섹터벤치")) != text(row.get("섹터벤치")):
+            ambiguous.add(key)
+        snapshots[key] = row
     day = context.get("sessions", {}).get(market)
     if not day:
         return []
@@ -95,6 +103,12 @@ def company_coverage_lines(context, summary_rows, market):
         label = issuer["sector"]
         if ticker in robot_members and label == "업종 미연결":
             label = f"{THEME} (테마)"
+        elif label == "업종 미연결":
+            security = security_record(ticker, snapshots.get(ticker), name=issuer["name"])
+            if security["benchmark_status"] == "충돌" or ticker in ambiguous:
+                label = "업종 미연결 · 비교 기준 충돌"
+            elif security["benchmark"]:
+                label = f"비교 ETF · {security['benchmark']}"
         source = obs.get("source") or "공급처 미기록"
         relative = ""
         if ticker in robot_members and ticker.endswith(".KQ"):
