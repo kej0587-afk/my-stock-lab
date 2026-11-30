@@ -433,6 +433,9 @@ def compose_reading_report(report, *, context, news, summary_rows, now):
         elif not any(r.get("market") == market for r in synthesis.get("background_news", [])):
             lines += ["해당 세션의 출처·시각 기준을 통과한 핵심 기사 미확보.", ""]
         lines += sector_coverage_lines(context, news, market, now) or _sector_table(sections, market)
+        if market == "KR":
+            from stock_lab_core.report_robot_theme import robot_watch_lines
+            lines += robot_watch_lines(context, digest)
         lines += company_coverage_lines(context, summary_rows, market)
         lines += compact_catalyst_lines(pipeline, market, limit=None)
         if market == "KR":
