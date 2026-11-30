@@ -109,12 +109,14 @@ def test_renderer_changes_only_the_moved_statements():
 # _render_portfolio_risk_charts -> tests/test_portfolio_renderer_refactor.py (runtime UI/figure parity) and tests/test_portfolio_risk_figures.py;
 # build_fin_judgements (+ _apply_financial_business_overrides) -> tests/test_fin_judgements_split.py (4,000 seeded statements, outputs and score identical);
 # _render_portfolio_detailed_evaluation -> tests/test_portfolio_evaluation_text.py (frozen inline renderer, identical calls);
-# report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides).
+# report panel interim summary -> tests/report_timing_ast_contract.py (normalised on both sides);
+# cluster list extraction -> tests/test_cluster_list_split.py (frozen results, order and provider calls).
 LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "build_fin_judgements", "_apply_financial_business_overrides", "_build_quarter_fin_judgements",
                   "_build_annual_fin_judgements", "_render_portfolio_detailed_evaluation",
                   "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict",
-                  "calc_scores_and_decision", "get_precision_build_info"}  # S1 explicit context (2026-11-30)
+                  "calc_scores_and_decision", "get_precision_build_info",
+                  "_build_cluster_list", "_cluster_number", "_index_cluster_members", "_build_cluster_row"}
 
 
 def test_no_other_app_function_changed():
