@@ -14,9 +14,13 @@ import json
 import os
 from pathlib import Path
 import tempfile
+from zoneinfo import ZoneInfo
 
+from stock_lab_core.report_build import register_loaded_source
 from stock_lab_core.report_history_store import ReportHistoryStoreError, _database_error, _owner
 from stock_lab_core.report_widget_state import MEMO_KEY
+
+register_loaded_source(__name__, __file__)
 
 TABLE_NAME = "report_latest"
 DEFAULT_PATH = Path(__file__).resolve().parents[1] / "cache" / "market_report_latest.json"
@@ -178,7 +182,8 @@ def restore_last_report(state, *, owner_scope, accounts=(), store=None, build_id
         found, source = _load_local(path, owner_scope, account), "local"
     if found is None:
         if other_scope:  # never label another account set's report as this one's
-            state[LAST_KEY], state[SCOPE_KEY], state[RESTORED_KEY] = "", account, ""
+            state[MEMO_KEY] = state[LAST_KEY] = state[RESTORED_KEY] = state[SAVED_KEY] = ""
+            state[SCOPE_KEY] = account
         return False
     state[MEMO_KEY] = state[LAST_KEY] = found["report_text"]
     state[SCOPE_KEY] = account
@@ -237,10 +242,19 @@ def last_complete_label(state):
 def restored_notice(state):
     """Text for the banner while the restored copy is still the one on screen, else ''."""
     text = str(state.get(MEMO_KEY) or "")
+    attempt = state.get("auto_report_last_attempt") or {}
+    status = attempt.get("measurement_status")
+    if status in {"failed", "interrupted"} and attempt.get("account_scope") == account_key(state.get("acc_filter")):
+        def kst_time(key):
+            return datetime.fromisoformat(attempt[key]).astimezone(ZoneInfo("Asia/Seoul")).strftime("%m-%d %H:%M:%S")
+        result = "실패" if status == "failed" else "중단"
+        displayed = f"표시 중인 마지막 완성본은 {_label(text)}입니다." if is_complete_report(text) else "새 완성본이 없습니다."
+        return (f"새 시황 생성 {result} · {kst_time('measurement_started_at')} ~ "
+                f"{kst_time('measurement_finished_at')} KST · 요청 ID {attempt['measurement_id']}. {displayed}")
     if not text or state.get(RESTORED_KEY) != _sha(text):
         return ""
     return (f"마지막 완성본을 먼저 표시합니다({_label(text)}). 현재 시세·공시와 다를 수 있습니다. "
-            "아래 ‘자동 뉴스픽 생성’으로 새 시황을 만들면 완성되는 즉시 이 화면이 교체됩니다.")
+            "‘새 시황 생성’을 누르면 완성 후 이 화면에 표시됩니다. 오늘 종목 점검은 별도로 계산합니다.")
 
 
 def persist_last_report(state, *, owner_scope, accounts=(), store=None, path=None, now=None):

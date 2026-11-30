@@ -111,7 +111,7 @@ def record_quote_observations(quotes, now):
 
 
 @contextmanager
-def generation_measurement(state, *, options=None, entrypoint=None, script_started=None, clock=None):
+def generation_measurement(state, *, options=None, entrypoint=None, script_started=None, clock=None, on_failure=None):
     trace = PerformanceTrace(scope='auto_market_report_generation', **({'clock': clock} if clock else {}))
     before = max(0, trace.clock() - script_started) if script_started is not None else None
     run = {'trace': trace, 'owner': get_ident(), 'stage': 'preparation', 'seconds': {}, 'degraded': set()}
@@ -141,9 +141,13 @@ def generation_measurement(state, *, options=None, entrypoint=None, script_start
                       build=get_report_build_info(entrypoint),
                       request_count_coverage='official_http.* counts explicitly instrumented macro/calendar/policy/outlook HTTP boundaries; filing counters are separately labelled. Overlapping report_http/bulletin_http counters must not be summed with these. SDK internals, implicit HTTP redirects/retries and uninstrumented providers are excluded. Cache lookup/function counts are not HTTP requests; download_call is not a remote-request count.',
                       timing_limits='Starts when generation branch is entered; includes collection through saved Markdown. App entry/render before this branch and browser paint are excluded. Diagnostic serialization/build hashing is excluded.')
+        from stock_lab_core.report_latest import account_key
+        report['account_scope'] = account_key(state.get('acc_filter'))
         state['auto_report_last_attempt'] = report
         if report['measurement_status'] == 'completed' and report['output_sha256']:
             state['auto_report_performance'] = report
+        elif report['measurement_status'] == 'failed' and on_failure is not None:
+            on_failure()
 
 
 def render_generation_timing(st, state, report_text):

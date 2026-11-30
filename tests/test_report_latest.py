@@ -161,7 +161,23 @@ def test_report_of_one_account_set_is_never_shown_for_another(tmp_path):
     assert latest.restore_last_report(isa, owner_scope="me@example.test", accounts=["ISA"], store=store(client), path=tmp_path / "l.json") is False
     assert not latest.restore_last_report(isa, owner_scope="me@example.test", accounts=["연금"], store=store(client), path=tmp_path / "l.json")
     assert latest.last_report_caption(isa) == "" and latest.restored_notice(isa) == ""
+    assert not isa.get(MEMO_KEY), "이전 계좌 본문도 새 계좌 화면에서 비워야 합니다."
     assert latest.restore_last_report(isa, owner_scope="me@example.test", accounts=["ISA"], store=store(client), path=tmp_path / "l.json")
     assert isa[MEMO_KEY] == REPORT and "08:10" in latest.last_report_caption(isa)
     with pytest.raises(latest.ReportHistoryStoreError):
         store(client).load(owner_scope="me@example.test", account="ISA")
+
+def test_failed_generation_identifies_attempt_and_old_report_for_same_account():
+    from stock_lab_core.report_generation_performance import generation_measurement
+
+    state = {MEMO_KEY: REPORT, "acc_filter": ["A"]}
+    visible = []
+    with pytest.raises(ValueError), generation_measurement(state, on_failure=lambda: visible.append(latest.restored_notice(state))):
+        raise ValueError("provider failed")
+    attempt = state["auto_report_last_attempt"]
+    message = latest.restored_notice(state)
+    assert visible == [message]
+    assert "생성 실패" in message and attempt["measurement_id"] in message and "08:10" in message
+    assert state[MEMO_KEY] == REPORT
+    state["acc_filter"] = ["B"]
+    assert latest.restored_notice(state) == ""

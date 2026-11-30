@@ -201,7 +201,7 @@ def analyze_market_memo(*args): return {"has_content": False}
     app.number_input(key="today_market_memo_news_count").set_value(7)
     app.multiselect(key="today_market_memo_story_categories").set_value(["조선", "금융·은행"])
     app.number_input(key="today_market_memo_story_per_category").set_value(1).run()
-    app.button(key="today_market_memo_auto_generate").click().run()
+    app.button(key="today_market_memo_generate_now").click().run()
     assert not app.exception
     assert app.session_state["stock_count_used"] == 7
     collected = dict(app.session_state["collected"])
