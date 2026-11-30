@@ -1,6 +1,83 @@
 """Remove only the opt-in, read-only branch trace from historical engine contracts."""
 import ast
+from copy import deepcopy
+from functools import lru_cache
 import inspect
+from pathlib import Path
+
+
+STAGES = (
+    "_add_decision_price_context", "_add_decision_technical_context", "_add_decision_candidate_quality",
+    "_add_decision_market_structure", "_add_decision_position_context", "_add_decision_entry_signals",
+    "_add_decision_damage_context",
+)
+
+
+@lru_cache(maxsize=1)
+def app_functions():
+    source = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    return {n.name: n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
+
+
+def before_staged_context(fn):
+    """Rebuild the former scalar wiring from the actual stage functions and their projected fields."""
+    initial = [s for s in fn.body if isinstance(s, ast.Assign) and getattr(s.targets[0], "id", "") == "ctx"]
+    if not initial:
+        return fn
+    init, = initial
+    assert isinstance(init.value, ast.Dict)
+    keys = [k.value for k in init.value.keys]
+    assert len(set(keys)) == len(keys) and keys == [v.id for v in init.value.values]
+    available = set()
+
+    class ScalarNames(ast.NodeTransformer):
+        def visit_Subscript(self, node):
+            if isinstance(node.value, ast.Name) and node.value.id == "ctx":
+                assert isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)
+                key = node.slice.value
+                if isinstance(node.ctx, ast.Load):
+                    assert key in available, key
+                return ast.Name(id=key, ctx=node.ctx)
+            return self.generic_visit(node)
+
+    def expand(stmt):
+        call = stmt.value if isinstance(stmt, ast.Expr) else None
+        if isinstance(call, ast.Call) and getattr(call.func, "id", None) == "add_stage_fields":
+            target, source, fields = call.args
+            assert target.id == "ctx" and isinstance(fields, ast.Tuple) and not call.keywords
+            source = ScalarNames().visit(deepcopy(source))
+            out = []
+            for field in fields.elts:
+                assert isinstance(field, ast.Constant) and isinstance(field.value, str)
+                out.append(ast.Assign(targets=[ast.Name(id=field.value, ctx=ast.Store())],
+                                      value=ast.Subscript(value=deepcopy(source), slice=field, ctx=ast.Load())))
+                available.add(field.value)
+            return out
+        written = {n.slice.value for n in ast.walk(stmt) if isinstance(n, ast.Subscript)
+                   and getattr(n.value, "id", "") == "ctx" and isinstance(n.ctx, ast.Store)}
+        transformed = ScalarNames().visit(deepcopy(stmt))
+        available.update(written)
+        return [transformed]
+
+    body, seen = [], []
+    for stmt in fn.body:
+        if stmt is init:
+            available.update(keys)
+            continue
+        call = stmt.value if isinstance(stmt, ast.Expr) else None
+        name = getattr(call.func, "id", None) if isinstance(call, ast.Call) else None
+        if name in STAGES:
+            assert len(call.args) == 1 and call.args[0].id == "ctx" and not call.keywords
+            helper = app_functions()[name]
+            assert ast.unparse(helper.args) == "ctx" and not helper.decorator_list
+            for part in helper.body:
+                body.extend(expand(part))
+            seen.append(name)
+        else:
+            body.extend(expand(stmt))
+    assert tuple(seen) == STAGES
+    fn.body = body
+    return ast.fix_missing_locations(fn)
 
 
 def before_runtime_and_identity(fn):
@@ -84,7 +161,7 @@ def before_explicit_context(fn):
     """
     if not isinstance(fn, ast.FunctionDef) or fn.name != "calc_scores_and_decision":
         return fn
-    fn = before_branch_arguments(before_runtime_and_identity(fn))
+    fn = before_branch_arguments(before_runtime_and_identity(before_staged_context(fn)))
     kept = []
     for node in fn.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)

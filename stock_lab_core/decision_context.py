@@ -18,6 +18,7 @@ from stock_lab_core.report_build import register_loaded_source
 
 register_loaded_source(__name__, __file__)
 
+
 DECISION_RESULT_CONTEXT_KEYS = frozenset((
     '_atr adj_tech_score app_mode asset_class buy_amount core_dca_context cur_p curr_w current_dd '
     'daily_close day_ret day_ret_label decision_outcome df eff_total effective_bucket ext_event '
@@ -51,6 +52,12 @@ DECISION_TRACE_CONTEXT_KEYS = frozenset((
 ).split())
 
 DECISION_CONTEXT_KEYS = DECISION_RESULT_CONTEXT_KEYS | DECISION_TRACE_CONTEXT_KEYS
+
+
+def add_stage_fields(context, values, names):
+    """Copy required outputs in their original read order, including fields checked for presence."""
+    for name in names:
+        context[name] = values[name]
 
 
 def checked_decision_context(context):

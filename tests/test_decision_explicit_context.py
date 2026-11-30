@@ -97,7 +97,7 @@ def _frame(prices, damage):
 
 
 def _jsonable(value):
-    return json.loads(json.dumps(_to_jsonable(value), sort_keys=True, default=str, allow_nan=False))
+    return json.loads(json.dumps(_to_jsonable(value), default=str, allow_nan=False))
 
 
 def _outcome(engine, frame, live, kwargs):
@@ -130,7 +130,8 @@ def test_frozen_and_explicit_context_engines_agree_on_seeded_inputs(app_module, 
         if after[0] == "raise":
             raised += 1
             continue
-        assert list(after[1]) == list(before[1]), seed  # key order too
+        # Dict equality ignores insertion order, including inside the observation.
+        assert json.dumps(after[1:], ensure_ascii=False) == json.dumps(before[1:], ensure_ascii=False), seed
         codes.add(after[1]["decision_code"])
         captured += after[2].get("status") == "captured"
     assert captured > 850 and raised < 150  # very short (2-3 day) frames raise in both
@@ -140,7 +141,8 @@ def test_frozen_and_explicit_context_engines_agree_on_seeded_inputs(app_module, 
 
 
 def test_no_locals_and_literal_maps_each_name_to_itself():
-    fn = _node(_function_text())
+    from tests.decision_observation_ast_contract import before_staged_context
+    fn = before_staged_context(_node(_function_text()))
     assert not any(isinstance(n, ast.Name) and n.id == "locals" for n in ast.walk(fn))
     assigns = [n for n in fn.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "_decision_context"]
     assert len(assigns) == 1
@@ -319,6 +321,40 @@ def test_runtime_and_identity_keep_read_order_and_propagate_exceptions(app_modul
         app_module.calc_scores_and_decision(*args)
     assert calls == expected
     assert [name for name, _ in calls] == list(reads)[:list(reads).index(stop_at) + 1]
+
+
+@pytest.mark.parametrize("input_stage, missing", [
+    ("prepare_decision_price_inputs", "ret_6m"),
+    ("build_price_history_context", "high_52w"),
+    ("prepare_decision_technical_inputs", "tech_total"),
+    ("build_tactical_price_context", "vol_ratio"),
+    ("build_position_management_context", "core_dca_rate"),
+    ("build_entry_signal_context", "is_clean_leader_entry"),
+    ("build_structure_damage_context", "is_capitulation_selloff"),
+])
+def test_stage_projection_preserves_order_and_missing_field(app_module, monkeypatch, input_stage, missing):
+    frame = _frame(dict(seed=2), None)
+    _patch(app_module, monkeypatch, frame, (2, "🚀강함"), (5.0, "📈RS상승중", 1))
+    original = getattr(app_module, input_stage)
+    reads = []
+
+    class Observed(dict):
+        def __getitem__(self, key):
+            reads.append(key)
+            return super().__getitem__(key)
+
+    def incomplete(*args, **kwargs):
+        out = Observed(original(*args, **kwargs))
+        del out[missing]
+        return out
+
+    monkeypatch.setattr(app_module, input_stage, incomplete)
+    baseline = _outcome(frozen_engine(app_module), frame, 0, V3_BASE)
+    expected = list(reads)
+    reads.clear()
+    current = _outcome(app_module.calc_scores_and_decision, frame, 0, V3_BASE)
+    assert current == baseline and current[:2] == ("raise", f"KeyError: '{missing}'")
+    assert reads == expected and reads[-1] == missing
 
 
 @lru_cache

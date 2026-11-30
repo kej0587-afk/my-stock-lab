@@ -75,6 +75,7 @@ def run_branch(fn, context, namespace=None):
         env["branch_context"] = {key: env[key] for key in context if key != "history_days"}
     # Match the old len(df) without involving data providers.
     env["df"] = range(context["history_days"])
+    env["ctx"] = {"df": env["df"]}
     branch = deepcopy(choice(fn).orelse[1].orelse)
     exec(compile(ast.Module(body=branch, type_ignores=[]), "<followup-selection>", "exec"), env)
     return env["decision_outcome"]
