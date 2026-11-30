@@ -12,7 +12,7 @@ import plotly.graph_objects as go
 import pytest
 
 from stock_lab_core.formatters import finite_num
-from tests.decision_observation_ast_contract import STAGES
+from tests.decision_observation_ast_contract import OUTCOME_HELPERS, STAGES
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = "294a93e96e0696f45d6b8dd26ea01e1a6bef965e"
@@ -117,7 +117,8 @@ LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "_build_annual_fin_judgements", "_render_portfolio_detailed_evaluation",
                   "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict",
                   "calc_scores_and_decision", "get_precision_build_info",
-                  "_build_cluster_list", "_cluster_number", "_index_cluster_members", "_build_cluster_row", *STAGES}
+                  "_build_cluster_list", "_cluster_number", "_index_cluster_members", "_build_cluster_row",
+                  *STAGES, *OUTCOME_HELPERS}
 
 
 def test_no_other_app_function_changed():

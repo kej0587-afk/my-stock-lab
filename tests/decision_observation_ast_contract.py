@@ -11,6 +11,7 @@ STAGES = (
     "_add_decision_market_structure", "_add_decision_position_context", "_add_decision_entry_signals",
     "_add_decision_damage_context",
 )
+OUTCOME_HELPERS = ("_select_decision_outcome", "_finalize_decision_context")
 
 
 @lru_cache(maxsize=1)
@@ -19,8 +20,48 @@ def app_functions():
     return {n.name: n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)}
 
 
+def before_coordinator(fn):
+    """Inline S5's actual helper bodies and expand each ordered context projection."""
+    from stock_lab_core import decision_context
+
+    class ExpandFields(ast.NodeTransformer):
+        def visit_DictComp(self, node):
+            field_name = ast.unparse(node.generators[0].iter)
+            assert field_name in {"BRANCH_CONTEXT_FIELDS", "RESULT_CONTEXT_FIELDS"}
+            expected = ast.parse("{name: ctx[name] for name in " + field_name + "}", mode="eval").body
+            assert ast.dump(node) == ast.dump(expected)
+            fields = getattr(decision_context, field_name)
+            return ast.Dict(keys=[ast.Constant(k) for k in fields],
+                            values=[ast.Subscript(value=ast.Name(id="ctx", ctx=ast.Load()),
+                                                  slice=ast.Constant(k), ctx=ast.Load()) for k in fields])
+
+    seen, body = [], []
+    for stmt in fn.body:
+        call = stmt.value if isinstance(stmt, (ast.Assign, ast.Expr)) else None
+        name = getattr(call.func, "id", None) if isinstance(call, ast.Call) else None
+        if name not in OUTCOME_HELPERS:
+            body.append(stmt)
+            continue
+        helper = app_functions()[name]
+        assert not helper.decorator_list and not call.keywords
+        assert ast.unparse(helper.args) == ", ".join(ast.unparse(arg) for arg in call.args)
+        parts = deepcopy(helper.body)
+        if isinstance(stmt, ast.Assign):
+            result = parts.pop()
+            assert isinstance(result, ast.Return) and ast.unparse(stmt.targets[0]) == ast.unparse(result.value)
+        assert not any(isinstance(n, ast.Return) for part in parts for n in ast.walk(part))
+        body.extend(parts)
+        seen.append(name)
+    if seen:
+        assert tuple(seen) == OUTCOME_HELPERS
+        fn.body = body
+        fn = ast.fix_missing_locations(ExpandFields().visit(fn))
+    return fn
+
+
 def before_staged_context(fn):
     """Rebuild the former scalar wiring from the actual stage functions and their projected fields."""
+    fn = before_coordinator(fn)
     initial = [s for s in fn.body if isinstance(s, ast.Assign) and getattr(s.targets[0], "id", "") == "ctx"]
     if not initial:
         return fn

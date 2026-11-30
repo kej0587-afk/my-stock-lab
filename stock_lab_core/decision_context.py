@@ -52,6 +52,7 @@ DECISION_TRACE_CONTEXT_KEYS = frozenset((
 ).split())
 
 DECISION_CONTEXT_KEYS = DECISION_RESULT_CONTEXT_KEYS | DECISION_TRACE_CONTEXT_KEYS
+RESULT_CONTEXT_FIELDS = tuple(sorted(DECISION_CONTEXT_KEYS))
 
 
 def add_stage_fields(context, values, names):
@@ -74,6 +75,9 @@ def checked_decision_context(context):
 FREE_MODE_ARGUMENTS = tuple(signature(select_free_mode_decision).parameters)
 PRIORITY_ARGUMENTS = tuple(signature(select_portfolio_priority_decision).parameters)
 FOLLOWUP_ARGUMENTS = tuple(signature(select_portfolio_followup_decision).parameters)
+# The former literal collected all branch inputs before choosing a selector.
+# Only free mode and follow-up request history_days, after the branch is known.
+BRANCH_CONTEXT_FIELDS = tuple(sorted(set(FREE_MODE_ARGUMENTS + PRIORITY_ARGUMENTS + FOLLOWUP_ARGUMENTS) - {"history_days"}))
 
 
 def branch_arguments(parameters, context):
