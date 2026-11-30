@@ -16041,7 +16041,8 @@ UNDERLYING_BENCHMARK_MAP = {
     "BITU": ("BTC-USD", "비트코인"),
     "379810": ("QQQM", "나스닥100"),
     "SOXX": ("SMH", "반도체"),
-    "SOXL": ("SMH", "반도체"),
+    "SOXL": ("SOXX", "NYSE Semiconductor Index 일일 +3배"),
+    "SOXS": ("SOXX", "NYSE Semiconductor Index 일일 −3배"),
     "SMH": ("SMH", "반도체"),
     "DRAM": ("SMH", "메모리/반도체"),
     "RAM": ("DRAM", "DRAM 2배"),
@@ -20547,9 +20548,19 @@ def render_pre_buy_final_check_panel(name, ticker, is_etf, c, fin_score, has_pos
     rows, summary = prepared_checks if prepared_checks is not None else build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=fin_meta)
 
     from stock_lab_core.precision_final_check_view import render_final_check_heading
-    render_final_check_heading(st, name, summary, c.get("execution_workflow"))
-
+    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"))
     show_df = pd.DataFrame(rows)
+    if c.get("is_leveraged_or_inverse"):
+        from stock_lab_core.precision_final_check_view import leverage_return_basis
+        basis = leverage_return_basis(c)
+        display["등락 기준"] = basis
+        st.table([basis])
+        if not show_df.empty:
+            drop_row = show_df["점검항목"].eq("레버리지") & show_df["상태"].eq("차단")
+            if drop_row.any():
+                detail = f"선택 등락 {basis['일간 판정 선택값']} 기준 급락 차단. 상품 자체의 정규장 종가와 기초지수 방향을 확인합니다."
+                show_df.loc[drop_row, "해석"] = detail
+                display["레버리지 점검 설명"] = detail
     show_df = show_df.drop(columns=["근거ID"], errors="ignore")
     if not show_df.empty:
         show_df["상태"] = show_df["상태"].apply(lambda x: f"{x}")
@@ -20560,7 +20571,7 @@ def render_pre_buy_final_check_panel(name, ticker, is_etf, c, fin_score, has_pos
         st.markdown("#### 성적표와 실행 판단")
         st.write(scorecard_evidence["summary"])
         st.caption("성적표는 강약·결측 확인 근거이며 별도의 통과표나 차단표로 중복 합산하지 않습니다. 축 간 높고 낮음은 동일 업종 상대평가가 아닙니다.")
-    return {"ticker": ticker, "rows": rows, "summary": summary}
+    return {"ticker": ticker, "rows": rows, "summary": summary, "display": display}
 
 # ─────────────────────────────────────────────────
 # [삽입 위치] render_pre_buy_final_check_panel 함수
@@ -34964,6 +34975,8 @@ if main_page == "precision":
             from stock_lab_core.short_trade_view import render_symbol_research
             render_symbol_research(st, tkr, c)
 
+        from stock_lab_core.leveraged_product_view import render_semiconductor_observation
+        precision_index_observation = render_semiconductor_observation(st, tkr, load_price_df)
         render_leveraged_etf_precision_panel(name, tkr, c, has_p, my_p, usdkrw=usdkrw)
 
         render_personal_stock_analysis_panel(name, tkr, is_etf, a_class, c, fin_score, fin_meta, has_p, my_p)
@@ -34991,6 +35004,7 @@ if main_page == "precision":
                 "pattern_bucket": precision_pattern_bucket, "liquidity_profile": precision_liquidity_profile,
                 "multi_timeframe_display": precision_mtf_display,
                 "tech_review": precision_tech_review_record,
+                "기초지수 방향 관찰": precision_index_observation,
             },
             context={
                 "name": name, "is_etf": is_etf, "asset_class": a_class, "app_mode": app_mode,

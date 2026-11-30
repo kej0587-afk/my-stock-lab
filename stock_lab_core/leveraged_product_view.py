@@ -16,6 +16,12 @@ PRODUCTS = {
         "일일 재설정·복리·비용 때문에 여러 날 SOXX 수익률의 3배와 같지 않습니다.",
         "https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs",
     ),
+    "SOXS": (
+        "NYSE Semiconductor Index의 일일 수익률 −3배 목표",
+        "SOXX는 같은 지수의 1배 비교 ETF입니다. 지수 하락은 SOXS에 순풍, 상승은 역풍입니다.",
+        "일일 재설정·복리·비용으로 여러 날의 수익률은 달라집니다. 기술지표와 실행 게이트는 SOXS 자체 기준입니다.",
+        "https://www.direxion.com/product/daily-semiconductor-bull-bear-3x-etfs",
+    ),
     "RAM": (
         "DRAM ETF의 일일 수익률 2배 목표",
         "DRAM이 직접 비교 대상입니다. SOXX와 메모리 대표주는 보조 비교이며 RAM의 현재 편입비중이 아닙니다.",
@@ -84,6 +90,49 @@ def watch_display_rows(ticker, rows):
         display["회복 평균 반영"] = "포함" if included else "미포함"
         result.append(display)
     return result
+
+
+def semiconductor_index_observation(ticker, history, context):
+    """Use a shared completed US session. The sign describes the daily mandate only."""
+    from stock_lab_core.leveraged_comparison import completed_comparison_row
+
+    symbol = product_key(ticker)
+    if symbol not in {"SOXL", "SOXS"}:
+        return None
+    row = completed_comparison_row(
+        ("SOXX", "동일 지수 비교 ETF", "반도체"), history, context=context,
+        pct_text=lambda value: f"{value:+.2f}%" if math.isfinite(value) else "미확인",
+        judge=lambda *_: "",
+    )
+    daily = row["_1d"]
+    direction = "미확인"
+    if math.isfinite(daily):
+        favorable = daily > 0 if symbol == "SOXL" else daily < 0
+        direction = "보합" if daily == 0 else "순풍" if favorable else "역풍"
+    return {
+        "기초지수": "NYSE Semiconductor Index", "일일 목표": "+3배" if symbol == "SOXL" else "−3배",
+        "비교 ETF": "SOXX", "비교 ETF 종가 등락": row["1D"], "상품 방향 관찰": direction,
+        "종료 시각": row["종료 시각"], "비교 시작": row["_comparison_windows"].get("1D", {}).get("start", "미연결"),
+    }
+
+
+def render_semiconductor_observation(st, ticker, load_history):
+    from stock_lab_core.leveraged_comparison import completed_session_context
+
+    symbol = product_key(ticker)
+    if symbol not in {"SOXL", "SOXS"}:
+        return None
+    if symbol == "SOXS":
+        render_product_basis(st, ticker)
+    try:
+        history = load_history("SOXX", "6mo")
+    except (OSError, ValueError, RuntimeError, KeyError):
+        history = None
+    observation = semiconductor_index_observation(symbol, history, completed_session_context(("US",)))
+    st.markdown("##### 기초지수 방향 관찰")
+    st.table([observation])
+    st.caption("같은 지수를 추종하는 SOXX의 정규장 종가 기준입니다. 상품 기술지표와 매수 전 최종 체크는 별도로 계산합니다.")
+    return observation
 
 
 def render_product_basis(st, ticker):

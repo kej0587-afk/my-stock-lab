@@ -87,6 +87,7 @@ def test_render_handles_missing_data_without_requesting_quotes(ticker):
 
 def test_issuer_target_is_not_confused_with_sox_or_soxx_fund():
     assert "NYSE Semiconductor Index" in PRODUCTS["SOXL"][0]
+    assert "NYSE Semiconductor Index의 일일 수익률 −3배" in PRODUCTS["SOXS"][0]
     assert "SOX(PHLX)는 별도 지수" in PRODUCTS["SOXL"][1]
     assert "DRAM ETF" in PRODUCTS["RAM"][0]
     assert "합성" in PRODUCTS["418660"][0]
