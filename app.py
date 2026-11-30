@@ -379,6 +379,10 @@ from stock_lab_core.decision_quote_eligibility import prepare_eligible_live_cont
 from stock_lab_core.decision_signals import build_entry_signal_context
 from stock_lab_core.decision_finalization import finalize_decision_sizing
 from stock_lab_core.decision_context import checked_decision_context
+# Read-only engine input capture (refactor parity): off unless STOCK_LAB_ENGINE_CAPTURE_DIR is set; when on,
+# Supabase writes are refused from here on and the engine is wrapped below, before the pages run.
+from stock_lab_core.engine_input_capture import install_engine_input_capture, refuse_writes_when_capturing
+refuse_writes_when_capturing()
 from stock_lab_core.decision_smc import build_decision_smc_context
 from stock_lab_core.leveraged_watch import build_leveraged_watch_rows
 from stock_lab_core.quote_html import read_quote_html
@@ -34044,6 +34048,7 @@ main_page = st.sidebar.radio(
 )
 st.caption(f"현재 화면: {MAIN_PAGE_OPTIONS[main_page]}")
 render_queued_app_notices()
+install_engine_input_capture(globals())  # no-op unless STOCK_LAB_ENGINE_CAPTURE_DIR is set
 if main_page == "dashboard":
     st.subheader("CCTV 통합 통제실")
     render_data_basis_caption("전광판", include_fin=True)
