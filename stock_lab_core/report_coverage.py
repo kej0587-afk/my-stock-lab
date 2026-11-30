@@ -77,6 +77,8 @@ def company_coverage_lines(context, summary_rows, market):
     day = context.get("sessions", {}).get(market)
     if not day:
         return []
+    from stock_lab_core.report_robot_theme import THEME, domestic_members
+    robot_members = domestic_members() if market == "KR" else set()
     groups = {}
     company_prices = context.get("company_prices", context.get("prices", {}))
     for ticker, issuer in company_catalog(summary_rows).items():
@@ -90,15 +92,25 @@ def company_coverage_lines(context, summary_rows, market):
         base = context.get("prices", {}).get("^KS11" if market == "KR" else "^GSPC", {})
         if obs.get("previous_date") and base.get("previous_date") and obs["previous_date"] != base["previous_date"]:
             continue
-        groups.setdefault(issuer["sector"], []).append((issuer["name"], ticker, value,
-                                                       obs.get("source") or "공급처 미기록"))
+        label = issuer["sector"]
+        if ticker in robot_members and label == "업종 미연결":
+            label = f"{THEME} (테마)"
+        source = obs.get("source") or "공급처 미기록"
+        relative = ""
+        if ticker in robot_members and ticker.endswith(".KQ"):
+            board = context.get("prices", {}).get("^KQ11", {})
+            if (board.get("date") == day and not board.get("stale") and obs.get("previous_date")
+                    and board.get("previous_date") == obs["previous_date"] and number(board.get("return")) is not None
+                    and board.get("kind") == "확정 종가"):
+                relative = f" (KOSDAQ 대비 {(value - number(board['return'])) * 100:+.2f}%p)"
+        groups.setdefault(label, []).append((issuer["name"], ticker, value, relative, source))
     rows = []
     sources = list(dict.fromkeys(source for members in groups.values() for *_, source in members))
     for sector, members in groups.items():
         members.sort(key=lambda item: item[2], reverse=True)
-        values = " / ".join(f"{name}({ticker}) {value * 100:+.2f}%" + (f" [{sources.index(source) + 1}]" if len(sources) > 1 else "")
-                            for name, ticker, value, source in members)
-        rows.append((sector, f"{sum(value > 0 for _, _, value, _ in members)}/{len(members)}", values))
+        values = " / ".join(f"{name}({ticker}) {value * 100:+.2f}%{relative}" + (f" [{sources.index(source) + 1}]" if len(sources) > 1 else "")
+                            for name, ticker, value, relative, source in members)
+        rows.append((sector, f"{sum(item[2] > 0 for item in members)}/{len(members)}", values))
     coverage = context.get("company_price_diagnostics", {}).get("coverage", {}).get(market, {})
     connected, expected = number(coverage.get("connected")), number(coverage.get("expected"))
     coverage_line = ([f"기업 가격 수집 연결 {connected:g}/{expected:g} · 동일 세션 표기 {sum(map(len, groups.values()))}개."]

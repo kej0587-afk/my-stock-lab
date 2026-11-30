@@ -255,6 +255,8 @@ def collect_report_context(summary_rows=None, event_rows=None, *, now=None, pric
               "earnings_results": earnings_results["results"], "earnings_result_sources": earnings_results["sources"],
               "earnings_collection_scope": earnings_scope,
               "central_bank_results": central_bank_results}
+    from stock_lab_core.report_robot_theme import theme_observation
+    result["kr_robot_observation"] = theme_observation(frames, sessions, now, fetch=price_frames is None)
     from stock_lab_core.report_generation_performance import record_official_coverage
     record_official_coverage(result)
     try:

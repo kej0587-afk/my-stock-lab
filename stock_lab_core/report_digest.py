@@ -63,13 +63,22 @@ def weekly_themes(context, news, summary_rows, now):
             continue
         urls.add(url); titles.add(title_key)
         unique.append(clean)
+    from stock_lab_core.report_robot_theme import HEADLINE, THEME
+
     groups = {}
+    robot_articles = []
     for row in unique:
-        label, category, check = _theme(row)
-        if label in {"시장·업종", "한국 시황", "미국 시황"}:
-            continue
-        group = groups.setdefault(label, {"label": label, "category": category, "check": check, "articles": []})
-        group["articles"].append(row)
+        topics = [_theme(row)]
+        title = text(row.get("title"))
+        if (row.get("market") == "KR" and HEADLINE.search(title)
+                and re.search(r"코스닥|코스피|국내|한국|KOSDAQ|KOSPI|로보티즈|레인보우로보틱스|두산로보틱스", title, re.I)):
+            robot_articles.append(row)
+            topics.append((THEME, THEME, "국내 로봇 테마 ETF와 기업의 같은 날 가격·거래 확인"))
+        for label, category, check in topics:
+            if label in {"시장·업종", "한국 시황", "미국 시황"}:
+                continue
+            group = groups.setdefault(label, {"label": label, "category": category, "check": check, "articles": []})
+            group["articles"].append(row)
     result = []
     for group in groups.values():
         items = sorted(group["articles"], key=lambda r: (bool(verified_body_facts(r)), stamp(first(r, "published_at", "published"))), reverse=True)
@@ -85,12 +94,15 @@ def weekly_themes(context, news, summary_rows, now):
                      body_count=sum(bool(verified_body_facts(row)) for row in items))
         result.append(group)
     result.sort(key=lambda group: (-group["count"], -group["body_count"], group["label"]))
-    return {"start": start, "end": local, "themes": result[:5], "headlines": len(unique)}
+    robot_articles.sort(key=lambda row: stamp(first(row, "published_at", "published")), reverse=True)
+    return {"start": start, "end": local, "themes": result[:5], "headlines": len(unique),
+            "kr_robot_articles": robot_articles}
 
 
 def weekly_theme_lines(digest):
     lines = ["## 이번 주 테마 5개", "",
-             f"최근 7일 · {digest['start']:%m/%d}~{digest['end']:%m/%d %H:%M} KST · 수집 헤드라인 {digest['headlines']}건에서 구체적 테마 선정(중복 제외).", ""]
+             f"최근 7일 · {digest['start']:%m/%d}~{digest['end']:%m/%d %H:%M} KST · 수집 헤드라인 {digest['headlines']}건. "
+             "고유 기사 수 기준이며, 복합 기사는 관련 테마에 각각 집계합니다.", ""]
     if not digest["themes"]:
         return lines + ["출처·발행시각·관련성 기준을 통과한 이번 주 기사 미확보.", ""]
     lines += ["테마 | 헤드라인 | 관련 보유 | 다음 확인", "--- | --- | --- | ---"]
