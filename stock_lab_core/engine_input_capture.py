@@ -46,7 +46,11 @@ MODULE_READS = (("stock_lab_core.decision_inputs", "prepare_decision_quote_conte
 # Steps after the engine in the Today item, and the outside read they make.
 DOWNSTREAM = ("apply_precision_mtf_decision_guard", "apply_leveraged_dca_dashboard_override",
               "apply_leveraged_precision_decision_override", "build_decision_workflow")
-DOWNSTREAM_READS = ("build_leveraged_precision_watch_rows",)
+# The L3 read rebuilds the cycle from 5y daily history (ticker, axis, SPY) and reads the stored L3 record and
+# this month's planned DCA (account); added after the first office-PC run showed two leveraged rows whose
+# downstream output could not be reproduced without them (2026-11-30).
+DOWNSTREAM_READS = ("build_leveraged_precision_watch_rows", "load_price_df", "load_leverage_dca_record",
+                    "current_month_monthly_plan_krw")
 KST = _dt.timezone(_dt.timedelta(hours=9))
 
 _tls = threading.local()

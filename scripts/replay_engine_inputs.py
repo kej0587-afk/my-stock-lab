@@ -35,6 +35,8 @@ os.environ.pop("STOCK_LAB_ENGINE_CAPTURE_DIR", None)
 
 from stock_lab_core import engine_input_capture as capture  # noqa: E402
 
+# The capture proxies every listed read whichever step makes it, so the replay answers all of them in both.
+ALL_READS = capture.ENGINE_READS + capture.DOWNSTREAM_READS
 C_INDEX = {"apply_precision_mtf_decision_guard": 0, "apply_leveraged_dca_dashboard_override": 0,
            "apply_leveraged_precision_decision_override": 0, "build_decision_workflow": 2}
 
@@ -115,7 +117,7 @@ class Replayer:
 def install(app, decision_inputs, replayer, names):
     saved = {}
     for name in names:
-        if name in capture.ENGINE_READS + capture.DOWNSTREAM_READS:
+        if name in ALL_READS:
             saved[("app", name)] = getattr(app, name)
             setattr(app, name, replayer.function(name))
     for module_name, attr in capture.MODULE_READS:
@@ -148,7 +150,7 @@ def resolve_refs(app, value):
 
 def run_engine(app, decision_inputs, engine_factory, item):
     replayer = Replayer(item["reads"])
-    saved = install(app, decision_inputs, replayer, capture.ENGINE_READS)
+    saved = install(app, decision_inputs, replayer, ALL_READS)
     try:
         engine = engine_factory()
         sink = {} if item["sink_given"] else None
@@ -195,7 +197,7 @@ def run_downstream(app, decision_inputs, item, engine_result):
         else:
             kwargs["c"] = current
         replayer = Replayer(stage["reads"])
-        saved = install(app, decision_inputs, replayer, capture.DOWNSTREAM_READS)
+        saved = install(app, decision_inputs, replayer, ALL_READS)
         try:
             result = ("ok", getattr(app, name)(*args, **kwargs))
         except Exception as exc:  # noqa: BLE001

@@ -80,6 +80,9 @@ def test_mock_today_run_replays_with_no_missing_input_and_no_difference(captured
     for item in items:
         assert [stage["name"] for stage in item["downstream"]] == list(capture.DOWNSTREAM)
         assert {"get_effective_weights", "build_live_rebound_context"} <= {read["name"] for read in item["reads"]}
+    soxl = next(item for item in items if item["ticker"] == "SOXL")
+    l3_reads = {read["name"] for stage in soxl["downstream"] for read in stage["reads"]}
+    assert {"load_price_df", "load_leverage_dca_record", "current_month_monthly_plan_krw"} <= l3_reads
     code, summary = _replay(captured_run)
     assert (code, summary["incomplete"], summary["different"]) == (0, [], [])
     assert summary["items"] == 4 and summary["downstream_steps"] == 16
