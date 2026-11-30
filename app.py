@@ -28251,6 +28251,8 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
                               help="현재 설정으로 자동 뉴스픽을 생성합니다. 오늘 종목 점검은 별도로 계산합니다.")
     if generate_now:
         st.info("새 시황 생성 중입니다. 아래 저장본은 직전 생성시각 기준입니다.")
+    from stock_lab_core.kr_intraday_board import render_kr_intraday_board
+    render_kr_intraday_board()
     saved_report = str(st.session_state.get("today_market_memo_text", "") or "")
     if "## 기준일" in saved_report:
         from stock_lab_core.report_view import render_market_report

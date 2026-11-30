@@ -23,6 +23,10 @@ if generate_now:
                          if ast.dump(stmt) == ast.dump(top_action[0])), None)
         if position is not None:
             assert ast.dump(node.body[position + 1]) == ast.dump(top_action[1])
+            board = ast.parse("from stock_lab_core.kr_intraday_board import render_kr_intraday_board\nrender_kr_intraday_board()").body
+            if ast.dump(node.body[position + 2]) == ast.dump(board[0]):
+                assert ast.dump(node.body[position + 3]) == ast.dump(board[1])
+                del node.body[position + 2:position + 4]
             del node.body[position:position + 2]
             branches = [stmt for stmt in ast.walk(node) if isinstance(stmt, ast.If)
                         and ast.unparse(stmt.test) == "auto_generate or generate_now"]
