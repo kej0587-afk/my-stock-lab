@@ -48,12 +48,13 @@ def canonical_ticker(value):
     return {"GOOG": "GOOGL", "005930": "005930.KS", "005935": "005930.KS", "005935.KS": "005930.KS", "000660": "000660.KS"}.get(symbol, symbol)
 
 
-def issuer_catalog(summary_rows=(), events=()):
+def issuer_catalog(summary_rows=(), events=(), *, by_listing=False):
+    from stock_lab_core.security_master import listing_key
     catalog = {ticker: dict(ticker=ticker, name=name, sector=sector, market=market,
                            aliases=[name, *_ALIASES.get(ticker, ())], held=False, registered=False)
                for market, rows in STOCK_UNIVERSES.items() for ticker, name, sector in rows}
     for row in [*records(events), *records(summary_rows)]:
-        ticker = canonical_ticker(first(row, "ticker", "티커"))
+        ticker = (listing_key if by_listing else canonical_ticker)(first(row, "ticker", "티커"))
         asset = text(first(row, "asset_class", "자산군")).lower()
         name = text(first(row, "종목명", "name", "종목", "event"))
         if (not re.fullmatch(r"[A-Z0-9][A-Z0-9.-]{0,19}", ticker)

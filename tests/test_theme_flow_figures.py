@@ -129,7 +129,15 @@ def test_no_other_app_function_changed():
                 for n in ast.parse(text).body
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
                 and n.name != RENDERER and n.name not in LATER_REVIEWED}
-    assert funcs(current_source()) == funcs(base_source())
+    expected = funcs(base_source())
+    reviewed = funcs(subprocess.check_output(["git", "show", "500fd596:app.py"], cwd=ROOT, encoding="utf-8"))
+    for name in ("resolve_display_name_for_ticker", "save_holdings_db", "render_pre_buy_final_check_panel"):
+        expected[name] = reviewed[name]  # Merged listing fixes (#177) and final-check presentation (#175).
+    # Only the sector loader body changed; retain the original signature and docstring.
+    loader = next(n for n in ast.parse(base_source()).body if getattr(n, "name", "") == "_load_sector_map")
+    loader.body[1:] = ast.parse("from stock_lab_core.security_master import sector_benchmarks\nreturn dict(sector_benchmarks())").body
+    expected[loader.name] = ast.dump(loader)
+    assert funcs(current_source()) == expected
 
 
 def _exec_frozen(stmts, **env):
