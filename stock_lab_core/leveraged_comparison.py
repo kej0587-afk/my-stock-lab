@@ -32,12 +32,16 @@ def comparison_entries(watch, profile):
 def comparison_context(profile, *, now=None, schedule_loader=_exchange_schedule):
     if profile not in PRODUCTS:
         return None
+    return completed_session_context(("US", "KR"), now=now, schedule_loader=schedule_loader)
+
+
+def completed_session_context(markets, *, now=None, schedule_loader=_exchange_schedule):
     clock = pd.Timestamp(now if now is not None else datetime.now(timezone.utc))
     if clock.tzinfo is None:
         raise ValueError("comparison clock must include timezone")
     clock = clock.tz_convert("UTC")
     context = {"clock": clock, "sessions": {}, "errors": {}}
-    for market in ("US", "KR"):
+    for market in markets:
         try:
             frame = schedule_loader(market, (clock - pd.Timedelta(days=90)).date().isoformat(),
                                     clock.date().isoformat())

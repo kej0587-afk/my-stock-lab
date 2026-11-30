@@ -33,6 +33,21 @@ def history(context, market="US"):
     return pd.DataFrame({"Close": np.arange(len(index), dtype=float) + 100}, index=index)
 
 
+@pytest.mark.parametrize("last,long,short", [(134.07, "순풍", "역풍"), (110, "역풍", "순풍"),
+                                               (127.98, "보합", "보합"), (float("nan"), "미확인", "미확인")])
+def test_semiconductor_product_direction_uses_only_completed_sessions(last, long, short):
+    from stock_lab_core.leveraged_product_view import semiconductor_index_observation
+    ctx = module.completed_session_context(("US",), now="2026-11-30T15:45:00+09:00")
+    frame = pd.DataFrame({"Close": [127.98, last, 9999.]},
+                         index=pd.to_datetime(["2026-11-25", "2026-11-27", "2026-11-30"]))
+    a, b = [semiconductor_index_observation(t, frame, ctx) for t in ("SOXL", "SOXS")]
+    assert (a["상품 방향 관찰"], b["상품 방향 관찰"]) == (long, short)
+    assert a["비교 ETF 종가 등락"] == b["비교 ETF 종가 등락"]
+    assert a["종료 시각"] == b["종료 시각"] == "2026-11-28 03:00 KST"
+    assert a["일일 목표"] == "+3배" and b["일일 목표"] == "−3배"
+    assert module.exact_profile("SOXL", "SOXS") == ""
+
+
 def test_regular_returns_ignore_future_partial_and_quote(context, callbacks):
     frame = history(context)
     before = frame.copy(deep=True)

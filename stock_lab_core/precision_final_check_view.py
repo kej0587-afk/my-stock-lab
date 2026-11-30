@@ -7,14 +7,44 @@ from stock_lab_core.report_build import register_loaded_source
 register_loaded_source(__name__, __file__)
 
 
+def leverage_return_basis(decision):
+    """Report the two comparisons and the already-selected inputs to each check."""
+    from math import isfinite
+
+    def percent(key):
+        value = decision.get(key)
+        return f"{value:+.2%}" if isinstance(value, (int, float)) and isfinite(value) else "미확인"
+
+    basis = decision.get("input_basis") or {}
+    return {
+        "정규장 전일등락": percent("regular_day_ret"),
+        "최신가 / 직전 종가": percent("live_ref_ret"),
+        "일간 판정 선택값": f"{percent('day_ret')} ({decision.get('day_ret_label') or '기준 미확인'})",
+        "레버리지 급락 위험 기준": percent("leveraged_drop_ret"),
+        "정규장 비교": basis.get("등락비교기준") or "미확인",
+        "최신가 비교": basis.get("최신가비교기준") or "미확인",
+    }
+
+
 def render_final_check_heading(st, name, summary, workflow):
     """Keep the computed summary intact; show account restrictions before timing."""
     ready = build_execution_readiness(workflow, summary)
     restricted = not ready["execution_allowed"]
+    blocks = summary["block_count"]
+    blocked = restricted and blocks >= 2
+    label = "매수 금지" if blocked else ready["label"]
+    reason = ready["reason"]
+    if blocked:
+        reason = f"독립 차단 {blocks}건"
+        if (workflow or {}).get("게이트근거"):
+            reason += " · " + workflow["게이트근거"]
     if restricted:
-        st.markdown("**현재 실행: " + escape_html_value(ready["label"]) + "** · " + escape_html_value(ready["reason"]))
+        st.markdown("**현재 실행: " + escape_html_value(label) + "** · " + escape_html_value(reason))
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("개별 점검 판정" if restricted else "최종 판정", summary["final_label"])
+    if blocked or not restricted:
+        k1.metric("최종 실행", label)
+    else:
+        k1.metric("개별 점검 판정", summary["final_label"])
     k2.metric("통과", f"{summary['pass_count']}개")
     k3.metric("주의", f"{summary['caution_count']}개")
     k4.metric("차단", f"{summary['block_count']}개")
@@ -24,9 +54,10 @@ def render_final_check_heading(st, name, summary, workflow):
         f"<div class='info-panel' style='border-left: 5px solid {summary['final_color']};'>"
         f"<b>{escape_html_value(name)} {'개별 점검 해석 (실행 제한 우선)' if restricted else '최종 액션'}</b><br>"
         f"<span class='highlight' style='font-size:1.08em;'>{summary['final_label']}</span><br>"
-        f"{escape_html_value(summary['action'])}<br>"
+        f"{escape_html_value(reason if restricted else summary['action'])}<br>"
         f"<span style='color:#cbd5e1;'>투자 권유가 아니라, 현재 앱 지표를 한 번에 묶은 의사결정 보조 체크입니다.</span>"
         f"</div>",
         unsafe_allow_html=True,
     )
+    return {"최종 실행": label, "실행 근거": reason, "개별 점검": summary["final_label"]}
 
