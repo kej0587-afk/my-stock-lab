@@ -1,5 +1,10 @@
 # Stock Lab 전체 작업 지도
 
+## 2026-11-30 인계 상태 (중단 대비)
+
+- calc_scores S1 main 병합(PR #154, `7857e98a`), V1~V6 통과, 운영 확인(V7) 기록 대기. S2 로컬 구현(패치 보관), S3~S5 남음. 상세·재생 방법: HANDOFF 맨 위 "인계" 섹션.
+- `_build_cluster_list` 분리 1단계 완료(패치 보관, PR 대기). Yahoo 보관·자동 조회 보류, P안 검토만. 사용자 미답 화면 문제 3건(레버리지 라벨 우선순위, BITX 회복 문구, SOXL −87.9%).
+
 ## 2026-11-30 큰 함수 분리 · build_pre_buy_final_checks 1단계
 
 1. **완료:** 334→198줄(레버리지 점검 줄·최종 결론 선택 분리), 테스트 호출 355건·분기 대조 6,000건 원본과 동일. [기록](20261130_pre_buy_final_checks_split.md).
@@ -795,14 +800,16 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | render_entry_execution_plan | app.py | 434 → 282 (11-28) | 1·2·3차 행·표시문구 분리 완료. 남은 것은 상태·안내문 |
 | build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 보유자산 행·위험지수·위험 메모 분리 완료 |
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
-| calc_scores_and_decision | app.py | 476 | 미착수. 판정 동등성 우선이라 별도 승인 범위 |
+| calc_scores_and_decision | app.py | 524 | S1(locals() 제거) 병합 11-30. S2~S5 순서대로, 단계마다 V1~V7(V4 실제 입력 재생) |
 | render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |
 | _render_portfolio_detailed_evaluation | app.py | 16 | 평가 문구 → `portfolio_evaluation_text`(11-29, 36케이스 동일, 운영 23:37 KST 확인) |
 | build_fin_judgements | app.py | 105 | 금융업 덮어쓰기·분기·연간 판정 3단계 분리 완료(11-29, 무작위 4,000건 동등) |
 | _render_portfolio_risk_charts | app.py | 126 | 차트·표 분리 완료(`portfolio_risk_figures`, 11-29) |
-| build_pre_buy_final_checks | app.py | 334 | 미착수(최종체크 근거 보존 작업과 겹침) |
+| build_pre_buy_final_checks | app.py | 334 → 198 (11-30) | 레버리지 행·최종 결론 선택 분리(PR #152) |
 | _render_today_queue_tab, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |
-| build_auto_market_memo, build_precision_narrative | stock_lab_core | 349, 347 | 미착수 |
+| build_auto_market_memo | stock_lab_core | 349 → 32 (11-30) | 보고서 문맥 메모·기존 자동 메모 분리(PR #151) |
+| build_precision_narrative | stock_lab_core | 347 | 미착수 |
+| _build_cluster_list | app.py | 304 → 47 (11-30, 패치 보관) | 종목별 값·묶음 한 줄 분리. PR 대기 |
 
 이 목록의 함수를 지금 동시에 옮기지 않는다. 해당 시점의 코드와 병목을 다시 확인해
 한 함수의 한 책임만 선택하고 관련 `scripts/check_refactor.py` 범위를 전후 실행한다.
