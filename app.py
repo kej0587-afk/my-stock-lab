@@ -33265,6 +33265,8 @@ def render_public_demo_fast_shell(settings, holdings_df, holdings_table, dividen
 
     if demo_page == "정밀관측소":
         st.subheader("정밀관측소")
+        precision_execution_slot = st.empty()
+        precision_facts_slot = st.empty()
         st.caption("샘플 종목 하나만 골라 가볍게 판정을 확인합니다.")
         sample_items = [sanitize_watchlist_item(item) for item in st.session_state.get("watchlist", [])]
         extra = st.session_state.get("_public_demo_precision_extra", "")
@@ -33317,10 +33319,13 @@ def render_public_demo_fast_shell(settings, holdings_df, holdings_table, dividen
             pattern_timing, pattern_bucket, pattern_reason, price_df=df,
         )
         external = _safe_execution_workflow_row(c.get("execution_workflow"))
-        precision_execution_slot = st.empty()
         with precision_execution_slot.container():
             render_precision_execution_state(c.get("execution_workflow"))
-        render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)
+        from stock_lab_core.compact_review import render_precision_summary
+        from stock_lab_core.decision_governance import role_rows
+        precision_quality = role_rows(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf=is_etf)[0]["평가"]
+        with st.expander("후보·기업품질·선별 게이트 상세"):
+            render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)
         from stock_lab_core.data_freshness import input_freshness_rows
         c["input_freshness"] = input_freshness_rows(c.get("execution_workflow"))
         st.dataframe(pd.DataFrame(c["input_freshness"]), width='stretch', hide_index=True)
@@ -33363,6 +33368,9 @@ def render_public_demo_fast_shell(settings, holdings_df, holdings_table, dividen
                 c.get("execution_workflow"), source="정밀관측소",
                 final_check=c["chart_final_check"],
             ))
+        with precision_facts_slot.container():
+            render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr,
+                                     is_etf=is_etf, quality=precision_quality)
         c["chart_price_asof"] = frame_last_date(chart_df)
         c["chart_structure"] = {"일봉": render_precision_candlestick_chart(chart_df, avg_price=my_price if has_pos_value else 0,
                                            ticker=tkr, key=f"demo_candle_{tkr}", decision_context=c)}
@@ -34258,6 +34266,8 @@ if main_page == "precision":
         precision_review_download = _PrecisionReviewDownloadCompat()
 
     render_data_basis_caption("정밀관측소", tkr, include_news=True, include_fin=True)
+    precision_execution_slot = st.empty()
+    precision_facts_slot = st.empty()
     render_etf_parent_return(tkr)
 
     f_labels = get_fin_label_map()
@@ -34591,10 +34601,13 @@ if main_page == "precision":
             },
         )
 
-        precision_execution_slot = st.empty()
         with precision_execution_slot.container():
             render_precision_execution_state(c.get("execution_workflow"))
-        render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)
+        from stock_lab_core.compact_review import render_precision_summary
+        from stock_lab_core.decision_governance import role_rows
+        precision_quality = role_rows(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf=is_etf)[0]["평가"]
+        with st.expander("후보·기업품질·선별 게이트 상세"):
+            render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)
         # B-4 shadow / C-5 v2: shown beside the existing decision, never written back into c.
         precision_tech_review_record = None
         precision_engine_view = dict(precision_engine_snapshot)
@@ -34732,7 +34745,8 @@ if main_page == "precision":
                         for _r in _reasons:
                             st.caption(f"• {_r}")
 
-            render_signal_basis(st, precision_signal_basis)
+            with st.expander("데이터 근거·고급 진단"):
+                render_signal_basis(st, precision_signal_basis)
             precision_workflow_display = build_execution_workflow_display_df(c.get("execution_workflow"))
             with st.expander("기존 종합후보·원천근거"):
                 st.dataframe(
@@ -34798,6 +34812,9 @@ if main_page == "precision":
                     c.get("execution_workflow"), source="정밀관측소",
                     final_check=c["chart_final_check"],
                 ))
+            with precision_facts_slot.container():
+                render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr,
+                                         is_etf=is_etf, quality=precision_quality)
             c["chart_price_asof"] = frame_last_date(chart_df)
             c["chart_structure"] = {}
             render_chart_basis(st, df, chart_df, mtf_pack, live_applied=_precision_live_ohlcv_applied)
@@ -34861,6 +34878,9 @@ if main_page == "precision":
             render_newly_listed_core_etf_guide(name, tkr, is_etf, a_class, c, mtf_pack)
             precision_strategy_slot = st.empty()
             precision_entry_plan = render_entry_execution_plan(name, tkr, c, has_pos=has_p, usdkrw=usdkrw, my_price=my_p)
+            with precision_facts_slot.container():
+                render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr, is_etf=is_etf,
+                                         quality=precision_quality, plan=precision_entry_plan)
             from stock_lab_core.precision_scenarios import build_precision_scenarios, render_precision_scenarios
             from stock_lab_core.scenario_evidence import completed_scenario_frame
             scenario_expected_close = (c.get("chart_structure", {}).get("일봉") or {}).get("expected_close")
