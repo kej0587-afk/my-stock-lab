@@ -9,6 +9,11 @@ result or turning the observation off. No values are computed here.
 Tests derive both sets from the code again and require the engine's dict literal to equal their union.
 """
 
+from inspect import signature
+
+from stock_lab_core.decision_followup import select_portfolio_followup_decision
+from stock_lab_core.decision_policies import select_free_mode_decision
+from stock_lab_core.decision_priority import select_portfolio_priority_decision
 from stock_lab_core.report_build import register_loaded_source
 
 register_loaded_source(__name__, __file__)
@@ -56,3 +61,17 @@ def checked_decision_context(context):
         extra = sorted(names - DECISION_CONTEXT_KEYS)
         raise KeyError(f"decision context mismatch: missing={missing} extra={extra}")
     return context
+
+
+# Keep the original keyword order, including when an application caller wraps a selector.
+FREE_MODE_ARGUMENTS = tuple(signature(select_free_mode_decision).parameters)
+PRIORITY_ARGUMENTS = tuple(signature(select_portfolio_priority_decision).parameters)
+FOLLOWUP_ARGUMENTS = tuple(signature(select_portfolio_followup_decision).parameters)
+
+
+def branch_arguments(parameters, context):
+    """Select every required argument before entering a decision branch."""
+    try:
+        return {name: context[name] for name in parameters}
+    except KeyError as exc:
+        raise TypeError(f"Missing decision branch argument: {exc.args[0]}") from exc

@@ -2,6 +2,53 @@
 import ast
 
 
+def before_branch_arguments(fn):
+    """Expand S2's three calls, checking the exact expressions used to supply every keyword."""
+    from stock_lab_core import decision_context
+
+    selectors = {
+        "select_free_mode_decision": "FREE_MODE_ARGUMENTS",
+        "select_portfolio_priority_decision": "PRIORITY_ARGUMENTS",
+        "select_portfolio_followup_decision": "FOLLOWUP_ARGUMENTS",
+    }
+    assignments = [n for n in fn.body if isinstance(n, ast.Assign)
+                   and getattr(n.targets[0], "id", "") == "branch_context"]
+    if not assignments:
+        return fn
+    assignment, = assignments
+    following = fn.body[fn.body.index(assignment) + 1]
+    assert isinstance(following, ast.If) and ast.unparse(following.test) == "is_free"
+    entries = assignment.value
+    assert isinstance(entries, ast.Dict)
+    keys = [key.value for key in entries.keys]
+    assert len(keys) == len(set(keys))
+    assert all(isinstance(v, ast.Name) and v.id == k for k, v in zip(keys, entries.values))
+
+    seen, used = [], set()
+    for call in ast.walk(following):
+        if not isinstance(call, ast.Call) or getattr(call.func, "id", None) not in selectors:
+            continue
+        selector = call.func.id
+        seen.append(selector)
+        packed, = call.keywords
+        binding = packed.value
+        assert not call.args and packed.arg is None
+        assert isinstance(binding, ast.Call) and ast.unparse(binding.func) == "branch_arguments"
+        names, context = binding.args
+        assert not binding.keywords and ast.unparse(names) == selectors[selector]
+        parameters = getattr(decision_context, names.id)
+        expected = "branch_context"
+        if "history_days" in parameters:
+            expected += " | {'history_days': len(df)}"
+        assert ast.unparse(context) == expected
+        call.keywords = [ast.keyword(arg=k, value=ast.parse("len(df)" if k == "history_days" else k,
+                                                            mode="eval").body) for k in parameters]
+        used.update(set(parameters) - {"history_days"})
+    assert sorted(seen) == sorted(selectors) and used == set(keys)
+    fn.body.remove(assignment)
+    return fn
+
+
 def before_explicit_context(fn):
     """S1 (2026-11-30): undo `_decision_context = checked_decision_context({...})` so older contracts compare.
 
@@ -10,6 +57,7 @@ def before_explicit_context(fn):
     """
     if not isinstance(fn, ast.FunctionDef) or fn.name != "calc_scores_and_decision":
         return fn
+    fn = before_branch_arguments(fn)
     kept = []
     for node in fn.body:
         if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
