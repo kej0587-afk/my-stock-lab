@@ -2,9 +2,37 @@
 import ast
 
 
+def before_explicit_context(fn):
+    """S1 (2026-11-30): undo `_decision_context = checked_decision_context({...})` so older contracts compare.
+
+    The dict must map every name to the local of the same name (checked here), so restoring `locals()` in
+    its two uses is exactly the old code.
+    """
+    if not isinstance(fn, ast.FunctionDef) or fn.name != "calc_scores_and_decision":
+        return fn
+    kept = []
+    for node in fn.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id == "_decision_context"):
+            call = node.value
+            assert isinstance(call, ast.Call) and call.func.id == "checked_decision_context"
+            literal = call.args[0]
+            assert all(isinstance(k, ast.Constant) and isinstance(v, ast.Name) and k.value == v.id
+                       for k, v in zip(literal.keys, literal.values))
+            continue
+        kept.append(node)
+    fn.body = kept
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Call):
+            node.args = [ast.Call(func=ast.Name(id="locals", ctx=ast.Load()), args=[], keywords=[])
+                         if isinstance(a, ast.Name) and a.id == "_decision_context" else a for a in node.args]
+    return fn
+
+
 def without_observation_capture(fn):
     if not isinstance(fn, ast.FunctionDef) or fn.name != "calc_scores_and_decision":
         return fn
+    fn = before_explicit_context(fn)
     expected = ast.parse('''
 if isinstance(_observation_sink, dict):
     from stock_lab_core.market_guard_observation import capture_decision_branch_trace

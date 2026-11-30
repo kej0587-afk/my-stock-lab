@@ -113,7 +113,8 @@ def test_renderer_changes_only_the_moved_statements():
 LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "build_fin_judgements", "_apply_financial_business_overrides", "_build_quarter_fin_judgements",
                   "_build_annual_fin_judgements", "_render_portfolio_detailed_evaluation",
-                  "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict"}
+                  "build_pre_buy_final_checks", "_leveraged_final_check_row", "_select_pre_buy_final_verdict",
+                  "calc_scores_and_decision", "get_precision_build_info"}  # S1 explicit context (2026-11-30)
 
 
 def test_no_other_app_function_changed():
