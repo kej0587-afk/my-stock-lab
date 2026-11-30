@@ -11,6 +11,24 @@ def before_report_timing(node):
     if node.name not in {'render_today_market_memo_panel', '_collect_today_report_context'}:
         return node
 
+    # The top action drives the same generation branch as the original settings button.
+    node = deepcopy(node)
+    if node.name == "render_today_market_memo_panel":
+        top_action = ast.parse('''generate_now = st.button("새 시황 생성", key="today_market_memo_generate_now",
+    disabled=report_build["restart_required"], type="primary",
+    help="현재 설정으로 자동 뉴스픽을 생성합니다. 오늘 종목 점검은 별도로 계산합니다.")
+if generate_now:
+    st.info("새 시황 생성 중입니다. 아래 저장본은 직전 생성시각 기준입니다.")''').body
+        position = next((i for i, stmt in enumerate(node.body)
+                         if ast.dump(stmt) == ast.dump(top_action[0])), None)
+        if position is not None:
+            assert ast.dump(node.body[position + 1]) == ast.dump(top_action[1])
+            del node.body[position:position + 2]
+            branches = [stmt for stmt in ast.walk(node) if isinstance(stmt, ast.If)
+                        and ast.unparse(stmt.test) == "auto_generate or generate_now"]
+            assert len(branches) == 1
+            branches[0].test = ast.Name(id="auto_generate", ctx=ast.Load())
+
     class Restore(ast.NodeTransformer):
         # Reviewed 2026-11-29 display-only opt-in: the generating-state interim summary.
         # Its imports, placeholder, callback and on_prices_ready keyword never reach decisions.
@@ -88,6 +106,10 @@ def before_report_timing(node):
                         item = matching[0]
                         assert item.optional_vars is None
                         expected = "generation_measurement(st.session_state, entrypoint=__file__, script_started=SCRIPT_RUN_STARTED, options={'include_market_rss': include_market_rss, 'include_watch_rss': include_rss_news, 'categories': list(selected_market_story_categories), 'per_category': market_story_per_category, 'watch_news_limit': max_news_targets, 'summary_count': len(memo_summary_df)})"
+                        callback = [kw for kw in item.context_expr.keywords if kw.arg == 'on_failure']
+                        if callback:
+                            assert len(callback) == 1 and ast.unparse(callback[0].value) == 'st.rerun'
+                            item.context_expr.keywords.remove(callback[0])
                         assert ast.dump(item.context_expr) == ast.dump(ast.parse(expected, mode='eval').body)
                         stmt.body.append(value.body.pop(i + 1))
                         stmt.items = [item for item in stmt.items if ast.unparse(item.context_expr.func) != 'generation_measurement']

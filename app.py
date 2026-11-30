@@ -28246,6 +28246,11 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
     def _clear_market_memo():
         clear_report_editor(st.session_state)
 
+    generate_now = st.button("새 시황 생성", key="today_market_memo_generate_now",
+                              disabled=report_build["restart_required"], type="primary",
+                              help="현재 설정으로 자동 뉴스픽을 생성합니다. 오늘 종목 점검은 별도로 계산합니다.")
+    if generate_now:
+        st.info("새 시황 생성 중입니다. 아래 저장본은 직전 생성시각 기준입니다.")
     saved_report = str(st.session_state.get("today_market_memo_text", "") or "")
     if "## 기준일" in saved_report:
         from stock_lab_core.report_view import render_market_report
@@ -28328,7 +28333,7 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
         ))
         st.caption("설정 변경 후 ‘자동 뉴스픽 생성’을 누르면 적용됩니다. 상단 저장 리포트는 자동으로 다시 계산하지 않습니다. 마감시황·보유 업종 기본 조회에 선택 분야를 추가합니다.")
 
-        if auto_generate:
+        if auto_generate or generate_now:
             from stock_lab_core.report_generation_performance import generation_measurement, set_report_stage, report_degraded
             from stock_lab_core.report_interim import interim_summary_markdown
             from stock_lab_core.report_latest import last_complete_label
@@ -28339,7 +28344,7 @@ def render_today_market_memo_panel(summary_df=None, summary_signature=None, titl
                 # Placeholder only: replaced by the finished report on rerun; never stored as a report.
                 interim_slot.markdown(interim_summary_markdown(partial, _previous_label))
             with st.spinner("자동 뉴스픽 초안을 만드는 중입니다..."), generation_measurement(
-                st.session_state, entrypoint=__file__, script_started=SCRIPT_RUN_STARTED,
+                st.session_state, entrypoint=__file__, script_started=SCRIPT_RUN_STARTED, on_failure=st.rerun,
                 options={'include_market_rss': include_market_rss, 'include_watch_rss': include_rss_news,
                          'categories': list(selected_market_story_categories), 'per_category': market_story_per_category,
                          'watch_news_limit': max_news_targets, 'summary_count': len(memo_summary_df)}):
