@@ -1,5 +1,44 @@
 # Stock Lab Work Handoff
 
+## 2026-11-30 인계 (중단 대비) · 다음 AI는 여기부터
+
+> 사용자 11-30 09:57 KST 요청: 토큰이 끊겨도 다른 AI가 이어가도록 현재 상태를 기록. 운영 Reboot는 사용자가 위임(직접 해도 됨).
+
+### 지금 상태 (11-30 10:00 KST 무렵)
+
+| 작업 | 상태 | 다음 할 일 |
+|---|---|---|
+| calc_scores S1 (locals() 제거) | **main 병합 완료** PR #154, merge `7857e98a`. V1~V7 통과(V4 실제 운영 입력 91종목 누락 0·차이 0, V6 91/91 검출) | **운영 확인(V7) 미기록.** 사용자가 Reboot 누름(09:57 KST). 운영 오늘 점검을 새로 계산해 예외 0·행 구성 확인 후 이 표와 [S1 문서](docs/maintenance/20261130_calc_scores_s1.md)에 시각(KST) 기록 |
+| calc_scores S2 (분기 인자 묶음) | 로컬 구현·AST 동등 확인(되돌리면 S1 엔진과 AST 완전 동일). **PR 아직 없음**(운영 확인 전 다음 단계 PR 금지) | 패치: `/mnt/project-files/stock-lab/handoff_20261130/calc_scores_s2_wip.patch`(main 기준). 적용 → 테스트 → V4 재생 → PR |
+| `_build_cluster_list` 분리 1단계 | 304→47줄, 고정 시드 1,200개 동일, 전체 12276통과/실패0 | 별도 브랜치 push가 막혀 패치로 보관: `/mnt/project-files/stock-lab/handoff_20261130/cluster_list_split_step1.patch`. S1 운영 확인 뒤 허용 브랜치로 PR |
+| 사용자 미답 화면 문제 3건 | 보고만 함, 코드 변경 안 함 | ① 레버리지 라벨(타점 대기 등)이 "차단≥2 → 매수 금지"보다 앞섬 ② BITX 헤드라인 회복 문구와 행 내용 불일치 ③ SOXL −87.9%(분할 조정 미확인). 사용자 답을 기다림 |
+| Yahoo | 보관·W안(백그라운드 자동 조회) **보류**. P안(SEC·DART·KRX 식별정보) 검토 문서만 제출 | 소스 전환·Yahoo 신규 자동 수집은 별도 승인 전 금지 |
+
+### S2~S5 순서와 검증 기준 (사용자 11-30 06:39·09:05 KST 결정)
+
+- 순서: S2 분기 인자 묶음 → S3 런타임 입력 해석 분리(`decision_inputs.normalize_decision_identity`) → S4 1~9단계를 단계별 ctx 갱신으로 → S5 최종 조율자(120줄 이하). 설계: [20261129_calc_scores_structure_plan.md](docs/maintenance/20261129_calc_scores_structure_plan.md) 4·5절.
+- **단계마다 PR 하나.** V1 전체 테스트(스냅숏 갱신 금지), V2 기준 커밋 함수 직접 대조 1만 건(`tests/test_decision_explicit_context.py`, BASE `a8228d00`=S1 이전), V3 하드차단 사례, **V4 실제 운영 입력 재생(생략 금지)**, V5 decision_* 모듈 AST 동일, V6 음성 대조, V7 운영 확인.
+- 차이가 하나라도 나거나 기준 데이터가 없으면 **그 단계에서 중단·원인 확인**, 운영 회귀면 `git revert`. 통과하면 재승인 없이 다음 단계.
+- 투자점수·판정·시장방어·월적립·L3·실행가능액·캐시 TTL 변경 금지.
+- S2는 새 입력이 없으므로 V4는 **기존 수집분을 S2 코드로 재생**하면 된다(재수집 불필요). 단계 변경으로 새 외부 조회가 생기면 `engine_input_capture.py`의 목록에 추가하고 재수집.
+
+### V4 실제 입력 수집·재생 방법 (회사 PC DESKTOP-IPE93KC)
+
+- secrets: `my-stock-lab\.streamlit\secrets.toml`(사용자가 09:40 KST 최신본 저장). Git에 올리지 않음.
+- 로컬 Google 로그인은 secrets의 redirect_uri가 운영 주소라 불가 → **헤드리스 드라이버** `cache/today_engine_capture/collect.py`(회사 PC 로컬, Git 밖): app을 public_demo로 import → 앱 진입과 같은 순서로 계정 전환(ADMIN_EMAILS) → settings/holdings/dividends/FX/macro/watchlist 로드 → holdings_table 구성 → `get_all_summary(fresh_quotes=True)` 1회. Supabase 쓰기(insert/upsert/update/delete/rpc)는 차단.
+- 코드: 검증할 커밋을 `git archive`로 `cache/today_engine_capture/src_<sha>`에 풀고, 환경변수 `STOCK_LAB_ENGINE_CAPTURE_DIR`를 `cache/...` 아래로 지정해 드라이버 실행. archive엔 .git이 없으므로 replay는 `GIT_DIR=<원 저장소>\.git`을 주고 archive 폴더에서 실행:
+  `python -X utf8 scripts\replay_engine_inputs.py <run 폴더> --base a8228d00b9b5214598e65c15c4dc65194067b72c` (종료코드 0, incomplete 0, different 0이어야 통과). 음성 대조는 `--negative`(different = 항목 수여야 통과).
+- manifest의 commit은 worktree HEAD를 읽어 틀릴 수 있음 → 실행 코드 sha를 따로 기록.
+- 현재 수집분: `cache/today_engine_capture/engine_inputs_1979/run_20261130_094940_22152`(91종목, 코드 1979a6ec). 운영과 다른 점: 계좌 필터 전체, 돈흐름 자동후보 0, 재무점수 맵 빈 상태 시작.
+- 도구: `stock_lab_core/engine_input_capture.py`(환경변수 있을 때만 동작, 운영엔 없음), `scripts/replay_engine_inputs.py`, 테스트 `tests/test_engine_input_capture.py`.
+
+### 운영 확인 방법
+
+- Reboot: share.streamlit.io(사용자 로그인된 데스크톱 내장 브라우저) → 3insky 앱 Reboot. 확인: https://3insky.streamlit.app/~/+/ 오늘 점검 새 계산. 저장·삭제 버튼은 누르지 않음.
+- 기기: 회사 PC는 Remote Control 세션으로 연결됨, 집 PC(DESKTOP-ASK2RBM)는 오프라인일 수 있음.
+
+- **Next Task Only:** ① S1 운영 확인 기록 ② S2 패치 적용·검증·PR·병합·운영 확인 ③ `_build_cluster_list` 패치 PR ④ S3. 각 단계 끝나면 이 섹션 갱신.
+
 ## 2026-11-30 단기매매 연구·모의 장부 전체 인계 (다른 AI가 이어받을 때 이것부터)
 
 연구 기록만이다. 어떤 장부도 실제 매수 허용·추천·금액 산정·실행게이트에 연결돼 있지 않고, 투자점수·판정·시장방어·월적립·L3·실행가능액·캐시 TTL도 건드리지 않았다. 규칙은 모두 사용자가 고정했으니 결과를 보고 바꾸지 말 것.
