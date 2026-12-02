@@ -1,0 +1,92 @@
+"""Read-only KIS OHLCV probe. Never merges into Yahoo bars or decisions."""
+
+import json
+import math
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import pandas as pd
+
+
+def parse_bars(payload, ticker, exchange, now):
+    result = {"status": "invalid_response", "rows": [], "rejected": 0}
+    if not isinstance(payload, dict) or str(payload.get("rt_cd")) != "0":
+        return result
+    meta = payload.get("output1") or {}
+    if isinstance(meta, list):
+        meta = meta[0] if len(meta) == 1 else {}
+    symbol = str(meta.get("rsym", "")) if isinstance(meta, dict) else ""
+    if symbol not in {ticker, exchange + ticker, "D" + exchange + ticker}:
+        return dict(result, status="symbol_unverified")
+    raw_rows = payload.get("output2")
+    if not isinstance(raw_rows, list):
+        return result
+    seen = set()
+    for raw in raw_rows[:120]:
+        try:
+            at = pd.to_datetime(str(raw["xymd"]) + str(raw["xhms"]), format="%Y%m%d%H%M%S").tz_localize("America/New_York")
+            if at > pd.Timestamp(now) or at in seen:
+                raise ValueError("future_or_duplicate")
+            if raw.get("kymd") and raw.get("khms"):
+                kr = pd.to_datetime(str(raw["kymd"]) + str(raw["khms"]), format="%Y%m%d%H%M%S").tz_localize("Asia/Seoul")
+                if kr != at:
+                    raise ValueError("clock_mismatch")
+            o, h, l, c, v = [float(str(raw[k]).replace(",", "")) for k in ("open", "high", "low", "last", "evol")]
+            if not all(math.isfinite(n) for n in (o,h,l,c,v)) or not 0 < l <= min(o,c) <= max(o,c) <= h or v < 0:
+                raise ValueError("invalid_bar")
+            seen.add(at)
+            result["rows"].append({"봉 시각(KST)": at.tz_convert("Asia/Seoul").isoformat(),
+                                   "봉 시각(ET)": at.isoformat(), "Open": o, "High": h, "Low": l,
+                                   "Close": c, "Volume": v})
+        except (KeyError, TypeError, ValueError, OverflowError):
+            result["rejected"] += 1
+    result["rows"].sort(key=lambda r: r["봉 시각(KST)"])
+    result["status"] = "received" if result["rows"] else "no_verified_bars"
+    if result["rows"]:
+        result["last_bar_age_minutes"] = (pd.Timestamp(now) - pd.Timestamp(result["rows"][-1]["봉 시각(KST)"])).total_seconds() / 60
+    return result
+
+
+def probe(ticker, exchange, minutes=5):
+    """One bounded quote request; existing token cache, no orders, no pagination."""
+    from stock_lab_core import prices
+    ticker = str(ticker).strip().upper()
+    if not ticker or not all(c.isalnum() or c in '.-' for c in ticker) or exchange not in {"NAS", "NYS", "AMS"} or minutes not in {1,5,30,60}:
+        return {"status": "invalid_input", "rows": []}
+    key, secret = prices._kis_credentials()
+    if not key or not secret:
+        return {"status": "credentials_missing", "rows": []}
+    if prices._kis_base_url() != "https://openapi.koreainvestment.com:9443":
+        return {"status": "production_quote_endpoint_required", "rows": []}
+    token = prices._kis_access_token()
+    if not token:
+        return {"status": "token_unavailable", "rows": []}
+    params = dict(AUTH="", EXCD=exchange, SYMB=ticker, NMIN=str(minutes), PINC="1", NEXT="", NREC="120", FILL="", KEYB="")
+    url = prices._kis_base_url() + "/uapi/overseas-price/v1/quotations/inquire-time-itemchartprice?" + urllib.parse.urlencode(params)
+    request = urllib.request.Request(url, headers={"authorization": "Bearer " + token, "appkey": key,
+        "appsecret": secret, "tr_id": "HHDFS76950200", "custtype": "P", "Content-Type": "application/json; charset=utf-8"})
+    now = pd.Timestamp.now(tz="UTC")
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read())
+        result = parse_bars(payload, ticker, exchange, pd.Timestamp.now(tz="UTC"))
+    except urllib.error.HTTPError as exc:
+        result = {"status": "http_" + str(exc.code), "rows": []}
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        result = {"status": "request_failed", "rows": []}
+    return dict(result, ticker=ticker, exchange=exchange, interval_minutes=minutes,
+                requested_at=now.isoformat(), source="한국투자증권 해외주식분봉조회", coverage="시간외·거래량 집계 범위 실응답 대조 필요")
+
+
+def render_probe(st, ticker, key):
+    with st.expander("한국투자 분봉 연결 확인 · 읽기 전용"):
+        st.caption("현재 차트·투자판정에 합치지 않고 실제 봉·거래량·시각을 대조합니다. 거래량 집계 범위와 시세 지연은 확인 전입니다.")
+        exchange = st.selectbox("한국투자 거래소", ("NAS", "NYS", "AMS"), key=key+"_kis_exchange")
+        if st.button("한국투자 5분봉 확인", key=key+"_kis_probe"):
+            st.session_state[key+"_kis_result"] = probe(ticker, exchange)
+        result = st.session_state.get(key+"_kis_result")
+        if result:
+            st.write({k:v for k,v in result.items() if k != "rows"})
+            if result.get("rows"):
+                st.dataframe(pd.DataFrame(result["rows"]), hide_index=True, width="stretch")

@@ -188,3 +188,30 @@ def test_fetch_extended_flag_is_minute_us_only(monkeypatch):
         ic.fetch_yahoo(ticker,interval,"1d",True)
     assert [c["prepost"] for c in calls]==[True,False,False]
     assert all(c["auto_adjust"] for c in calls)
+
+
+
+def test_extended_zero_is_unknown_not_a_low_volume_signal():
+    from stock_lab_core.precision_chart_view import intraday_volume_signals
+    frame=_bars(list(pd.date_range("2026-12-01 14:50",periods=50,freq="min"))+[pd.Timestamp("2026-12-02 08:00")])
+    frame["Volume"]=1000.
+    frame.iloc[-1,frame.columns.get_loc("Volume")]=0.
+    before=frame.copy(deep=True)
+    original=intraday_volume_signals(frame)
+    clean=ic.mask_unverified_extended_volume(frame)
+    after=intraday_volume_signals(clean)
+    assert original.volume_ma.iloc[-1]==980
+    assert pd.isna(after.volume_ma.iloc[-1]) and pd.isna(after.rvol.iloc[-1])
+    assert after.signal.iloc[-1]=="UNAVAILABLE" and clean.SourceVolume.iloc[-1]==0
+    pd.testing.assert_frame_equal(clean[['Open','High','Low','Close']],frame[['Open','High','Low','Close']])
+    pd.testing.assert_frame_equal(frame,before)
+
+
+def test_regular_zero_and_positive_extended_volume_preserved_on_short_day():
+    frame=_bars(["2026-11-27 08:00","2026-11-27 10:00","2026-11-27 13:00","2026-11-27 14:00"])
+    frame["Volume"]=[17.,0.,0.,40.]
+    clean=ic.mask_unverified_extended_volume(frame)
+    assert list(clean.Volume.iloc[:2])==[17,0]
+    assert pd.isna(clean.Volume.iloc[2]) and clean.Volume.iloc[3]==40
+    paired=ic.build_frame(clean,None,"120분",include_extended=True)
+    assert pd.isna(paired.loc[pd.Timestamp("2026-11-27 13:00",tz="America/New_York"),"Volume"])

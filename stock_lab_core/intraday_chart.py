@@ -92,8 +92,34 @@ def fetch_yahoo(ticker: str, interval: str, period: str, include_extended=False)
         if locked:
             YAHOO_HISTORY_LOCK.release()
     out = _clean(frame)
+    if include_extended and market_of(ticker) == "US" and interval.endswith("m"):
+        out = mask_unverified_extended_volume(out)
     out.attrs.update(lock_wait=waited, fetch_seconds=time.perf_counter() - started,
                      retrieved_at=pd.Timestamp.now(tz="UTC").isoformat())
+    return out
+
+
+def mask_unverified_extended_volume(frame):
+    """Yahoo US extended zero volume is unverified, not evidence of a dry bar.
+
+    Only the display fetch uses this copy. Keep the raw value for audit, preserve
+    real regular-session zeroes and positive extended volume, and exclude unknown
+    volumes from rolling means / RVOL. No substitute-provider volume is spliced.
+    """
+    if frame is None or frame.empty:
+        return frame
+    from stock_lab_core.report_eventstudy import _exchange_schedule
+    out = frame.copy(deep=True)
+    out["SourceVolume"] = out["Volume"]
+    local = out.index.tz_localize("America/New_York") if out.index.tz is None else out.index.tz_convert("America/New_York")
+    schedule = _exchange_schedule("US", str(local[0].date()), str(local[-1].date()))
+    days = local.tz_localize(None).normalize()
+    regular = pd.Series(False, index=out.index)
+    for day, session in schedule.iterrows():
+        regular |= (days == pd.Timestamp(day).tz_localize(None).normalize()) & (local >= session.market_open) & (local < session.market_close)
+    missing = ~regular & out.Volume.eq(0)
+    out.loc[missing, "Volume"] = float("nan")
+    out.attrs["extended_volume_unverified"] = int(missing.sum())
     return out
 
 

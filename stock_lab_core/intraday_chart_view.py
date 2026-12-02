@@ -327,6 +327,9 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             st.dataframe(pd.DataFrame(market_support_rows()), hide_index=True, width="stretch")
             st.caption("30초는 화면 재조회 주기입니다. 봉 시작 이후 경과시간은 체결 시세 지연이 아닙니다. "
                        "공급처 실제 체결 지연은 별도 타임스탬프가 없어 미확인입니다. 한국 실시간(네이버 등) 연결은 아직 없습니다.")
+        if market == "US":
+            from stock_lab_core.kis_chart_probe import render_probe
+            render_probe(settings if compact_controls else st, ticker, prefix)
 
     # Keep the timer across open/close transitions; fetch a live tail only in a supported session.
     st.fragment(run_every=LIVE_REFRESH_SECONDS)(body)()
