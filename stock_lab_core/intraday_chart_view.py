@@ -173,6 +173,13 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         started = time.perf_counter()
         now = now_fn()
         current = dict(st.session_state.get(cp.STATE_KEY) or prefs)
+        if market == "US":
+            source = st.radio("차트 시세 공급처", ["기존 차트 (Yahoo)", "한국투자 (5분·일봉)"],
+                              horizontal=True, key=prefix+"_source")
+            if source == "한국투자 (5분·일봉)":
+                from stock_lab_core.kis_display_chart import render
+                render(st, ticker, prefix, now, current["enabled"])
+                return
         if market == "US" and st.button("프리·애프터 5분봉 보기", key=f"{prefix}_extended_shortcut"):
             st.session_state[f"{prefix}_interval"] = "5분"
         label = st.segmented_control("봉 간격", list(ic.INTERVALS), key=f"{prefix}_interval",

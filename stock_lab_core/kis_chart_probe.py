@@ -52,7 +52,7 @@ def probe(ticker, exchange, minutes=5):
     """One bounded quote request; existing token cache, no orders, no pagination."""
     from stock_lab_core import prices
     ticker = str(ticker).strip().upper()
-    if not ticker or not all(c.isalnum() or c in '.-' for c in ticker) or exchange not in {"NAS", "NYS", "AMS"} or minutes not in {1,5,30,60}:
+    if not ticker or not all(c.isalnum() or c in '.-' for c in ticker) or exchange not in {"NAS", "NYS", "AMS"} or minutes not in {0,1,5,30,60}:
         return {"status": "invalid_input", "rows": []}
     key, secret = prices._kis_credentials()
     if not key or not secret:
@@ -63,20 +63,41 @@ def probe(ticker, exchange, minutes=5):
     if not token:
         return {"status": "token_unavailable", "rows": []}
     params = dict(AUTH="", EXCD=exchange, SYMB=ticker, NMIN=str(minutes), PINC="1", NEXT="", NREC="120", FILL="", KEYB="")
-    url = prices._kis_base_url() + "/uapi/overseas-price/v1/quotations/inquire-time-itemchartprice?" + urllib.parse.urlencode(params)
+    endpoint, tr_id = "inquire-time-itemchartprice", "HHDFS76950200"
+    if minutes == 0:
+        endpoint, tr_id = "dailyprice", "HHDFS76240000"
+        params = dict(AUTH="", EXCD=exchange, SYMB=ticker, GUBN="0", BYMD="", MODP="1")
+    url = prices._kis_base_url() + "/uapi/overseas-price/v1/quotations/" + endpoint + "?" + urllib.parse.urlencode(params)
     request = urllib.request.Request(url, headers={"authorization": "Bearer " + token, "appkey": key,
-        "appsecret": secret, "tr_id": "HHDFS76950200", "custtype": "P", "Content-Type": "application/json; charset=utf-8"})
+        "appsecret": secret, "tr_id": tr_id, "custtype": "P", "Content-Type": "application/json; charset=utf-8"})
     now = pd.Timestamp.now(tz="UTC")
     try:
         with urllib.request.urlopen(request, timeout=8) as response:
             payload = json.loads(response.read())
-        result = parse_bars(payload, ticker, exchange, pd.Timestamp.now(tz="UTC"))
+        parser = parse_daily if minutes == 0 else parse_bars
+        result = parser(payload, ticker, exchange, pd.Timestamp.now(tz="UTC"))
     except urllib.error.HTTPError as exc:
         result = {"status": "http_" + str(exc.code), "rows": []}
     except (urllib.error.URLError, TimeoutError, ValueError):
         result = {"status": "request_failed", "rows": []}
     return dict(result, ticker=ticker, exchange=exchange, interval_minutes=minutes,
-                requested_at=now.isoformat(), source="한국투자증권 해외주식분봉조회", coverage="시간외·거래량 집계 범위 실응답 대조 필요")
+                requested_at=now.isoformat(), source="한국투자증권 해외주식기간별시세" if minutes == 0 else "한국투자증권 해외주식분봉조회",
+                coverage="정규장 일봉·수정주가 요청" if minutes == 0 else "시간외 포함·거래량 집계 범위 미확인")
+
+
+def parse_daily(payload, ticker, exchange, now):
+    """Daily date is not a trade timestamp. Reuse OHLCV/symbol validation only."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("output2"), list):
+        return {"status": "invalid_response", "rows": [], "rejected": 0}
+    adapted = dict(payload, output2=[dict(xymd=row.get("xymd"), xhms="000000",
+        open=row.get("open"), high=row.get("high"), low=row.get("low"),
+        last=row.get("clos"), evol=row.get("tvol")) for row in payload["output2"][:100] if isinstance(row, dict)])
+    result = parse_bars(adapted, ticker, exchange, now)
+    result.pop("last_bar_age_minutes", None)
+    for row in result["rows"]:
+        row["기준일(ET)"] = row.pop("봉 시각(ET)")[:10]
+        row.pop("봉 시각(KST)")
+    return result
 
 
 def render_probe(st, ticker, key):

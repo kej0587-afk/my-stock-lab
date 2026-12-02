@@ -1,0 +1,90 @@
+import copy
+import json
+import pandas as pd
+import pytest
+from stock_lab_core.kis_chart_probe import parse_daily
+from stock_lab_core.kis_display_chart import to_frame, select_result
+
+
+def daily_payload(**changes):
+    row = dict(xymd="20261202", open="100", high="110", low="90", clos="105", tvol="123456")
+    row.update(changes)
+    return dict(rt_cd="0", output1={"rsym":"DNASOKTA"}, output2=[row])
+
+
+def result():
+    out = parse_daily(daily_payload(), "OKTA", "NAS", pd.Timestamp("2026-12-02 15:00Z"))
+    out['requested_at'] = '2026-12-02T15:00:00+00:00'
+    return out
+
+
+def test_daily_has_date_not_fake_trade_time_and_keeps_input():
+    raw = daily_payload(); before=copy.deepcopy(raw)
+    out = parse_daily(raw, "OKTA", "NAS", pd.Timestamp("2026-12-02 15:00Z"))
+    assert out['rows'][0] == {'기준일(ET)':'2026-12-02','Open':100.,'High':110.,'Low':90.,'Close':105.,'Volume':123456.}
+    assert raw == before and 'last_bar_age_minutes' not in out
+
+
+@pytest.mark.parametrize('bad',[{'xymd':'20261203'},{'clos':'nan'},{'tvol':'-1'},{'low':'111'}])
+def test_bad_daily_refused(bad):
+    assert not parse_daily(daily_payload(**bad),'OKTA','NAS',pd.Timestamp('2026-12-02 15:00Z'))['rows']
+
+
+def test_failure_regression_and_adjustment_replace_without_mixing():
+    old=result(); before=copy.deepcopy(old)
+    selected,note=select_result({'status':'http_429','rows':[]},old,'일봉')
+    assert selected == old and '미수신' in note
+    fresh=copy.deepcopy(old);fresh['rows'][0]['기준일(ET)']='2026-12-01'
+    assert select_result(fresh,old,'일봉')[0]==old
+    fresh=copy.deepcopy(old);fresh['rows'][0]['Close']=52.5
+    assert select_result(fresh,old,'일봉')[0]==fresh and old==before
+    assert to_frame(old,'일봉').index[0].hour==0
+
+
+def test_daily_request_uses_daily_fields_and_one_request(monkeypatch):
+    from stock_lab_core import prices, kis_chart_probe as m
+    monkeypatch.setattr(prices,'_kis_credentials',lambda:('key','secret'))
+    monkeypatch.setattr(prices,'_kis_access_token',lambda:'token')
+    monkeypatch.setattr(prices,'_kis_base_url',lambda:'https://openapi.koreainvestment.com:9443')
+    calls=[]
+    class Response:
+        def __enter__(self): return self
+        def __exit__(self,*args): pass
+        def read(self): return json.dumps(daily_payload()).encode()
+    monkeypatch.setattr(m.urllib.request,'urlopen',lambda request,timeout:calls.append(request) or Response())
+    out=m.probe('OKTA','NAS',0)
+    assert len(calls)==1 and '/dailyprice?' in calls[0].full_url
+    assert 'MODP=1' in calls[0].full_url and 'GUBN=0' in calls[0].full_url
+    assert out['rows'][0]['Volume']==123456
+
+
+def test_chart_routes_only_kis_preserves_decision_inputs(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from stock_lab_core import kis_display_chart as m, intraday_chart_view as v
+    calls=[]
+    def fetch(t,e,label):
+        calls.append((t,e,label))
+        out=result()
+        if label=='5분':
+            row=out['rows'][0]; row.pop('기준일(ET)'); row['봉 시각(ET)']='2026-12-02T09:55:00-05:00'
+        return out
+    monkeypatch.setattr(m,'load_live',fetch)
+    monkeypatch.setattr(m,'load_closed',fetch)
+    monkeypatch.setattr(v,'load_history',lambda *a,**k:pytest.fail('Yahoo called in KIS view'))
+    app=AppTest.from_string('''
+import pandas as pd
+import streamlit as st
+from stock_lab_core.intraday_chart_view import render_analysis_chart
+st.session_state.setdefault('analysis_chart_OKTA_source','한국투자 (5분·일봉)')
+st.session_state.setdefault('decision',{'gate':'방어우선','amount':0})
+render_analysis_chart(st,'OKTA',now_fn=lambda:pd.Timestamp('2026-12-02 15:00Z'))
+''').run()
+    assert not app.exception and len(app.get('plotly_chart'))==1
+    assert calls[-1]==('OKTA','NAS','5분')
+    app.session_state['analysis_chart_OKTA_kis_interval'] = '일봉'
+    app.run()
+    assert not app.exception and calls[-1]==('OKTA','NAS','일봉')
+    assert any('기준일 2026-12-02' in c.value for c in app.caption)
+    assert any('데이터 부족' in c.value for c in app.caption)
+    app.toggle[0].set_value(False).run(); count=len(calls); app.run()
+    assert len(calls)==count and app.session_state['decision']=={'gate':'방어우선','amount':0}
