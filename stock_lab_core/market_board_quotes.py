@@ -75,7 +75,12 @@ def render_reference_quotes(st, market, instruments, *, key):
             payload = load_report_quotes(tuple(selected))
             now = pd.Timestamp.now(tz="UTC")
             rows = [quote_row(t, names[t], payload["US"].get(t, {}), now, crypto=market=="CRYPTO") for t in selected]
-            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
+                         column_config={"등락률(%)": st.column_config.NumberColumn(format="%+.2f%%")})
+            # Keep clocks visible on narrow screens without horizontal scrolling.
+            for ticker, row in zip(selected, rows):
+                st.caption(f"{ticker} · {row['상태']} · 체결 {row['체결시각(KST)']} KST · "
+                           f"조회 {row['공급처 조회시각(KST)']} KST")
             st.caption(f"화면 확인 {now.tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST · 60초 자동 재조회, 기존 캐시 유지. "
                        "체결시각이 오래되면 지연 표시. 미수신을 종가로 대체하지 않습니다. 가격 USD.")
     st.fragment(run_every=60)(body)()
