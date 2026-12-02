@@ -26,11 +26,11 @@ def leverage_return_basis(decision):
     }
 
 
-def render_final_check_heading(st, name, summary, workflow):
+def final_check_display(summary, workflow):
     """Keep the computed summary intact; show account restrictions before timing."""
     ready = build_execution_readiness(workflow, summary)
     restricted = not ready["execution_allowed"]
-    blocks = summary["block_count"]
+    blocks = summary.get("block_count", 0)
     blocked = restricted and blocks >= 2
     label = "매수 금지" if blocked else ready["label"]
     reason = ready["reason"]
@@ -38,6 +38,15 @@ def render_final_check_heading(st, name, summary, workflow):
         reason = f"독립 차단 {blocks}건"
         if (workflow or {}).get("게이트근거"):
             reason += " · " + workflow["게이트근거"]
+    return {"최종 실행": label, "실행 근거": reason, "개별 점검": summary.get("final_label", "미확인")}
+
+
+def render_final_check_heading(st, name, summary, workflow):
+    display = final_check_display(summary, workflow)
+    label, reason = display["최종 실행"], display["실행 근거"]
+    restricted = not build_execution_readiness(workflow, summary)["execution_allowed"]
+    blocks = summary["block_count"]
+    blocked = restricted and blocks >= 2
     if restricted:
         st.markdown("**현재 실행: " + escape_html_value(label) + "** · " + escape_html_value(reason))
     k1, k2, k3, k4 = st.columns(4)
@@ -59,5 +68,5 @@ def render_final_check_heading(st, name, summary, workflow):
         f"</div>",
         unsafe_allow_html=True,
     )
-    return {"최종 실행": label, "실행 근거": reason, "개별 점검": summary["final_label"]}
+    return display
 
