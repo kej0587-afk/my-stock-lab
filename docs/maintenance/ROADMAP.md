@@ -1,5 +1,13 @@
 # Stock Lab 전체 작업 지도
 
+## 2026-12-02 시장방어 A/B/C/D 원본 복구와 운영 재계산
+
+- **완료** — 원래 프로젝트에서 고정 명단과 8,382개 가상 거래를 복구했다. [비교 보고서](20261202_market_guard_abcd_results.md)에 학습·검증 및 위기 국면 결과, 12/1 장부 6개와 12/2 운영 결과를 기록했다.
+- **검증** — 고정 143개, 실제 141개·336,614행. 가상 거래 전 건의 비용과 16개 집합의 거래 통계를 재산출했다. 검증 기간에서 방어 조기 해제는 한국의 수익률과 낙폭을 개선했고 미국에서는 모두 악화했다. 위험 중 정찰은 양 시장에서 수익률과 낙폭이 악화했다.
+- **운영** — 12/2 15:52 새 전체 계산 105개·입력 일치, 시장방어 6점. 한국 44개 원판정·금액 일치, 미국 25개 일치·36개 자료 부족. 이번 연구는 문서로만 반영한다.
+- **미확인** — 원래 일별 계좌 평가용 종가·평가액 전체, 12/1 10:18 원본 ZIP, 국내 두 모의 장부의 정규장 대조 자료. 예약 PR #183은 확인 시 병합 대기. S1~S5와 클러스터 분리는 운영 확인까지 완료했다.
+- **다음 한 건** — ANT 상장 이후 유효 일봉과 당시 관찰 범위를 대조해 신규상장 관찰에 표시할 수 있는 가격·거래량·상대강도를 확정한다.
+
 ## 2026-11-30 국내 장 마감 후 KIS 종가 재대조·6개 업종 강세 관찰
 
 - KIS 명의자 조회 59/59 성공. 11/30 로보티즈의 J 종가가 변동했고 18:53 네이버 명시 종가와 2,500원 차이. 공급처 전환과 예약 권한 확정은 보류 상태다.
@@ -919,16 +927,16 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | render_entry_execution_plan | app.py | 434 → 282 (11-28) | 1·2·3차 행·표시문구 분리 완료. 남은 것은 상태·안내문 |
 | build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 보유자산 행·위험지수·위험 메모 분리 완료 |
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
-| calc_scores_and_decision | app.py | 524 | S1(locals() 제거) 병합 11-30. S2~S5 순서대로, 단계마다 V1~V7(V4 실제 입력 재생) |
+| calc_scores_and_decision | app.py | 524 (과거 측정) | S1~S5 및 독립 클러스터 분리의 최종 운영 확인 완료. 검증 커밋 `c6e9ed4d` |
 | render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |
 | _render_portfolio_detailed_evaluation | app.py | 16 | 평가 문구 → `portfolio_evaluation_text`(11-29, 36케이스 동일, 운영 23:37 KST 확인) |
 | build_fin_judgements | app.py | 105 | 금융업 덮어쓰기·분기·연간 판정 3단계 분리 완료(11-29, 무작위 4,000건 동등) |
 | _render_portfolio_risk_charts | app.py | 126 | 차트·표 분리 완료(`portfolio_risk_figures`, 11-29) |
 | build_pre_buy_final_checks | app.py | 334 → 198 (11-30) | 레버리지 행·최종 결론 선택 분리(PR #152) |
-| _render_today_queue_tab, render_today_market_memo_panel, build_leveraged_dca_timing_state, _build_cluster_list | app.py | 304~320 | 미착수 |
+| _render_today_queue_tab, render_today_market_memo_panel, build_leveraged_dca_timing_state | app.py | 304~320 (과거 측정) | 후속 검토 |
 | build_auto_market_memo | stock_lab_core | 349 → 32 (11-30) | 보고서 문맥 메모·기존 자동 메모 분리(PR #151) |
 | build_precision_narrative | stock_lab_core | 347 | 미착수 |
-| _build_cluster_list | app.py | 304 → 47 (11-30, 패치 보관) | 종목별 값·묶음 한 줄 분리. PR 대기 |
+| _build_cluster_list | app.py | 304 → 47 (11-30 당시) | 독립 분리 병합 및 운영 확인 완료 |
 
 이 목록의 함수를 지금 동시에 옮기지 않는다. 해당 시점의 코드와 병목을 다시 확인해
 한 함수의 한 책임만 선택하고 관련 `scripts/check_refactor.py` 범위를 전후 실행한다.
