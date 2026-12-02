@@ -125,6 +125,28 @@ LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   *STAGES, *OUTCOME_HELPERS}
 
 
+# Keep these functions under exact AST comparison, using only their reviewed
+# revisions rather than exempting them or refreshing the whole app baseline.
+# UI: docs/maintenance/20261202_precision_workspace.md; precision_overview,
+# scorecard_review, precision_chart_execution_display, macro_missing_a5_a6 tests.
+# Evidence: docs/maintenance/20261202_regime_evidence_capture.md;
+# market_regime_evidence, today_mtf_snapshot and precision_plan_panel tests.
+REVIEWED_APP_REVISIONS = {
+    "e1f20fbca7d8a720cb7d2c5d5080248cbd5ea89e": (
+        "precision_entry_selected", "render_macro_entry_header", "render_macro_entry_panel",
+        "render_data_basis_caption", "render_precision_scorecard", "render_precision_candlestick_chart",
+    ),
+    "08b1839ef329919ca6e4da63d8796ec007755945": (
+        "_benchmark_market_regime", "apply_precision_mtf_decision_guard", "render_entry_execution_plan",
+    ),
+}
+
+
+@lru_cache
+def reviewed_app_source(revision):
+    return subprocess.check_output(["git", "show", revision + ":app.py"], cwd=ROOT, encoding="utf-8-sig")
+
+
 def test_no_other_app_function_changed():
     from tests.report_timing_ast_contract import before_report_timing
 
@@ -137,6 +159,10 @@ def test_no_other_app_function_changed():
     reviewed = funcs(subprocess.check_output(["git", "show", "500fd596:app.py"], cwd=ROOT, encoding="utf-8"))
     for name in ("resolve_display_name_for_ticker", "save_holdings_db", "render_pre_buy_final_check_panel"):
         expected[name] = reviewed[name]  # Merged listing fixes (#177) and final-check presentation (#175).
+    for revision, names in REVIEWED_APP_REVISIONS.items():
+        approved = funcs(reviewed_app_source(revision))
+        for name in names:
+            expected[name] = approved[name]
     # Only the sector loader body changed; retain the original signature and docstring.
     loader = next(n for n in ast.parse(base_source()).body if getattr(n, "name", "") == "_load_sector_map")
     loader.body[1:] = ast.parse("from stock_lab_core.security_master import sector_benchmarks\nreturn dict(sector_benchmarks())").body
@@ -161,6 +187,22 @@ def test_no_other_app_function_changed():
                                      is_etf=is_etf, quality=precision_quality)
 ''', '')
     assert funcs(source.replace(old, normalized)) == expected
+
+
+@pytest.mark.parametrize("name", [
+    "render_precision_candlestick_chart", "apply_precision_mtf_decision_guard",
+    "precision_entry_selected", "resolve_display_name_for_ticker",
+])
+def test_app_guard_still_rejects_changes_to_reviewed_functions(monkeypatch, name):
+    source = current_source()
+    node = next(n for n in ast.parse(source).body if getattr(n, "name", "") == name)
+    original = ast.get_source_segment(source, node)
+    changed = deepcopy(node)
+    changed.body.append(ast.Return(value=ast.Constant(value="unexpected change")))
+    monkeypatch.setattr(__import__(__name__, fromlist=["current_source"]), "current_source",
+                        lambda: source.replace(original, ast.unparse(changed), 1))
+    with pytest.raises(AssertionError):
+        test_no_other_app_function_changed()
 
 
 def _exec_frozen(stmts, **env):
