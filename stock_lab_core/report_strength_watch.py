@@ -92,6 +92,7 @@ def strength_lines(context, now):
             return unavailable
     except (TypeError, ValueError, ImportError, KeyError):
         return unavailable
+    frames = {**frames, **(context.get("strength_frames") or {})}
     groups = sample()
     members = {s: member_reading(s,frames,dates) for s in {s for g in groups.values() for s in g["members"]}}
     ranked = []
@@ -108,11 +109,13 @@ def strength_lines(context, now):
     for _,theme,valid,names,leaders,momentum,trend in sorted(ranked,key=lambda row:row[0],reverse=True)[:5]:
         stocks = "·".join(names[s] for s in leaders[:3]) or "확인된 상승 회원 없음"
         proxy = f" · 대용 ETF 5일 RS {momentum:+.1%}" if momentum is not None else ""
-        lines.append(f"- **{theme}** · 시장보다 강한 상승 {len(leaders)}/{valid}개(표본 {len(names)}개) · {stocks}{proxy} "
+        breadth = (f"시장보다 강한 상승 {len(leaders)}/{valid}개(표본 {len(names)}개) · {stocks}" if valid
+                   else f"기업 확산 미확인(표본 {len(names)}개 중 가격 대조 0개)")
+        lines.append(f"- **{theme}** · {breadth}{proxy} "
                      f"· 거래량 동반 {_breadth([members[s][1] for s in names])} "
                      f"· 회복 지속 {_breadth([members[s][2] for s in names])} · ETF 중기 {trend}")
     if not ranked:
         lines.append("확인된 상위 업종 없음. 종가·지수 결측, 기업 표본 부족 시 강세 여부 미확인.")
-    lines += ["기업 동반 상승 2개 이상을 우선해 회원 수순, 이어서 상승한 ETF의 5일 상대강도순. "
+    lines += ["", "기업 동반 상승 2개 이상을 우선해 회원 수순, 이어서 상승한 ETF의 5일 상대강도순. "
               "ETF와 기업 확산은 별도이며 확인된 종목만 집계합니다.", ""]
     return lines
