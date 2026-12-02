@@ -51,6 +51,9 @@ def _decision(**overrides):
         "day_ret": 0.01,
         "target_w": 5.0,
         "current_w": 0.0,
+        # C-1 now permits a trend exit for unheld leaders in an uptrend.
+        # This fixed-input fixture must not consult today's benchmark provider.
+        "market_regime": "미확인",
         **overrides,
     }
 
@@ -183,6 +186,47 @@ def test_confirmed_entry_remains_actionable(precision_app):
 
     assert _check(rows, "시스템 타점")["상태"] == "통과"
     assert summary["final_label"] == "분할 가능"
+
+
+@pytest.mark.parametrize("regime", ["상승", "횡보", "하락", "미확인"])
+@pytest.mark.parametrize("has_pos", [False, True])
+def test_projected_leader_final_permission_follows_existing_c1_policy(precision_app, monkeypatch, regime, has_pos):
+    from stock_lab_core import market_regime
+    from stock_lab_core.execution_readiness import build_execution_readiness
+
+    monkeypatch.setitem(market_regime._PROVIDER, "fn", lambda _: pytest.fail("fixed input must not fetch regime"))
+    decision = _decision(market_regime=regime, rr_target=120.0, rr_ratio=2.0, rr_target_is_projection=True)
+    original = deepcopy(decision)
+    workflow = build_decision_workflow("Test", "TEST", decision, has_pos=has_pos)
+    rows, summary = _checks(precision_app, decision, has_pos=has_pos)
+    allowed = regime == "상승" and not has_pos
+    assert workflow["R/R성격"] == ("추세추적" if allowed else "투영상단")
+    assert workflow["게이트상태"] == (GATE_EXECUTABLE if allowed else GATE_WAIT)
+    assert _check(rows, "시스템 타점")["상태"] == ("통과" if allowed else "주의")
+    assert _check(rows, "손익비")["상태"] == "주의"
+    assert summary["execution_allowed"] is allowed
+    assert build_execution_readiness(workflow, summary)["execution_allowed"] is allowed
+    assert decision == original
+
+
+@pytest.mark.parametrize("restriction", ["market", "mtf", "low_rr", "missing_rr", "finance"])
+def test_projected_uptrend_leader_does_not_bypass_remaining_checks(precision_app, restriction):
+    from stock_lab_core.execution_readiness import build_execution_readiness
+
+    decision = _decision(market_regime="상승", rr_target=120.0, rr_ratio=2.0, rr_target_is_projection=True)
+    if restriction == "market":
+        decision["flow_context"] = {"시장실행상태": "시장방어: 신규매수 중단"}
+    elif restriction == "mtf":
+        decision["mtf_bias_label"] = "상위 시간대 경고"
+    elif restriction == "low_rr":
+        decision.update(rr_target=106.0, rr_ratio=0.6)
+    elif restriction == "missing_rr":
+        decision.update(rr_target=None, rr_stop=None, rr_ratio=None)
+    workflow = build_decision_workflow("Test", "TEST", decision)
+    rows, summary = precision_app.build_pre_buy_final_checks(
+        "Test", "TEST", False, decision, 1 if restriction == "finance" else 4, False, 0.0)
+    assert summary["execution_allowed"] is False
+    assert build_execution_readiness(workflow, summary)["execution_allowed"] is False
 
 
 def test_low_target_only_is_upside_limited_not_valuation_burden(app_module):

@@ -98,9 +98,9 @@ def test_projected_target_does_not_block_trend_exit():
     assert "투영상단" not in w["R/R성격"]
 
 
-def test_projected_target_still_blocks_other_codes():
+def test_projected_leader_without_confirmed_uptrend_still_waits():
     d = decision(decision_code="NEW_ENTRY_LEADER", dec="🔥신규진입: 대장주 포착", rr_target=120.0,
-                 rr_ratio=2.0, rr_target_is_projection=True)
+                 rr_ratio=2.0, rr_target_is_projection=True, market_regime="미확인")
     w = workflow(d)
     assert w["게이트상태"] == GATE_WAIT and "투영상단" in w["게이트근거"]
 
