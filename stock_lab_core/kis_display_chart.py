@@ -71,6 +71,10 @@ def render(st, ticker, prefix, now, periods):
         st.warning(note)
     lines, status = ic.moving_averages(frame, periods)
     state = ic.last_bar_state(frame, label, now, session)
+    if label == "5분" and state["lag_minutes"] is not None:
+        # Sparse after-hours trades may leave the previous interval as the last
+        # received bar. A live market does not make that old interval ongoing.
+        state["provisional"] = state["provisional"] and 0 <= state["lag_minutes"] < 5
     figure = build_figure(frame, label, "US", lines, {}, provisional=state["provisional"])
     st.plotly_chart(figure, width="stretch", key=prefix+"_kis_chart_figure", config={"displaylogo":False, "scrollZoom":True})
     row = frame.iloc[-1]

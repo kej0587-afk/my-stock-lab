@@ -124,3 +124,26 @@ render(st,'GOOGL','chart',pd.Timestamp('{now}'),[5])
     assert ('진행 중·미확정' in captions)==live
     assert ('30초 자동 재조회' in captions)==live
     assert raw==before and app.session_state['decision']=={'close':291.63,'gate':'방어우선','amount':0}
+
+
+@pytest.mark.parametrize('minute,ongoing,delayed',[(32,True,False),(37,False,False),(42,False,True)])
+def test_sparse_aftermarket_bar_not_marked_ongoing(monkeypatch,minute,ongoing,delayed):
+    from streamlit.testing.v1 import AppTest
+    from stock_lab_core import kis_display_chart as m
+    raw={'status':'received','requested_at':f'2026-12-02T21:{minute}:00Z','rows':[
+        {'봉 시각(ET)':'2026-12-02T16:30:00-05:00','Open':209.3,'High':209.64,
+         'Low':209.3,'Close':209.64,'Volume':124.}]}
+    before=copy.deepcopy(raw)
+    monkeypatch.setattr(m,'load_live',lambda *a:raw)
+    app=AppTest.from_string(f'''
+import pandas as pd
+import streamlit as st
+from stock_lab_core.kis_display_chart import render
+render(st,'OKTA','chart',pd.Timestamp('2026-12-02T21:{minute}:00Z'),[])
+''').run()
+    assert not app.exception
+    captions='\n'.join(c.value for c in app.caption)
+    assert ('진행 중·미확정' in captions)==ongoing
+    assert ('공급처 마지막 수신 봉' in captions)==(not ongoing)
+    assert any('최근 구간 봉 미수신/지연' in w.value for w in app.warning)==delayed
+    assert raw==before
