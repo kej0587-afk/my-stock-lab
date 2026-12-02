@@ -16302,7 +16302,10 @@ def render_macro_entry_panel(macro_res):
         # A-5/A-6: missing series are shown as 미확인, never as a number.
         _panel_names = ["10Y 금리", "유가", "환율", "VIX", "MOVE"]
         _panel_names += [n for n in macro_res if n not in _panel_names]
-        m_cols = st.columns(len(_panel_names))
+        macro_container = st
+        if st.session_state.get("_pending_main_page_nav", st.session_state.get("main_page_nav")) == "precision":
+            macro_container = st.expander("공통 시장 지표 · 금리·환율·변동성")
+        m_cols = macro_container.columns(len(_panel_names))
         for i, n in enumerate(_panel_names):
             info = macro_res.get(n)
             if not isinstance(info, dict):
@@ -34151,7 +34154,7 @@ if main_page == "precision":
     is_free = (selected_option.get("type") == "free")
 
     if not is_free and free_option:
-        with st.expander("직접 티커/종목코드로 전환", expanded=True):
+        with st.expander("직접 티커/종목코드로 전환"):
             q1, q2, q3 = st.columns([2.0, 1.1, 0.9])
             with q1:
                 quick_ticker = sanitize_ticker_value(
