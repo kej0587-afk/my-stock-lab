@@ -48,7 +48,9 @@ def render(st, ticker, prefix, now, periods):
     exchange = st.selectbox("한국투자 차트 거래소", ["NAS", "NYS", "AMS"],
                             index=2 if ticker.upper() in {"SOXL", "SOXS"} else 0, key=prefix+"_kis_chart_exchange")
     live = st.toggle("한국투자 차트 자동 갱신", value=True, key=prefix+"_kis_chart_live")
-    session = chart_session("US", now, include_extended=label == "5분")
+    # dailyprice's current row changes after 16:00 too. MODP controls adjustments,
+    # not the trading session; never present this row as the regular close.
+    session = chart_session("US", now, include_extended=True)
     active = session.get("phase") == "intraday"
     saved_key = f"{prefix}_kis_chart_{exchange}_{label}"
     previous = st.session_state.get(saved_key)
@@ -64,7 +66,7 @@ def render(st, ticker, prefix, now, periods):
         return
     st.session_state[saved_key] = selected
     st.caption("한국투자 가격·거래량으로만 표시 · 하단 판정·시나리오는 기존 일봉 기준 유지")
-    st.caption("일봉은 정규장·수정주가 요청, 시간외 가격은 5분봉에서 확인합니다. 거래량 집계 범위·체결 지연은 미확인입니다.")
+    st.caption("한국투자 일봉은 시간외에도 값이 바뀔 수 있는 공급처 일봉입니다. 정규장 확정 종가와 구분하며, 거래량 집계 범위·체결 지연은 미확인입니다.")
     if note:
         st.warning(note)
     lines, status = ic.moving_averages(frame, periods)
@@ -74,6 +76,8 @@ def render(st, ticker, prefix, now, periods):
     row = frame.iloc[-1]
     at = frame.index[-1].strftime("%Y-%m-%d" if label == "일봉" else "%Y-%m-%d %H:%M ET")
     phase = "진행 중·미확정" if state["provisional"] else "공급처 마지막 수신 봉"
+    if label == "일봉":
+        phase += " · 정규장 종가 미확인"
     queried = pd.Timestamp(selected["requested_at"]).tz_convert("Asia/Seoul").strftime("%m/%d %H:%M:%S KST")
     st.caption(f"한국투자 {label} · {'기준일' if label == '일봉' else '봉 시작'} {at} · 가격 {row.Close:,.4f} · 거래량 {row.Volume:,.0f} · {phase} · 조회 {queried}")
     st.caption(f"화면 확인 {pd.Timestamp(now).tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST · " +

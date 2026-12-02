@@ -6,7 +6,9 @@
 
 5분봉 최대120개, 일봉 최대100개를 한 번 요청한다. 일봉은 [한국투자 공식 dailyprice](https://github.com/koreainvestment/open-trading-api/blob/main/examples_llm/overseas_stock/dailyprice/dailyprice.py)의 GUBN=0/MODP=1을 사용한다. [공식 응답 필드](https://github.com/koreainvestment/open-trading-api/blob/main/examples_llm/overseas_stock/dailyprice/chk_dailyprice.py)의 xymd/clos/tvol을 날짜/종가/거래량으로 파싱한다. 일봉 날짜를 실제 체결시각으로 표시하지 않는다. API 심볼·날짜·OHLCV 검증은 유지한다.
 
-기존 fragment 30초를 재사용한다. 분봉은 지원 프리/정규/애프터, 일봉은 정규장에서 최신 요청을 한다. live20/실패10초, closed900/실패15초로 기존 캐시 기준을 유지한다. OFF에서는 마지막 선택 자료를 보존하며 주기 요청을 하지 않는다. 성공 응답 전체를 교체하고 이전 조정주가 이력을 부분 병합하지 않는다. 미수신/최신일 후퇴는 마지막 정상 자료와 실패 상태를 보여 준다.
+기존 fragment 30초를 재사용한다. 분봉과 공급처 일봉 모두 지원 프리/정규/애프터에서 최신 요청을 한다. live20/실패10초, closed900/실패15초로 기존 캐시 기준을 유지한다. OFF에서는 마지막 선택 자료를 보존하며 주기 요청을 하지 않는다. 성공 응답 전체를 교체하고 이전 조정주가 이력을 부분 병합하지 않는다. 미수신/최신일 후퇴는 마지막 정상 자료와 실패 상태를 보여 준다.
+
+12/3 06:28~06:31 KST 실제 애프터 검증에서 공급처 일봉이 정규장 종가와 다른 시간외 값을 반환함을 확인했다. MODP는 수정주가 반영 여부이며 정규장 제한 옵션이 아니다. 기존 ‘정규장 일봉’ 안내를 철회하고 ‘공급처 일봉·시간외 반영 가능·정규장 종가 미확인’으로 표시한다. 일봉도 시간외에 갱신하되 기존 Yahoo 일봉/판정 입력에는 반영하지 않는다.
 
 ## 운영 자료
 

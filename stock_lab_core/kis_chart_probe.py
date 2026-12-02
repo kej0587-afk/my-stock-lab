@@ -82,7 +82,7 @@ def probe(ticker, exchange, minutes=5):
         result = {"status": "request_failed", "rows": []}
     return dict(result, ticker=ticker, exchange=exchange, interval_minutes=minutes,
                 requested_at=now.isoformat(), source="한국투자증권 해외주식기간별시세" if minutes == 0 else "한국투자증권 해외주식분봉조회",
-                coverage="정규장 일봉·수정주가 요청" if minutes == 0 else "시간외 포함·거래량 집계 범위 미확인")
+                coverage="공급처 일봉·수정주가 요청·시간외 반영 가능·정규장 종가 보장 안 됨" if minutes == 0 else "시간외 포함·거래량 집계 범위 미확인")
 
 
 def parse_daily(payload, ticker, exchange, now):

@@ -56,6 +56,7 @@ def test_daily_request_uses_daily_fields_and_one_request(monkeypatch):
     assert len(calls)==1 and '/dailyprice?' in calls[0].full_url
     assert 'MODP=1' in calls[0].full_url and 'GUBN=0' in calls[0].full_url
     assert out['rows'][0]['Volume']==123456
+    assert '시간외 반영 가능' in out['coverage'] and '정규장 일봉' not in out['coverage']
 
 
 def test_chart_routes_only_kis_preserves_decision_inputs(monkeypatch):
@@ -88,3 +89,38 @@ render_analysis_chart(st,'OKTA',now_fn=lambda:pd.Timestamp('2026-12-02 15:00Z'))
     assert any('데이터 부족' in c.value for c in app.caption)
     app.toggle[0].set_value(False).run(); count=len(calls); app.run()
     assert len(calls)==count and app.session_state['decision']=={'gate':'방어우선','amount':0}
+
+
+@pytest.mark.parametrize('now,day,live',[
+    ('2026-12-02 14:00Z','2026-12-02',True),  # pre
+    ('2026-12-02 15:00Z','2026-12-02',True),  # regular
+    ('2026-12-02 21:28Z','2026-12-02',True),  # observed after-market
+    ('2026-11-27 18:01Z','2026-11-27',True),  # shortened session closed 13 ET
+    ('2026-12-03 01:01Z','2026-12-02',False), # after-market ended
+    ('2026-11-26 21:28Z','2026-11-25',False), # holiday
+])
+def test_daily_provider_row_is_not_regular_close_in_extended_sessions(monkeypatch,now,day,live):
+    from streamlit.testing.v1 import AppTest
+    from stock_lab_core import kis_display_chart as m
+    calls=[]
+    raw={'status':'received','requested_at':pd.Timestamp(now).isoformat(),
+         'rows':[{'기준일(ET)':day,'Open':298.415,'High':299.935,'Low':290.81,
+                  'Close':291.15,'Volume':27973438.}]}
+    before=copy.deepcopy(raw)
+    monkeypatch.setattr(m,'load_live',lambda *a:calls.append('live') or raw)
+    monkeypatch.setattr(m,'load_closed',lambda *a:calls.append('closed') or raw)
+    app=AppTest.from_string(f'''
+import pandas as pd
+import streamlit as st
+from stock_lab_core.kis_display_chart import render
+st.session_state['chart_kis_interval']='일봉'
+st.session_state.setdefault('decision',{{'close':291.63,'gate':'방어우선','amount':0}})
+render(st,'GOOGL','chart',pd.Timestamp('{now}'),[5])
+''').run()
+    assert not app.exception and len(app.get('plotly_chart'))==1
+    assert calls==['live' if live else 'closed']
+    captions='\n'.join(c.value for c in app.caption)
+    assert '정규장 종가 미확인' in captions and '291.1500' in captions
+    assert ('진행 중·미확정' in captions)==live
+    assert ('30초 자동 재조회' in captions)==live
+    assert raw==before and app.session_state['decision']=={'close':291.63,'gate':'방어우선','amount':0}
