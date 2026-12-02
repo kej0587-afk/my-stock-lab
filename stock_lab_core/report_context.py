@@ -290,7 +290,8 @@ def collect_report_context(summary_rows=None, event_rows=None, *, now=None, pric
         from stock_lab_core.report_company_prices import collect_company_prices
         with measure("prices", "report_company_prices"):
             result["company_prices"], result["company_price_diagnostics"] = collect_company_prices(
-                summary_rows, frames, observations, sessions, now, allow_fetch=price_frames is None)
+                summary_rows, frames, observations, sessions, now, allow_fetch=price_frames is None,
+                strength_frames=result.setdefault("strength_frames", {}))
     result["source_provenance"] = {"collected_at": quote_now.isoformat(),
         "indices": {ticker: {key: observations[ticker].get(key) for key in ("date", "previous_date", "source")}
                     for ticker in ("^KS11", "^KQ11", "^GSPC", "^IXIC", "^DJI")}}

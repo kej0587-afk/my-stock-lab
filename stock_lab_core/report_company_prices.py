@@ -20,7 +20,7 @@ def company_catalog(summary_rows=()):
 
 
 def collect_company_prices(summary_rows, frames, benchmark_prices, sessions, now, *,
-                           allow_fetch=True, loader=None, regular_loader=None):
+                           allow_fetch=True, loader=None, regular_loader=None, strength_frames=None):
     """Reuse available histories and batch only missing ones using existing TTLs.
 
     Injected report fixtures set allow_fetch=False. Missing/stale histories stay
@@ -49,6 +49,11 @@ def collect_company_prices(summary_rows, frames, benchmark_prices, sessions, now
         from stock_lab_core.kr_regular_history import align_regular_frames
         selected = align_regular_frames(selected, catalog, now, **({"loader": regular_loader} if regular_loader else {}))
     selected, notes, issues, _ = validate_report_prices(selected, {}, now, etf_tickers=tuple(catalog))
+    if strength_frames is not None:
+        from stock_lab_core.report_strength_watch import sample
+        members = {s for group in sample().values() for s in group["members"]}
+        strength_frames.update({s: selected[s] for s in members if s in selected
+                                and getattr(selected[s], "attrs", {}).get("price_basis") == "KRX_regular"})
     result = {}
     for ticker, entry in catalog.items():
         observation = price_observation(selected.get(ticker), ticker, now)
