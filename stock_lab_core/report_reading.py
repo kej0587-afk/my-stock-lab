@@ -389,6 +389,8 @@ def compose_reading_report(report, *, context, news, summary_rows, now):
     portfolio = _portfolio_lines(sections)
     quick = _quick_summary_lines(judgment, current_state, indices, states, interpretation, context,
                                  changes=changes, holdings=_quick_holding_lines(portfolio))
+    from stock_lab_core.report_strength_watch import strength_lines
+    quick.extend(strength_lines(context, now))
     # The index table is shown once, in 빠른 요약 (2026-11-27: the separate 지수 section repeated it).
     board = [] if indices else ["## 지수", "", "지수 자료 미연결.", ""]
 
