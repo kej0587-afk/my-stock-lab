@@ -87,8 +87,6 @@ def render_overview(st, values, *, name, ticker):
     st.subheader(f"{ticker.upper()} · {name}")
     st.caption(f"{v['상품']} · {v['보유']}")
     st.markdown(literal(f"**기준 종가** {v['종가']}　 **관측가** {v['관측가']} · {v['세션']} · {v['시각']}"))
-    if v["시세출처"]:
-        st.caption(v["시세출처"])
     action = "추가매수" if v["보유"] == "보유" else "신규 진입"
     st.markdown(literal(f"### {v['최종']} · 오늘 {action} 가능액 {v['금액']}"))
     facts = [f"후보 품질 {v['품질']}", f"기술적 타점 {v['타점']}", f"진입 R/R {v['손익비']}"]
