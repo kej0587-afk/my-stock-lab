@@ -7420,6 +7420,7 @@ def apply_precision_mtf_decision_guard(c: dict, mtf_pack: dict, has_pos: bool = 
     if not isinstance(c, dict):
         return c
     guarded = dict(c)
+    guarded.pop("mtf_regime_evidence", None)  # Evidence belongs to this guard invocation only.
     bias = get_precision_mtf_bias(mtf_pack, guarded) if mtf_pack else {
         "label": "",
         "color": "#64748b",
@@ -7467,7 +7468,12 @@ def apply_precision_mtf_decision_guard(c: dict, mtf_pack: dict, has_pos: bool = 
     # C-1c (2026-11-25, user-approved option C): in 상승장 an unheld EXCEPTION_ENTRY under weekly/monthly
     # overheat (not trend damage) stays a 1/3 scout entry instead of MTF_OVERHEAT_SCOUT_ONLY.
     from stock_lab_core.trend_exit_policy import mtf_overheat_scout_allowed
-    if bias_label == "정찰만 적합" and mtf_overheat_scout_allowed(guarded, ticker, has_pos=has_pos):
+    from stock_lab_core.market_regime import capture_regime_calls
+    with capture_regime_calls() as regime_evidence:
+        scout_allowed = bias_label == "정찰만 적합" and mtf_overheat_scout_allowed(guarded, ticker, has_pos=has_pos)
+    if regime_evidence:
+        guarded["mtf_regime_evidence"] = regime_evidence
+    if scout_allowed:
         guarded["mtf_overheat_scout"] = True
         return guarded
     if bias_label == "상위 시간대 경고":
@@ -17562,7 +17568,9 @@ def render_entry_execution_plan(name, ticker, c, has_pos=False, usdkrw=1400.0, m
         SCOUT_FRACTION, is_mtf_overheat_scout, mtf_overheat_scout_roles, trend_exit_applies, uses_trend_exit,
     )
     trend_scout = uses_trend_exit(decision_code, has_pos=has_pos) and not leveraged_timing
-    trend_exit = trend_scout or (trend_exit_applies(c, ticker, has_pos=has_pos) and not leveraged_timing)
+    from stock_lab_core.market_regime import capture_regime_calls
+    with capture_regime_calls() as regime_evidence:
+        trend_exit = trend_scout or (trend_exit_applies(c, ticker, has_pos=has_pos) and not leveraged_timing)
 
     from stock_lab_core.precision_plan_text import build_plan_status
     status, status_color, status_note = build_plan_status(
@@ -17745,6 +17753,7 @@ def render_entry_execution_plan(name, ticker, c, has_pos=False, usdkrw=1400.0, m
 
     plan = {
         "ticker": ticker, "title": plan_title, "status": status, "status_note": status_note,
+        **({"regime_evidence": regime_evidence} if regime_evidence else {}),
         "weight_source": weight_source, "amount_split": amount_split,
         "entry_basis": build_entry_basis_rows(rows, prices, (entry1, entry2, entry3), ticker,
                                          gate_open=gate_open, target=target, stop=stop,
@@ -27173,9 +27182,10 @@ def render_speed_check_tab():
 
 def _benchmark_market_regime(ticker):
     """C-1 step 2: 상승/횡보/하락/미확인 from SPY (US) or KOSPI (KR) 200-day average and its 20-day slope."""
-    from stock_lab_core.market_regime import classify_regime, regime_benchmark
+    from stock_lab_core.market_regime import classify_observed_regime, regime_benchmark
     df = load_price_df(regime_benchmark(ticker), "2y")
-    return classify_regime(daily_close(df) if isinstance(df, pd.DataFrame) and not df.empty else None)
+    return classify_observed_regime(daily_close(df) if isinstance(df, pd.DataFrame) and not df.empty else None,
+                                    regime_benchmark(ticker))
 
 
 from stock_lab_core.market_regime import register_regime_provider as _register_regime_provider  # noqa: E402

@@ -262,6 +262,8 @@ def test_c1c_allowed_scope():
 def test_c1c_uptrend_exception_stays_scout_entry_and_executes(app_module):
     g = guarded(app_module, decision(market_regime="상승"))
     assert g["decision_code"] == "EXCEPTION_ENTRY" and g["mtf_overheat_scout"] is True
+    assert g["mtf_regime_evidence"][0]["regime"] == "상승"
+    assert g["mtf_regime_evidence"][0]["last_price_at"] is None
     assert g["mtf_bias_label"] == "정찰만 적합"
     assert is_mtf_overheat_scout(g)
     w = workflow(g)

@@ -8,7 +8,7 @@ import sys
 from stock_lab_core import report_build
 
 
-MODULES = ("chart_scorecard", "scorecard_review", "etf_holdings", "precision_review_export",
+MODULES = ("market_regime", "today_queue", "chart_scorecard", "scorecard_review", "etf_holdings", "precision_review_export",
            "precision_check_evidence", "precision_overview", "extended_check_review",
            "chart_patterns", "chart_execution", "precision_chart_view", "chart_structure", "execution_readiness",
            "data_freshness", "money_flow", "execution_gate", "decision_workflow", "flow_connection", "prices",

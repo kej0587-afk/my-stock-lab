@@ -994,7 +994,9 @@ def build_today_queue_execution_snapshot(
     target_is_projection = bool(c.get("rr_target_is_projection", False))
     rr_target_source = str(c.get("rr_target_source", "") or "").strip()
     trend_scout = uses_trend_exit(str(c.get("decision_code", "") or ""), has_pos=has_pos)
-    trend_exit = trend_scout or trend_exit_applies(c, tkr, has_pos=has_pos)
+    from stock_lab_core.market_regime import capture_regime_calls
+    with capture_regime_calls() as regime_evidence:
+        trend_exit = trend_scout or trend_exit_applies(c, tkr, has_pos=has_pos)
     target_text = "-"
     if target > 0:
         target_prefix = "상단 " if target_is_projection else ""
@@ -1073,6 +1075,7 @@ def build_today_queue_execution_snapshot(
             "부족액": amount_text,
             "실행메모": action,
             "R/R성격": rr_kind,
+            **({"장세검토근거": regime_evidence} if regime_evidence else {}),
             "R/R출처": rr_target_source,
             "RR값": rr if _finite_num(rr) else math.nan,
         }
@@ -1087,6 +1090,7 @@ def build_today_queue_execution_snapshot(
             "부족액": amount_text,
             "실행메모": "데이터확인",
             "R/R성격": rr_kind,
+            **({"장세검토근거": regime_evidence} if regime_evidence else {}),
             "R/R출처": rr_target_source,
             "RR값": math.nan,
         }
@@ -1112,6 +1116,11 @@ def build_today_queue_execution_snapshot(
         "부족액": amount_text,
         "실행메모": action,
         "R/R성격": rr_kind,
+        **({"장세검토근거": regime_evidence} if regime_evidence else {}),
         "R/R출처": rr_target_source,
         "RR값": rr if _finite_num(rr) else math.nan,
     }
+
+
+from stock_lab_core.report_build import register_loaded_source
+register_loaded_source(__name__, __file__)

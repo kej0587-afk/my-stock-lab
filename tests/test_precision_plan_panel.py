@@ -322,6 +322,9 @@ def test_leader_plan_uses_trend_exit_only_in_uptrend(display_app, regime, trend)
     plan = app.render_entry_execution_plan("Test", "TEST", decision, has_pos=False)
     stages = [row["단계"] for row in plan["rows"]]
     assert stages[1] == "1차 진입 (40%)"
+    assert plan["regime_evidence"][0]["regime"] == regime
+    assert plan["regime_evidence"][0]["source"] == "attached"
+    assert plan["regime_evidence"][0]["last_price_at"] is None
     assert ("추세추적 정리" in stages) is trend
     assert ("1차 익절" in stages) is (not trend)
     if trend:

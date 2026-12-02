@@ -6,7 +6,7 @@ import sys
 
 from stock_lab_core import report_build
 
-MODULES = ("today_briefing_assets", "today_briefing_text", "flow_shortlist_render",
+MODULES = ("market_regime", "today_queue", "today_briefing_assets", "today_briefing_text", "flow_shortlist_render",
            "today_flow_queue", "today_build", "today_snapshot", "today_snapshot_store")
 
 

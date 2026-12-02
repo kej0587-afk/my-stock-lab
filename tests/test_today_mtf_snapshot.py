@@ -100,6 +100,14 @@ def test_default_precision_pack_exact_and_guard_uses_same_week_month(app_module,
 
 @pytest.mark.parametrize('case', scenarios(), ids=[c[0] for c in scenarios()])
 def test_entire_today_worker_row_matches_original(app_module, monkeypatch, original_source, case):
+    from datetime import datetime, timezone
+    from stock_lab_core import market_regime
+    class FixedClock:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 1, 1, tzinfo=timezone.utc).astimezone(tz)
+    # Both entrypoints use the current guard; compare the same observation time.
+    monkeypatch.setattr(market_regime, 'datetime', FixedClock)
     app = app_module
     sid, px, _, _, kwargs, live_gap = case
     frame = make_price_df(**px)
