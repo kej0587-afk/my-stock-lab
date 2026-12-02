@@ -317,6 +317,10 @@ class FakeStreamlit:
     def container(self, **kwargs):
         return self
 
+    def fragment(self, **kwargs):
+        assert kwargs == {"run_every": 60}
+        return lambda fn: fn
+
     def radio(self, label, options, *, key, **kwargs):
         return self.session_state.setdefault(key, options[0])
 
@@ -375,15 +379,12 @@ def test_kr_first_screen_loads_sector_etfs_once_without_overseas_fetch(monkeypat
 
 
 def test_render_loads_only_selected_market_and_filter_controls_tree_and_table(monkeypatch):
-    from stock_lab_core import market_board_quotes
-    references = []
-    monkeypatch.setattr(market_board_quotes, "render_reference_quotes", lambda st, market, instruments, **kw: references.append(market))
     calls = []
     monkeypatch.setattr(board, "load_market_frames", lambda market: calls.append(market) or all_frames())
     st = FakeStreamlit(market="US", scope="섹터 ETF")
+    st.session_state["test_basis"] = "완료 일봉"
     st.session_state["test_US_group"] = "방어"
     board.render_market_board(st, key="test")
-    assert references == ["US"]
     assert calls == ["US"]
     assert set(st.tables[-1]["티커"]) == {"XLV", "XLP", "XLU"}
     leaves = {node_id for node_id in st.charts[-1][0].data[0].ids if not node_id.startswith("group:")}

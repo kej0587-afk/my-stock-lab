@@ -1,14 +1,94 @@
-"""Market-board reference quotes; never alter daily bars or decision inputs."""
+"""Display-only market-board session quotes; never alter bars or decisions."""
 import pandas as pd
 
 from stock_lab_core.report_build import register_loaded_source
 from stock_lab_core.report_quotes import (
     raw_number, regular_quote_observation, extended_quote_observation,
-    extended_quote_status, _quote_direction_issue,
+    extended_quote_status,
 )
 from stock_lab_core.market_quick_view import regular_live
 
 register_loaded_source(__name__, __file__)
+
+
+def build_session_snapshot(snapshot, frames, quotes, market, period, now):
+    """Project quotes into a display-only copy; missing active quotes stay grey."""
+    from stock_lab_core.market_board import completed_close_series
+    from stock_lab_core.market_quick_view import last_close
+    from stock_lab_core.report_session import us_extended_session
+    now = pd.Timestamp(now)
+    result = snapshot.copy(deep=True)
+    result["regular_close"] = float("nan")
+    for column in ("as_of", "retrieved_at", "source"):
+        result[column] = ""
+    for i, row in result.iterrows():
+        ticker = row["ticker"]
+        raw = quotes.get(ticker, {})
+        selected, close = {}, {}
+        reason = "시세 미수신"
+        if market == "CRYPTO":
+            view = quote_row(ticker, row["name"], raw, now, crypto=True)
+            reason = view["상태"]
+            if view["세션 최근가"] is not None:
+                selected = {"price": view["세션 최근가"], "return": (view["등락률(%)"] / 100 if view["등락률(%)"] is not None else None),
+                            "as_of": pd.Timestamp(raw_number(raw["regularMarketTime"]), unit="s", tz="UTC").isoformat(),
+                            "kind": reason, "source": view["출처"], "previous_date": view["비교 기준"]}
+        else:
+            close = regular_quote_observation(raw, ticker, now)
+            selected = regular_live(raw, ticker, now)
+            if row["kind"] == "index":
+                selected = selected or close or last_close(frames.get(ticker), "US", now)
+                if selected and "kind" not in selected:
+                    selected = dict(selected, kind="확정 종가 · 현물지수")
+            elif not selected:
+                selected = extended_quote_observation(raw, ticker, now, allow_delayed=True)
+                if selected and selected.get("delayed"):
+                    selected = dict(selected, kind="지연 시세 · " + selected["kind"])
+                if not selected and not us_extended_session(now):
+                    selected = dict(close, kind="확정 종가 · 세션 종료") if close else {}
+            reason = extended_quote_status(raw, ticker, now) if not selected else selected["kind"]
+        result.at[i, "regular_close"] = close.get("price", raw_number(raw.get("regularMarketPreviousClose")) if selected and "정규장" in selected.get("kind", "") else float("nan"))
+        result.at[i, "retrieved_at"] = raw.get("_retrieved_at", "")
+        result.at[i, "source"] = selected.get("source", "Yahoo Finance")
+        result.at[i, "status"] = reason
+        result.at[i, "close"] = selected.get("price", float("nan"))
+        result.at[i, "return_pct"] = float("nan")
+        result.at[i, "base_close"] = float("nan")
+        result.at[i, "base_date"] = None
+        result.at[i, "close_date"] = None
+        if not selected:
+            continue
+        at = pd.Timestamp(selected["as_of"])
+        result.at[i, "as_of"] = at.isoformat()
+        local = at.tz_convert("UTC" if market == "CRYPTO" else "America/New_York")
+        result.at[i, "close_date"] = local.date().isoformat()
+        result.at[i, "base_date"] = selected.get("previous_date", "직전 정규장 종가")
+        change = selected.get("return")
+        if period == "1D":
+            result.at[i, "base_close"] = selected.get("previous_price", result.at[i, "regular_close"])
+        else:
+            series, _ = completed_close_series(frames.get(ticker), market, now=now)
+            offset = pd.Timedelta(days=7) if period == "1W" else pd.DateOffset(months=1 if period == "1M" else 3)
+            target = local.tz_localize(None).normalize() - offset
+            base = series.loc[(series.index <= target) & (series.index >= target-pd.Timedelta(days=10))].tail(1)
+            change = None
+            if not base.empty and pd.notna(base.iloc[-1]) and base.iloc[-1] > 0:
+                change = selected["price"] / base.iloc[-1] - 1
+                result.at[i, "base_close"] = base.iloc[-1]
+                result.at[i, "base_date"] = base.index[-1].date().isoformat()
+            else:
+                result.at[i, "status"] += " · 비교 일봉 부족"
+        if change is not None and "지연" not in selected.get("kind", ""):
+            result.at[i, "return_pct"] = change*100
+    return result
+
+
+def quote_clock(value):
+    try:
+        at = pd.Timestamp(value)
+        return at.tz_convert("Asia/Seoul").strftime("%m/%d %H:%M:%S") if at.tzinfo else "—"
+    except (TypeError, ValueError):
+        return "—"
 
 
 def quote_row(ticker, name, payload, now, *, crypto=False):
@@ -55,32 +135,3 @@ def quote_row(ticker, name, payload, now, *, crypto=False):
     else:
         row["상태"] = extended_quote_status(payload, ticker, now)
     return row
-
-
-def render_reference_quotes(st, market, instruments, *, key):
-    """Refresh only this small panel, using the existing 60s/15s quote cache."""
-    from stock_lab_core.report_quotes import load_report_quotes
-    names = {item.ticker: item.name for item in instruments if not item.ticker.startswith("^")}
-    if market == "US":
-        names = {"SPY": "S&P 500 추종 ETF", "QQQ": "나스닥100 추종 ETF", **names}
-    if not names:
-        return
-    def body():
-        st.markdown("**세션 시세 · 일봉 히트맵과 별도**")
-        selected = st.multiselect("실시간 참고 종목 (최대 6개)", list(names),
-                                  default=list(names)[:2], max_selections=6,
-                                  format_func=lambda t: f"{names[t]} ({t})", key=key+"_quotes")
-        st.button("세션 시세 다시 확인", key=key+"_quote_refresh")
-        if selected:
-            payload = load_report_quotes(tuple(selected))
-            now = pd.Timestamp.now(tz="UTC")
-            rows = [quote_row(t, names[t], payload["US"].get(t, {}), now, crypto=market=="CRYPTO") for t in selected]
-            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch",
-                         column_config={"등락률(%)": st.column_config.NumberColumn(format="%+.2f%%")})
-            # Keep clocks visible on narrow screens without horizontal scrolling.
-            for ticker, row in zip(selected, rows):
-                st.caption(f"{ticker} · {row['상태']} · 체결 {row['체결시각(KST)']} KST · "
-                           f"조회 {row['공급처 조회시각(KST)']} KST")
-            st.caption(f"화면 확인 {now.tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST · 60초 자동 재조회, 기존 캐시 유지. "
-                       "체결시각이 오래되면 지연 표시. 미수신을 종가로 대체하지 않습니다. 가격 USD.")
-    st.fragment(run_every=60)(body)()

@@ -5,7 +5,8 @@ Integration: ``ticker = render_market_board(st, key="today_market", frames=frame
 even an empty mapping disables fetching. Otherwise only the selected market is
 requested: the existing batch provider for US/crypto, one bounded Yahoo batch for
 KR including ETFs. Successful downloads are cached for 300 seconds, failures for
-15 seconds. No constituents, company metadata, or market-cap estimates are fetched.
+15 seconds. US/crypto session mode adds bounded quotes using the existing 60/15s
+quote cache. No constituents, company metadata, or market-cap estimates are fetched.
 """
 
 from collections.abc import Mapping
@@ -286,7 +287,7 @@ def build_treemap(rows: pd.DataFrame, period="1D"):
         parent = f"group:{group}"
         nodes.append(dict(id=parent, parent="", label=group, size=len(members), color=0.0,
                           ticker="", name=group, return_text="", close_date="", base_date="",
-                          status=f"대표 바스켓 {len(members)}개", close_text="", base_text=""))
+                          status=f"대표 바스켓 {len(members)}개", close_text="", base_text="", clock="", source=""))
         fills[parent] = "#f1f3f5"
         for row in members.itertuples(index=False):
             finite = pd.notna(row.return_pct) and math.isfinite(row.return_pct)
@@ -297,12 +298,13 @@ def build_treemap(rows: pd.DataFrame, period="1D"):
                               return_text=_pct(row.return_pct), close_date=row.close_date or "미제공",
                               base_date=row.base_date or "미제공", status=row.status,
                               close_text=f"{row.close:,.2f}" if pd.notna(row.close) else "결측",
-                              base_text=f"{row.base_close:,.2f}" if pd.notna(row.base_close) else "결측"))
+                              base_text=f"{row.base_close:,.2f}" if pd.notna(row.base_close) else "결측",
+                              clock=getattr(row, "as_of", ""), source=getattr(row, "source", "")))
             fills[row.ticker] = sample_colorscale([list(stop) for stop in COLOR_SCALE], [(bounded + limit) / (2 * limit)])[0] if finite else MISSING_COLOR
     if not nodes:
         import plotly.graph_objects as go
         return go.Figure()
-    custom = ["ticker", "name", "return_text", "close_date", "base_date", "status", "close_text", "base_text"]
+    custom = ["ticker", "name", "return_text", "close_date", "base_date", "status", "close_text", "base_text", "clock", "source"]
     figure = px.treemap(pd.DataFrame(nodes), ids="id", names="label", parents="parent", values="size",
                         branchvalues="total", color="color", custom_data=custom,
                         color_continuous_scale=list(COLOR_SCALE), range_color=(-limit, limit),
@@ -315,9 +317,9 @@ def build_treemap(rows: pd.DataFrame, period="1D"):
     figure.update_traces(texttemplate="%{label}<br>%{customdata[2]}", sort=False,
                          tiling=dict(pad=3), textfont=dict(size=14),
                          hovertemplate=("<b>%{customdata[1]}</b><br>%{customdata[0]}<br>"
-                                        "수익률 %{customdata[2]}<br>종가 %{customdata[6]} · %{customdata[3]}"
+                                        "수익률 %{customdata[2]}<br>가격 %{customdata[6]} · %{customdata[3]}"
                                         "<br>비교 종가 %{customdata[7]} · %{customdata[4]}"
-                                        "<br>%{customdata[5]}<extra></extra>"))
+                                        "<br>%{customdata[5]}<br>%{customdata[8]}<br>%{customdata[9]}<extra></extra>"))
     figure.update_layout(height=620 if len(rows) > 25 else 365, margin=dict(t=4, l=0, r=0, b=0),
                          paper_bgcolor="rgba(0,0,0,0)", font=dict(size=13),
                          uniformtext=dict(minsize=10, mode="hide"))
@@ -344,7 +346,11 @@ def _render_detail(st, row, frame, market, key):
     import plotly.express as px
 
     st.markdown(f"**{row['name']} · {row['ticker']}**")
-    st.caption(f"종가일 {row['close_date'] or '미제공'} · 비교일 {row['base_date'] or '미제공'} · {row['status']}")
+    st.caption(f"가격 기준일 {row['close_date'] or '미제공'} · 비교 기준 {row['base_date'] or '미제공'} · {row['status']}")
+    if "as_of" in row:
+        from stock_lab_core.market_board_quotes import quote_clock
+        st.caption(f"체결 {quote_clock(row['as_of'])} KST · 조회 {quote_clock(row['retrieved_at'])} KST · {row['source']}")
+    st.caption("아래 추이 차트는 완료 일봉입니다.")
     close, _ = completed_close_series(frame, market)
     if close.notna().sum() >= 2:
         history = close.tail(95).rename("종가").rename_axis("일자").reset_index()
@@ -360,6 +366,13 @@ def _render_detail(st, row, frame, market, key):
 
 
 def render_market_board(st, *, key="market_board", frames=None) -> str | None:
+    if frames is not None:
+        return _render_market_board(st, key=key, frames=frames)
+    # One timer owns the heatmap, quote table and counts; no full Today rerun.
+    return st.fragment(run_every=60)(_render_market_board)(st, key=key)
+
+
+def _render_market_board(st, *, key="market_board", frames=None) -> str | None:
     """Render one market; return a newly selected ticker or None on ordinary reruns.
 
     Every widget/state key is namespaced by ``key``. Injected frames never trigger
@@ -372,21 +385,29 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
         market = st.radio("시장", tuple(MARKET_LABELS), format_func=MARKET_LABELS.get,
                           horizontal=True, key=f"{key}_market")
         period = st.radio("기간", PERIODS, horizontal=True, key=f"{key}_period")
-        basis = st.radio("가격 기준", ("장중 포함", "완료 일봉"), horizontal=True, key=f"{key}_basis")
+        basis = st.radio("가격 기준", ("장중 포함", "완료 일봉"), horizontal=True, key=f"{key}_basis",
+                         format_func=lambda b: "현재 세션(시간외 포함)" if b == "장중 포함" and market in {"US", "CRYPTO"} else b)
     scope = "basket"
     if market != "CRYPTO":
         view_type = st.radio("표시 대상", ("대표 종목", "섹터 ETF"), horizontal=True, key=f"{key}_scope")
         scope = "stocks" if view_type == "대표 종목" else "basket"
-    if frames is None and market in {"US", "CRYPTO"}:
-        from stock_lab_core.market_board_quotes import render_reference_quotes
-        render_reference_quotes(st, market, market_instruments(market, scope), key=f"{key}_{market}_{scope}")
     supplied = (load_market_frames(market) if scope == "basket" else load_market_frames(market, scope)) if frames is None else frames
     if not isinstance(supplied, Mapping):
         supplied = {}
     snapshot = build_market_snapshot(market, supplied, period, include_current=basis == "장중 포함", scope=scope)
-    st.caption(f"대표 지수·ETF 및 고정 대표 바스켓 · 배당 제외 · {basis} 일봉 · 공급처 조회 최대 5분 캐시 · 시간외 체결가 미포함")
+    live_mode = frames is None and basis == "장중 포함" and market in {"US", "CRYPTO"}
+    if live_mode:
+        from stock_lab_core.report_quotes import load_report_quotes
+        from stock_lab_core.market_board_quotes import build_session_snapshot
+        quotes = load_report_quotes(market_tickers(market, scope))
+        snapshot = build_session_snapshot(snapshot, supplied, quotes["US"], market, period, _as_utc())
+        st.caption("히트맵·등락 집계·종목표는 같은 세션 시세 사용 · 60초 자동 재조회 · 미수신/지연은 회색. "
+                   + ("시간외 등락은 정규장 종가 대비, 현물지수는 시간외 거래가 없어 확정 종가. " if market == "US" else "1D는 공급처 등락 기준이며 UTC 전일 일봉 대비와 다릅니다. ")
+                   + f"화면 확인 {_as_utc().tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST")
+    else:
+        st.caption(f"대표 지수·ETF 및 고정 대표 바스켓 · 배당 제외 · {basis} 일봉 · 공급처 조회 최대 5분 캐시 · 시간외 체결가 미포함")
     local = _as_utc().tz_convert(_TIMEZONES[market])
-    if basis == "장중 포함" and market != "CRYPTO" and local.weekday() < 5 and local.hour * 60 + local.minute >= (540 if market == "KR" else 570):
+    if not live_mode and basis == "장중 포함" and market != "CRYPTO" and local.weekday() < 5 and local.hour * 60 + local.minute >= (540 if market == "KR" else 570):
         old = snapshot["close_date"].fillna("").lt(local.date().isoformat()).sum()
         if old:
             st.info(f"오늘자 일봉 미수집 {old}개: 과거 상승률을 오늘 값으로 표시하지 않습니다. 직전 마감은 완료 일봉에서 확인할 수 있습니다.")
@@ -400,8 +421,14 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
                 st.metric(row["name"], f"{row['close']:,.2f}" if pd.notna(row["close"]) else "미제공",
                           _pct(row["return_pct"]) if pd.notna(row["return_pct"]) else None,
                           help=f"{row['ticker']} · {row['status']} · 비교일 {row['base_date'] or '미제공'}")
-                st.caption(f"{'일봉 기준일' if basis == '장중 포함' else '종가일'} {row['close_date'] or '미제공'}")
-    if market == "CRYPTO":
+                if live_mode:
+                    from stock_lab_core.market_board_quotes import quote_clock
+                    st.caption(f"{row['status']} · {quote_clock(row['as_of'])} KST")
+                else:
+                    st.caption(f"{'일봉 기준일' if basis == '장중 포함' else '종가일'} {row['close_date'] or '미제공'}")
+    if live_mode:
+        st.caption("현재 가격은 표시 전용입니다. 완료 일봉·투자판정에는 반영하지 않습니다. 1W 이상은 최근 체결가와 해당 비교일 종가 대비입니다.")
+    elif market == "CRYPTO":
         st.caption(f"UTC 일봉 · {basis} · 1D 이전 일봉 대비 / 1W 7일 / 1M·3M 달력 기준")
     else:
         timing = "거래소 달력상 마감 + 15분 (단축장·서머타임 반영)"
@@ -414,7 +441,7 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
     st.caption(f"대표 바스켓 {len(view)}개 · 상승 {counts['positive']} · 하락 {counts['negative']} · "
                f"보합 {counts['neutral']} · 결측 {counts['missing']} · 동일 면적 (시가총액 비중 아님)")
     if counts["missing"] == len(view):
-        st.info("선택한 대표 바스켓의 비교 가능한 완료 일봉이 없습니다.")
+        st.info("현재 세션의 비교 가능한 시세가 없습니다. 미수신·지연 상태를 종목표에서 확인하세요." if live_mode else "선택한 대표 바스켓의 비교 가능한 완료 일봉이 없습니다.")
     if market == "KR" and basket["close"].isna().any():
         st.caption(f"한국 {'대표 종목' if scope == 'stocks' else 'ETF'} 종가 미제공 {int(basket['close'].isna().sum())}개")
     chart_key = f"{namespace}_{period}_{group}_tree"
@@ -445,10 +472,18 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
         _render_detail(st, row, supplied.get(detail), market, key)
     order = st.radio("등락 정렬", ("상승순", "하락순"), horizontal=True, key=f"{key}_order")
     table = view.sort_values(["return_pct", "ticker"], ascending=[order == "하락순", True], na_position="last")
-    table = table[["sector", "name", "ticker", "close", "return_pct", "close_date", "base_date", "status"]].rename(
-        columns={"sector": "섹터", "name": "종목", "ticker": "티커", "close": "종가", "return_pct": "수익률(%)",
-                 "close_date": "종가일", "base_date": "비교일", "status": "상태"})
+    fields = ["sector", "name", "ticker", "close", "return_pct", "close_date", "base_date", "status"]
+    if live_mode:
+        fields += ["regular_close", "as_of", "retrieved_at", "source"]
+        from stock_lab_core.market_board_quotes import quote_clock
+        table = table.copy()
+        for column in ("as_of", "retrieved_at"):
+            table[column] = table[column].map(quote_clock)
+    table = table[fields].rename(
+        columns={"sector": "섹터", "name": "종목", "ticker": "티커", "close": "세션 최근가" if live_mode else "종가", "return_pct": "수익률(%)",
+                 "regular_close": "정규장 기준 종가", "as_of": "체결시각(KST)", "retrieved_at": "조회시각(KST)", "source": "출처",
+                 "close_date": "가격 기준일" if live_mode else "종가일", "base_date": "비교일", "status": "상태"})
     st.dataframe(table, hide_index=True, width="stretch", height=min(430, 36 + 35 * len(table)),
-                 column_config={"종가": st.column_config.NumberColumn(format="%.2f"),
+                 column_config={"세션 최근가" if live_mode else "종가": st.column_config.NumberColumn(format="%.2f"),
                                 "수익률(%)": st.column_config.NumberColumn(format="%+.2f%%")})
     return selected
