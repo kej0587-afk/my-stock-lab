@@ -1266,8 +1266,14 @@ st.markdown("<style>@media (max-width: 640px) { h1#realtime-digital-dashboard-v1
             "[data-testid='stHorizontalBlock']:has(.macro-panel) > [data-testid='stColumn'], "
             "[data-testid='stHorizontalBlock']:has([data-testid='stMetric']):not(:has([data-testid='stHorizontalBlock'])) > [data-testid='stColumn'] "
             "{ flex: 1 1 calc(50% - .5rem) !important; width: calc(50% - .5rem) !important; min-width: calc(50% - .5rem) !important; } "
+            ".st-key-precision_workspace_tabs [role='tabpanel'][id$='-tabpanel-0'] h3 { font-size: 1.2rem !important; line-height: 1.3 !important; padding: .3rem 0 !important; } "
             ".macro-panel { padding: 8px 10px !important; margin-bottom: 4px !important; font-size: .85em !important; } }</style>", unsafe_allow_html=True)
-st.title(f"🚀 REALTIME DIGITAL DASHBOARD v13.1 ({app_mode_label})")
+def precision_entry_selected():
+    return st.session_state.get("_pending_main_page_nav", st.session_state.get("main_page_nav")) == "precision"
+
+
+if not precision_entry_selected():
+    st.title(f"🚀 REALTIME DIGITAL DASHBOARD v13.1 ({app_mode_label})")
 
 
 # ════════════════════════════════════════════════════════════════════════════
@@ -16291,7 +16297,8 @@ def render_macro_entry_header(macro_res, final_macro_risk, macro_penalty, macro_
     globals()["_APP_MACRO_STATUS"] = _macro_status
     log_macro_status_transition(_macro_status)
     _penalty_text = f"-{macro_penalty}" if finite_num(macro_penalty) else "미확인"
-    st.caption(f"모드: {app_mode_label} | 매크로 지수: {macro_caption_text(final_macro_risk, _macro_status)} | 이벤트 지수: {macro_event_risk:.1f}pt | 매크로 패널티: {_penalty_text}")
+    header = st.sidebar if precision_entry_selected() else st
+    header.caption(f"모드: {app_mode_label} | 매크로 지수: {macro_caption_text(final_macro_risk, _macro_status)} | 이벤트 지수: {macro_event_risk:.1f}pt | 매크로 패널티: {_penalty_text}")
     if _macro_status["macro_data_status"] != COMPLETE:
         st.warning(f"{macro_caption_text(final_macro_risk, _macro_status)} · 판정은 매크로 영향을 빼고 계산하고, 실행은 데이터확인으로 둡니다. "
                    f"마지막 정상 수집: {_macro_status['last_complete_macro_at']}")
@@ -16303,8 +16310,8 @@ def render_macro_entry_panel(macro_res):
         _panel_names = ["10Y 금리", "유가", "환율", "VIX", "MOVE"]
         _panel_names += [n for n in macro_res if n not in _panel_names]
         macro_container = st
-        if st.session_state.get("_pending_main_page_nav", st.session_state.get("main_page_nav")) == "precision":
-            macro_container = st.expander("공통 시장 지표 · 금리·환율·변동성")
+        if precision_entry_selected():
+            macro_container = st.sidebar.expander("공통 시장 지표 · 금리·환율·변동성")
         m_cols = macro_container.columns(len(_panel_names))
         for i, n in enumerate(_panel_names):
             info = macro_res.get(n)
@@ -34774,6 +34781,8 @@ if main_page == "precision":
 
             with diagnostics_tab.expander("데이터 근거·고급 진단"):
                 render_signal_basis(st, precision_signal_basis)
+                quote_source = (c.get("execution_workflow") or {}).get("현재가출처")
+                st.caption(f"관측 시세 출처 · {quote_source or '미확인'}")
             precision_workflow_display = build_execution_workflow_display_df(c.get("execution_workflow"))
             with diagnostics_tab.expander("기존 종합후보·원천근거"):
                 st.dataframe(
