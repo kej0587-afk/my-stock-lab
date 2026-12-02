@@ -2,7 +2,7 @@
 
 Display only. Nothing here feeds scores, decisions, gates or amounts.
 
-Source: Yahoo Finance chart API through yfinance (regular session only, ``prepost=False``).
+Source: Yahoo Finance chart API through yfinance; optional US pre/post minute bars.
 Yahoo has no 120-minute bar, so 120분 pairs consecutive 60-minute bars of the same session
 (the session's last bar may be shorter, e.g. US 15:30-16:00, KR 15:00-15:30).
 The last bar during a session is the provider's in-progress bar: its price and volume change
@@ -75,7 +75,7 @@ def _clean(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def fetch_yahoo(ticker: str, interval: str, period: str) -> pd.DataFrame:
+def fetch_yahoo(ticker: str, interval: str, period: str, include_extended=False) -> pd.DataFrame:
     """One Yahoo request. Waits at most 5 s for the shared Yahoo lock so a running
     Today scan cannot freeze the chart; the wait is recorded in ``attrs``."""
     import yfinance as yf
@@ -86,12 +86,14 @@ def fetch_yahoo(ticker: str, interval: str, period: str) -> pd.DataFrame:
     waited = time.perf_counter() - started
     try:
         frame = yf.Ticker(ticker, **yahoo_session_kwargs()).history(
-            period=period, interval=interval, auto_adjust=True, prepost=False, actions=False, timeout=8)
+            period=period, interval=interval, auto_adjust=True,
+            prepost=bool(include_extended and market_of(ticker) == "US" and interval.endswith("m")), actions=False, timeout=8)
     finally:
         if locked:
             YAHOO_HISTORY_LOCK.release()
     out = _clean(frame)
-    out.attrs.update(lock_wait=waited, fetch_seconds=time.perf_counter() - started)
+    out.attrs.update(lock_wait=waited, fetch_seconds=time.perf_counter() - started,
+                     retrieved_at=pd.Timestamp.now(tz="UTC").isoformat())
     return out
 
 
@@ -104,10 +106,12 @@ def merge_tail(history: pd.DataFrame, tail: pd.DataFrame) -> pd.DataFrame:
     if history.index.tz is not None and tail.index.tz is not None:
         tail = tail.tz_convert(history.index.tz)
     merged = pd.concat([history.loc[~history.index.isin(tail.index)], tail]).sort_index()
-    return merged[~merged.index.duplicated(keep="last")]
+    merged = merged[~merged.index.duplicated(keep="last")]
+    merged.attrs.update(tail.attrs)
+    return merged
 
 
-def pair_sixty_minute_bars(frame: pd.DataFrame, market="US", *, schedule=None) -> pd.DataFrame:
+def pair_sixty_minute_bars(frame: pd.DataFrame, market="US", *, schedule=None, include_extended=False) -> pd.DataFrame:
     """Anchor to exchange open, not row number; preserve short and incomplete buckets."""
     if frame is None or frame.empty:
         return frame
@@ -124,6 +128,16 @@ def pair_sixty_minute_bars(frame: pd.DataFrame, market="US", *, schedule=None) -
     start = pd.DatetimeIndex(opens.to_numpy())
     end = pd.DatetimeIndex(closes.to_numpy())
     utc = local.tz_convert("UTC")
+    if include_extended and market == "US":
+        # Bucket separately before/open/after; never pair across a session boundary.
+        from stock_lab_core.report_session import us_extended_session
+        starts, ends = list(start), list(end)
+        for i, stamp in enumerate(utc):
+            if pd.notna(start[i]) and not start[i] <= stamp < end[i]:
+                window = us_extended_session(stamp)
+                if window and window["label"] in {"프리마켓", "애프터마켓"}:
+                    starts[i], ends[i] = pd.Timestamp(window["start"]), pd.Timestamp(window["end"])
+        start, end = pd.to_datetime(starts, utc=True), pd.to_datetime(ends, utc=True)
     valid = start.notna() & (utc >= start) & (utc < end)
     source = frame.loc[valid].copy()
     if source.empty:
@@ -247,6 +261,8 @@ def last_bar_state(frame: pd.DataFrame, label: str, now: pd.Timestamp, session: 
     # During a session Yahoo's newest bar is its in-progress bar, even when the feed is delayed
     # (KR: about 20 minutes behind, volume often 0 until the provider closes it).
     provisional = intraday and start.date() == local_today
+    if provisional and session.get("open") is not None and minutes is not None:
+        provisional = start >= session["open"]
     lag = None if minutes is None or not intraday else (clock - start).total_seconds() / 60.0
     volume = row.get("Volume")
     return {"available": True, "start": start, "close": float(row["Close"]),
@@ -254,8 +270,27 @@ def last_bar_state(frame: pd.DataFrame, label: str, now: pd.Timestamp, session: 
             "provisional": provisional, "lag_minutes": lag, "intraday": intraday}
 
 
-def build_frame(history: pd.DataFrame, tail: pd.DataFrame | None, label: str, market="US") -> pd.DataFrame:
+def build_frame(history: pd.DataFrame, tail: pd.DataFrame | None, label: str, market="US", *, include_extended=False) -> pd.DataFrame:
     frame = merge_tail(history, tail)
     if SPEC[label].get("pair"):
-        frame = pair_sixty_minute_bars(frame, market)
+        frame = pair_sixty_minute_bars(frame, market, include_extended=include_extended)
     return frame
+
+
+def refresh_display_daily(history, tail):
+    """Display copy only; refuse to splice adjusted and unadjusted daily bases."""
+    if tail is None or tail.empty:
+        return history, "일봉 갱신 미수신 · 마지막 자료 유지"
+    tail = tail.copy()
+    if history.index.tz is None:
+        tail.index = tail.index.tz_localize(None).normalize()
+    elif tail.index.tz is not None:
+        tail = tail.tz_convert(history.index.tz)
+    shared = history.index.intersection(tail.index)
+    shared = shared[shared < tail.index[-1]]
+    if not len(shared):
+        return history, "일봉 가격 기준 대조 부족 · 기존 자료 유지"
+    old, new = float(history.loc[shared[-1], "Close"]), float(tail.loc[shared[-1], "Close"])
+    if not math.isclose(old, new, rel_tol=1e-4):
+        return history, "일봉 조정가격 기준 차이 · 기존 자료 유지"
+    return merge_tail(history, tail), "표시용 당일 일봉 갱신 · 판정 원자료 유지"

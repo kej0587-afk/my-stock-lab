@@ -1,7 +1,7 @@
 """Streamlit quick chart (분봉·일봉 + 이동평균선) shown first in 정밀관측소.
 
 Runs as a fragment: changing the interval or moving averages reruns only this chart, not the
-whole 정밀관측소 analysis. During a regular session the fragment refreshes every 30 s so the
+whole 정밀관측소 analysis. During regular/US pre/post sessions the fragment refreshes every 30 s so the
 in-progress last bar's price and volume update. Display only; never feeds decisions.
 """
 
@@ -27,13 +27,13 @@ MARKET_ZONE = {"KR": "Asia/Seoul", "US": "America/New_York"}
 
 
 @cache_result(ttl=900, failure_ttl=15, is_success=lambda frame: not frame.empty, trace_name="quick_chart_history")
-def load_history(ticker, yahoo_interval, period):
-    return ic.fetch_yahoo(ticker, yahoo_interval, period)
+def load_history(ticker, yahoo_interval, period, include_extended=False):
+    return ic.fetch_yahoo(ticker, yahoo_interval, period, include_extended)
 
 
 @cache_result(ttl=20, failure_ttl=10, is_success=lambda frame: not frame.empty, trace_name="quick_chart_tail")
-def load_tail(ticker, yahoo_interval, period):
-    return ic.fetch_yahoo(ticker, yahoo_interval, period)
+def load_tail(ticker, yahoo_interval, period, include_extended=False):
+    return ic.fetch_yahoo(ticker, yahoo_interval, period, include_extended)
 
 
 def _session(market, now):
@@ -47,6 +47,17 @@ def _session(market, now):
 def _labels(index, label, market):
     local = index.tz_convert(MARKET_ZONE[market]) if index.tz is not None else index
     return [t.strftime("%Y-%m-%d") if ic.SPEC[label]["minutes"] is None else t.strftime("%Y-%m-%d %H:%M") for t in local]
+
+
+def chart_session(market, now, include_extended=False):
+    session = _session(market, now)
+    if market == "US" and include_extended and session.get("phase") != "intraday":
+        from stock_lab_core.report_session import us_extended_session
+        window = us_extended_session(now)
+        if window and window["label"] in {"프리마켓", "애프터마켓"}:
+            return dict(session, phase="intraday", label=window["label"],
+                        open=pd.Timestamp(window["start"]), close=pd.Timestamp(window["end"]))
+    return session
 
 
 def build_figure(frame, label, market, ma_lines, overlay_lines, *, provisional=False):
@@ -105,7 +116,7 @@ def _shortage_text(status, label, overlay=False):
 def market_support_rows():
     """Per-market facts this app can state. Measured delay is shown separately per ticker."""
     return [
-        {"시장": "미국", "공급처": "Yahoo Finance 차트 (정규장만)", "장중 마지막 봉": "진행 중 봉 30초마다 다시 조회",
+        {"시장": "미국", "공급처": "Yahoo Finance 차트 (정규장·프리·애프터 분봉)", "장중 마지막 봉": "진행 중 봉 30초마다 다시 조회 · 야간 데이 봉 미지원",
          "지연": "종목별 측정값 표시 (아래 '마지막 봉')", "조회 가능 과거": "1분 8거래일 · 5·30분 60일 · 60·120분 730일 · 일봉 전체"},
         {"시장": "한국", "공급처": "Yahoo Finance 차트 (.KS/.KQ, 정규장만)", "장중 마지막 봉": "진행 중 봉 30초마다 다시 조회",
          "지연": "종목별 측정값 표시 · 2026-11-27 13:26 KST 삼성전자 1분봉 측정 약 20분 지연",
@@ -156,17 +167,21 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
     prefs = cp.load_into_state(st.session_state, store)
     market = ic.market_of(ticker)
     now_fn = now_fn or (lambda: pd.Timestamp(datetime.now(timezone.utc)))
-    live_session = _session(market, now_fn()).get("phase") == "intraday"
     prefix = f"{key}_{ticker}"
 
     def body():
         started = time.perf_counter()
         now = now_fn()
-        session = _session(market, now)
         current = dict(st.session_state.get(cp.STATE_KEY) or prefs)
+        if market == "US" and st.button("프리·애프터 5분봉 보기", key=f"{prefix}_extended_shortcut"):
+            st.session_state[f"{prefix}_interval"] = "5분"
         label = st.segmented_control("봉 간격", list(ic.INTERVALS), key=f"{prefix}_interval",
                                      default=current["interval"]) or current["interval"]
         spec = ic.SPEC[label]
+        extended = market == "US" and spec["minutes"] is not None
+        session = chart_session(market, now, extended)
+        if market == "US":
+            st.caption("미국 분봉: 정규장·프리·애프터 포함. 일·주·월봉은 정규장 기준이며 시간외 봉은 위 5분봉에서 확인합니다.")
         from contextlib import nullcontext
         settings = st.expander("이동평균·자동 갱신 설정") if compact_controls else nullcontext()
         with settings:
@@ -177,8 +192,8 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             if rejected:
                 c1.caption("무시한 입력: " + ", ".join(rejected))
             periods = periods or list(cp.DEFAULTS["periods"])
-            live_on = c2.toggle("장중 자동 갱신", value=True, key=f"{prefix}_live",
-                                help=f"정규장 중 {LIVE_REFRESH_SECONDS}초마다 진행 중인 마지막 봉을 다시 조회합니다.")
+            live_on = c2.toggle("거래시간 자동 갱신", value=True, key=f"{prefix}_live",
+                                help=f"정규장·미국 프리/애프터 중 {LIVE_REFRESH_SECONDS}초마다 마지막 봉을 다시 조회합니다. 공급처 지연 가능.")
             enabled_default = [p for p in current["enabled"] if p in periods]
             enabled = st.pills("표시할 이동평균선", periods, selection_mode="multi", default=enabled_default,
                                format_func=lambda p: f"{p}", key=f"{prefix}_on_{'-'.join(map(str, periods))}") or []
@@ -193,11 +208,24 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         fetch_started = time.perf_counter()
         supplied = (timeframe_frames or {}).get(label)
         try:
-            history = supplied if supplied is not None else load_history(ticker, spec["yahoo"], spec["period"])
+            history = supplied if supplied is not None else load_history(ticker, spec["yahoo"], spec["period"], extended)
             tail = None
-            if supplied is None and session.get("phase") == "intraday" and live_on and not history.empty:
-                tail = load_tail(ticker, spec["yahoo"], spec["tail"])
-            frame = ic.build_frame(history, tail, label, market)
+            note = ""
+            if session.get("phase") == "intraday" and live_on and (supplied is None or label == "일봉"):
+                tail = load_tail(ticker, spec["yahoo"], spec["tail"], extended)
+            if supplied is not None and label == "일봉" and tail is not None:
+                history, note = ic.refresh_display_daily(history, tail)
+                tail = None
+            saved_key = f"{prefix}_{label}_last_bars"
+            # Retain newer successful bars when the latest provider request is empty.
+            previous = st.session_state.get(saved_key)
+            if supplied is None and previous is not None:
+                history = ic.merge_tail(history, previous)
+            if tail is not None and tail.empty:
+                note = "최신 봉 미수신 · 마지막 수신 자료 유지"
+            merged = ic.merge_tail(history, tail)
+            st.session_state[saved_key] = merged.copy()
+            frame = ic.build_frame(merged, None, label, market, include_extended=extended)
         except Exception as exc:
             st.warning(f"{ticker} {label} 차트 미연결 · {type(exc).__name__}: {exc}")
             return
@@ -222,6 +250,12 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             ma_lines, ma_status = ic.moving_averages(frame, enabled)
             overlay_lines, overlay_status = ic.daily_overlay(daily, frame, enabled) if daily is not None else ({}, {})
         state = ic.last_bar_state(frame, label, now, session)
+        if note:
+            st.caption(note)
+        if extended and session.get("label") in {"프리마켓", "애프터마켓"}:
+            active = frame.loc[frame.index >= session["open"], "Volume"]
+            if not active.empty and not (active > 0).any():
+                st.info("현재 시간외 봉은 수신됐지만 거래량은 공급처가 0/누락으로 반환했습니다. 거래량 미제공이며 추정해 채우지 않습니다.")
         build_started = time.perf_counter()
         if analysis_renderer is not None:
             st.caption(f"{ticker} · {label} 가격·거래량·패턴·추세선·채널·매물대·SMC · "
@@ -247,8 +281,18 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         parts = [f"마지막 봉 {bar_time} {tz_name if label != '일봉' else ''} · 가격 {price} · 거래량 {volume} · {status}"]
         if state["lag_minutes"] is not None:
             parts.append(f"조회 시각 대비 봉 시작 {state['lag_minutes']:.0f}분 전")
-        if not session.get("phase") == "intraday":
-            parts.append("정규장 시간 아님: 자동 갱신 없음")
+        fetched_at = merged.attrs.get("retrieved_at")
+        if fetched_at:
+            parts.append(f"공급처 조회 {pd.Timestamp(fetched_at).tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST")
+        parts.append(f"화면 확인 {pd.Timestamp.now(tz='Asia/Seoul'):%m/%d %H:%M:%S} KST")
+        if session.get("phase") == "intraday":
+            parts.append(f"{session.get('label', '정규장')} · 30초 자동 재조회" if live_on else "자동 갱신 꺼짐")
+            if state["lag_minutes"] is not None and state["lag_minutes"] > (spec["minutes"] or 0) + 5:
+                parts.append("최근 구간 봉 미수신/지연 · 새 체결 여부 미확인")
+        else:
+            parts.append("지원 거래시간 밖 · 마지막 수신 봉")
+        if extended:
+            parts.append("시간외 거래량 0은 공급처 0이며 거래 없음 확정 아님")
         st.caption(" · ".join(p.strip() for p in parts))
         diagnostics = st.expander("봉 범위·이동평균 근거") if compact_controls else nullcontext()
         with diagnostics:
@@ -256,11 +300,11 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             shown = min(len(frame), DISPLAY_BARS)
             ma_scope = (f"장기 일봉 {len(daily_long):,}거래일로 먼저 계산" if basis_notes else "받은 전체로 계산")
             st.caption(f"받은 범위 {first.strftime('%Y-%m-%d')}부터 {len(frame):,}봉 (화면 최근 {shown:,}봉, 이동평균은 {ma_scope}) · 요청 한도 {ic.REQUEST_LIMIT_TEXT[label]} · "
-                       f"공급처 {'기존 분석 원자료' if supplied is not None else 'Yahoo Finance(정규장)'}")
+                       f"공급처 {'기존 분석 원자료·표시용 일봉 갱신' if supplied is not None else 'Yahoo Finance(정규장·시간외)' if extended else 'Yahoo Finance(정규장)'}")
             aggregation = frame.attrs.get("aggregation")
             if aggregation:
                 st.caption(f"120분 진단 · 받은 60분봉 {aggregation['received_60']:,} · 생성 120분봉 {len(frame):,} · "
-                           f"화면 캔들 {shown:,} · 개장 기준 묶음 · 정규장 밖 제외 {aggregation['excluded']} · "
+                           f"화면 캔들 {shown:,} · 세션 시작 기준 묶음 · 지원 세션 밖 제외 {aggregation['excluded']} · "
                            f"원봉 일부 미수집/진행 중 구간 {aggregation['incomplete']} · 마감 짧은 구간 보존")
             notes = _shortage_text(ma_status, label) + _shortage_text(overlay_status, label, overlay=True)
             if basis_notes:
@@ -284,8 +328,8 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             st.caption("30초는 화면 재조회 주기입니다. 봉 시작 이후 경과시간은 체결 시세 지연이 아닙니다. "
                        "공급처 실제 체결 지연은 별도 타임스탬프가 없어 미확인입니다. 한국 실시간(네이버 등) 연결은 아직 없습니다.")
 
-    run_every = LIVE_REFRESH_SECONDS if live_session else None
-    st.fragment(run_every=run_every)(body)()
+    # Keep the timer across open/close transitions; fetch a live tail only in a supported session.
+    st.fragment(run_every=LIVE_REFRESH_SECONDS)(body)()
 
 
 # Backwards compatibility for non-observatory callers; no second chart in the app.

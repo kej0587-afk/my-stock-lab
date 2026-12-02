@@ -133,3 +133,58 @@ def test_supabase_store_filters_owner():
     other = cp.SupabaseChartPreferenceStore(Client([{"owner_email": "x@y.z", "prefs": {}}]), owner_scope="a@b.c")
     with pytest.raises(ReportHistoryStoreError):
         other.load()
+
+
+@pytest.mark.parametrize("at,expected", [
+    ("2026-12-02 12:00Z", "프리마켓"), ("2026-12-02 22:00Z", "애프터마켓"),
+    ("2026-11-27 19:00Z", "애프터마켓"), ("2026-12-02 15:00Z", None),
+])
+def test_extended_chart_session(at,expected):
+    from stock_lab_core.intraday_chart_view import chart_session
+    session=chart_session("US",pd.Timestamp(at),True)
+    assert session["phase"]=="intraday"
+    if expected: assert session["label"]==expected
+
+
+@pytest.mark.parametrize("at", ["2026-11-26 12:00Z","2026-11-27 23:00Z","2026-12-02 02:00Z"])
+def test_chart_does_not_claim_holiday_or_unsupported_overnight(at):
+    from stock_lab_core.intraday_chart_view import chart_session
+    assert chart_session("US",pd.Timestamp(at),True)["phase"]!="intraday"
+
+
+def test_120_extended_bars_never_mix_pre_regular_post():
+    frame=_bars(["2026-11-27 08:00","2026-11-27 09:00","2026-11-27 09:30",
+                 "2026-11-27 10:30","2026-11-27 12:30","2026-11-27 13:00","2026-11-27 14:00"])
+    before=frame.copy(deep=True)
+    out=ic.build_frame(frame,None,"120분","US",include_extended=True)
+    assert list(out.index.strftime("%H:%M"))==["08:00","09:30","11:30","13:00"]
+    assert list(out.Volume)==[300,700,500,1300]
+    pd.testing.assert_frame_equal(frame,before)
+    assert len(ic.build_frame(frame,None,"120분","US"))==2
+
+
+def test_display_daily_refresh_preserves_original_and_rejects_price_basis_mismatch():
+    history=_bars(["2026-11-30","2026-12-01"])
+    tail=_bars(["2026-11-30","2026-12-01","2026-12-02"])
+    before=history.copy(deep=True)
+    result,note=ic.refresh_display_daily(history,tail)
+    assert len(result)==3 and "판정 원자료 유지" in note
+    pd.testing.assert_frame_equal(history,before)
+    tail.loc[tail.index[1],"Close"]=1
+    unchanged,note=ic.refresh_display_daily(history,tail)
+    pd.testing.assert_frame_equal(unchanged,history)
+    assert "기준 차이" in note
+    unchanged,note=ic.refresh_display_daily(history,pd.DataFrame())
+    pd.testing.assert_frame_equal(unchanged,history)
+
+
+def test_fetch_extended_flag_is_minute_us_only(monkeypatch):
+    import yfinance as yf
+    calls=[]
+    class Ticker:
+        def history(self,**kw): calls.append(kw); return _bars(["2026-12-02 08:00"])
+    monkeypatch.setattr(yf,"Ticker",lambda *a,**kw: Ticker())
+    for ticker,interval in [("OKTA","5m"),("OKTA","1d"),("005930.KS","5m")]:
+        ic.fetch_yahoo(ticker,interval,"1d",True)
+    assert [c["prepost"] for c in calls]==[True,False,False]
+    assert all(c["auto_adjust"] for c in calls)
