@@ -92,7 +92,9 @@ def load_kr() -> tuple[dict, dict, dict, dict]:
     frames, mkt_of, meta = {}, {}, {}
     for code, ent in man["naver"].items():
         p = d / "naver" / f"{code}.csv"
-        if "sha256_csv" not in ent or hashlib.sha256(p.read_bytes()).hexdigest() != ent["sha256_csv"]:
+        # Git may check out LF text as CRLF on Windows; price contents must still match.
+        if (not p.is_file() or "sha256_csv" not in ent
+                or (sha(p) != ent["sha256_csv"] and hashlib.sha256(p.read_bytes()).hexdigest() != ent["sha256_csv"])):
             meta[code] = dict(error="자료 없음 또는 해시 불일치")
             continue
         f = pd.read_csv(p, index_col="Date", parse_dates=True).astype(float)

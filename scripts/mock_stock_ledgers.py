@@ -352,6 +352,8 @@ def run(market: str, offline: bool, now=None, out: Path | None = None, fetchers=
     out = out or cfg["out"]
     frames, mframes, mkt_of, earnings, meta = snapshot(market)
     frames = {s: f for s, f in frames.items() if len(f) >= 80}
+    if not frames:
+        raise SystemExit("미확인 · 유효한 종목 스냅숏 없음; 아무것도 쓰지 않음")
     failed, fetched_at = {}, None
     connected_until = LAST_SESSION_BEFORE if market == "kr" else None
     if not offline:
