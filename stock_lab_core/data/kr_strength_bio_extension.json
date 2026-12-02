@@ -1,0 +1,15 @@
+{
+  "effective_from": "2026-12-02",
+  "members": {
+    "068270.KS": {
+      "name": "셀트리온",
+      "source": "https://www.celltrion.com/en-us/company/celltrion/about",
+      "basis": "바이오시밀러 연구·생산"
+    },
+    "196170.KQ": {
+      "name": "알테오젠",
+      "source": "https://alteogen.com/en/sub/company/overview.php",
+      "basis": "바이오베터·바이오시밀러 플랫폼 연구"
+    }
+  }
+}

@@ -377,11 +377,14 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
     if market != "CRYPTO":
         view_type = st.radio("표시 대상", ("대표 종목", "섹터 ETF"), horizontal=True, key=f"{key}_scope")
         scope = "stocks" if view_type == "대표 종목" else "basket"
+    if frames is None and market in {"US", "CRYPTO"}:
+        from stock_lab_core.market_board_quotes import render_reference_quotes
+        render_reference_quotes(st, market, market_instruments(market, scope), key=f"{key}_{market}_{scope}")
     supplied = (load_market_frames(market) if scope == "basket" else load_market_frames(market, scope)) if frames is None else frames
     if not isinstance(supplied, Mapping):
         supplied = {}
     snapshot = build_market_snapshot(market, supplied, period, include_current=basis == "장중 포함", scope=scope)
-    st.caption(f"대표 지수·ETF 및 고정 대표 바스켓 · 배당 제외 · {basis} · 공급처 조회 최대 5분 캐시")
+    st.caption(f"대표 지수·ETF 및 고정 대표 바스켓 · 배당 제외 · {basis} 일봉 · 공급처 조회 최대 5분 캐시 · 시간외 체결가 미포함")
     local = _as_utc().tz_convert(_TIMEZONES[market])
     if basis == "장중 포함" and market != "CRYPTO" and local.weekday() < 5 and local.hour * 60 + local.minute >= (540 if market == "KR" else 570):
         old = snapshot["close_date"].fillna("").lt(local.date().isoformat()).sum()
@@ -397,11 +400,11 @@ def render_market_board(st, *, key="market_board", frames=None) -> str | None:
                 st.metric(row["name"], f"{row['close']:,.2f}" if pd.notna(row["close"]) else "미제공",
                           _pct(row["return_pct"]) if pd.notna(row["return_pct"]) else None,
                           help=f"{row['ticker']} · {row['status']} · 비교일 {row['base_date'] or '미제공'}")
-                st.caption(f"종가일 {row['close_date'] or '미제공'}")
+                st.caption(f"{'일봉 기준일' if basis == '장중 포함' else '종가일'} {row['close_date'] or '미제공'}")
     if market == "CRYPTO":
         st.caption(f"UTC 일봉 · {basis} · 1D 이전 일봉 대비 / 1W 7일 / 1M·3M 달력 기준")
     else:
-        timing = "15:45 KST" if market == "KR" else "16:15 ET (서머타임 자동 반영)"
+        timing = "거래소 달력상 마감 + 15분 (단축장·서머타임 반영)"
         st.caption(f"완료 판단 {timing} · 1D 이전 거래봉 대비 / 1W 7일 / 1M·3M 달력 기준 · 진행 중 일봉은 변동 가능")
     basket = snapshot.loc[snapshot["kind"] != "index"]
     namespace = f"{key}_{market}" + ("_stocks" if scope == "stocks" else "")

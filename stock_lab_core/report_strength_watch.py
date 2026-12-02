@@ -8,11 +8,19 @@ import pandas as pd
 from stock_lab_core.market_observation import _closes
 from stock_lab_core.report_eventstudy import _exchange_schedule
 from stock_lab_core.report_leadership import price_reading
+from stock_lab_core.report_build import register_loaded_source
+
+register_loaded_source(__name__, __file__)
 
 
-@lru_cache(maxsize=1)
-def sample():
-    return json.loads(Path(__file__).with_name("data").joinpath("kr_strength_sample_20261105.json").read_text(encoding="utf8"))
+@lru_cache(maxsize=32)
+def sample(day=None):
+    root = Path(__file__).with_name("data")
+    groups = json.loads(root.joinpath("kr_strength_sample_20261105.json").read_text(encoding="utf8"))
+    extra = json.loads(root.joinpath("kr_strength_bio_extension.json").read_text(encoding="utf8"))
+    if day is None or str(day) >= extra["effective_from"]:
+        groups["바이오·제약"]["members"].update({s:r["name"] for s,r in extra["members"].items()})
+    return groups
 
 
 def _series(frame, column, dates):
@@ -93,7 +101,7 @@ def strength_lines(context, now):
     except (TypeError, ValueError, ImportError, KeyError):
         return unavailable
     frames = {**frames, **(context.get("strength_frames") or {})}
-    groups = sample()
+    groups = sample(day)
     members = {s: member_reading(s,frames,dates) for s in {s for g in groups.values() for s in g["members"]}}
     ranked = []
     for theme, group in groups.items():
@@ -105,7 +113,14 @@ def strength_lines(context, now):
             continue
         ranked.append(((len(leaders)>=2,len(leaders),momentum or 0), theme, valid, names, leaders, momentum, trend))
     guard = (context.get("market_guard") or {}).get("action") or "미확인"
-    lines = [title, f"{day} 정규장 · 11/5 고정 표본 40종목·7개 그룹 중 이미 수신한 가격 사용 · 시장방어 {guard}"]
+    count = len({s for g in groups.values() for s in g["members"]})
+    extension = " · 12/2 바이오 2개 추가" if day >= "2026-12-02" else ""
+    lines = [title, f"{day} 정규장 · 11/5 표본 기반 {count}종목·7개 그룹{extension} · 이미 수신한 가격 사용 · 시장방어 {guard}"]
+    if extension:
+        bio = groups["바이오·제약"]["members"]
+        valid = sum(members[s][0] is not None for s in bio)
+        lines.append(f"바이오·제약 표본 {len(bio)}개 중 동일 거래일 가격 확인 {valid}개 · "
+                     "거래량 원자료가 없으면 거래량 동반은 미확인.")
     for _,theme,valid,names,leaders,momentum,trend in sorted(ranked,key=lambda row:row[0],reverse=True)[:5]:
         stocks = "·".join(names[s] for s in leaders[:3]) or "확인된 상승 회원 없음"
         proxy = f" · 대용 ETF 5일 RS {momentum:+.1%}" if momentum is not None else ""
