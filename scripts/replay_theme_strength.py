@@ -4,6 +4,25 @@ import math
 import pandas as pd
 
 
+def member_strength(frame):
+    """One stock on the supplied calendar. The forward outcome is never a feature."""
+    close = frame.close.where(frame.verified.eq(True) & frame.close.gt(0) & frame.volume.gt(0))
+    index = frame.index_close.where(frame.index_close.gt(0))
+    daily = close.pct_change(fill_method=None)
+    relative = daily - index.pct_change(fill_method=None)
+    strong = (daily.gt(0) & relative.gt(0)).astype("boolean").where(relative.notna())
+    volume = frame.volume.where(frame.volume.gt(0))
+    if "volume_verified" in frame:
+        volume = volume.where(frame.volume_verified.eq(True))
+    average = volume.shift(1).rolling(20).mean()
+    expansion = volume.gt(average).astype("boolean").where(average.notna() & volume.notna())
+    return pd.DataFrame({
+        "close": close, "index": index, "relative": relative, "strong": strong,
+        "volume_expansion": expansion,
+        "forward": (close.shift(-5) / close - index.shift(-5) / index) * 100,
+    })
+
+
 def evaluate_theme(members, observations, dates, *, start, end):
     """Each member frame uses the common trading calendar, preserving missing rows.
 
@@ -16,18 +35,12 @@ def evaluate_theme(members, observations, dates, *, start, end):
     returns, leaders, volume_expansion, forward = {}, {}, {}, {}
     for code in sorted(set(members)):
         frame = observations[code].reindex(dates)
-        close = frame.close.where(frame.verified.eq(True) & frame.close.gt(0) & frame.volume.gt(0))
-        index = frame.index_close.where(frame.index_close.gt(0))
-        daily = close.pct_change(fill_method=None)
-        relative = daily - index.pct_change(fill_method=None)
-        returns[code] = relative
-        leaders[code] = daily.gt(0) & relative.gt(0)
-        volume = frame.volume.where(frame.volume.gt(0))
-        if "volume_verified" in frame:
-            volume = volume.where(frame.volume_verified.eq(True))
-        average = volume.shift(1).rolling(20).mean()
-        volume_expansion[code] = volume.gt(average).where(average.notna() & volume.notna())
-        forward[code] = (close.shift(-5) / close - index.shift(-5) / index) * 100
+        member = member_strength(frame)
+        returns[code] = member["relative"]
+        leaders[code] = member["strong"]
+        volume_expansion[code] = member["volume_expansion"]
+        forward[code] = member["forward"]
+
 
     results = []
     for day in dates[(dates >= start) & (dates <= end)]:
