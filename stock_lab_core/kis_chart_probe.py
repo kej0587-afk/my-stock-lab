@@ -80,13 +80,17 @@ def probe(ticker, exchange, minutes=5):
 
 
 def render_probe(st, ticker, key):
+    import streamlit as streamlit
+
     with st.expander("한국투자 분봉 연결 확인 · 읽기 전용"):
         st.caption("현재 차트·투자판정에 합치지 않고 실제 봉·거래량·시각을 대조합니다. 거래량 집계 범위와 시세 지연은 확인 전입니다.")
         exchange = st.selectbox("한국투자 거래소", ("NAS", "NYS", "AMS"), key=key+"_kis_exchange")
         if st.button("한국투자 5분봉 확인", key=key+"_kis_probe"):
-            st.session_state[key+"_kis_result"] = probe(ticker, exchange)
-        result = st.session_state.get(key+"_kis_result")
+            streamlit.session_state[key+"_kis_result"] = probe(ticker, exchange)
+        result = streamlit.session_state.get(key+"_kis_result")
         if result:
             st.write({k:v for k,v in result.items() if k != "rows"})
             if result.get("rows"):
                 st.dataframe(pd.DataFrame(result["rows"]), hide_index=True, width="stretch")
+            st.download_button("한국투자 조회 결과 JSON", json.dumps(result, ensure_ascii=False, indent=2),
+                               file_name=f"kis_probe_{ticker}.json", mime="application/json", key=key+"_kis_download")

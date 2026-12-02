@@ -47,3 +47,21 @@ def test_single_bounded_request_no_secrets_in_result(monkeypatch):
     assert len(calls)==1 and calls[0][1]==8
     assert 'NREC=120' in calls[0][0].full_url and 'NMIN=5' in calls[0][0].full_url
     assert all(s not in json.dumps(result) for s in ['test-key','test-secret','test-token'])
+
+
+def test_container_render_and_manual_probe_only(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    import stock_lab_core.kis_chart_probe as module
+    calls = []
+    monkeypatch.setattr(module, 'probe', lambda ticker, exchange: calls.append((ticker, exchange)) or {'status':'received','rows':[]})
+    app = AppTest.from_string('''
+import streamlit as st
+from stock_lab_core.kis_chart_probe import render_probe
+render_probe(st.expander("설정"), "OKTA", "test")
+''').run()
+    assert not app.exception and calls == []
+    app.button[0].click().run()
+    assert not app.exception and calls == [('OKTA', 'NAS')]
+    app.run()
+    assert not app.exception and calls == [('OKTA', 'NAS')]
+    assert app.session_state['test_kis_result']['status'] == 'received'
