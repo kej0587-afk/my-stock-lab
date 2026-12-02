@@ -124,8 +124,10 @@ def tech_review_rows(decision, workflow, *, pattern_candidates=None, liquidity_p
             "leverage_rows": leverage_policy_rows(d, wf, lev) if is_leveraged else []}
 
 
-def render_tech_review_shadow(st, decision, workflow, **kwargs) -> dict:
+def render_tech_review_shadow(st, decision, workflow, *, display=True, **kwargs) -> dict:
     model = tech_review_rows(decision, workflow, **kwargs)
+    if not display:
+        return model
     review = model["review"]
     with st.expander(f"🔬 기술검토(v2, 표시 전용) · {review['verdict']} {review['label']}", expanded=False):
         st.caption(review["note"] + " · 관찰용 임계값(기존 값 재사용, 새 임계값 없음)")

@@ -165,10 +165,12 @@ def volume_review(frame, ticker=""):
     return rows, note + ". 거래량만으로 매집/매수 확정 불가. 종가 위치와 이후 봉을 함께 확인합니다."
 
 
-def render_chart_scorecard(st, frame, *, info=None, ticker="", is_etf=False, source="", benchmark=None):
+def render_chart_scorecard(st, frame, *, info=None, ticker="", is_etf=False, source="", benchmark=None, display=True):
     from stock_lab_core.scorecard_review import build_scorecard_review
     rows, factors = build_chart_scorecard(info, frame, is_etf=is_etf, benchmark=benchmark)
     review = build_scorecard_review(rows, factors, is_etf=is_etf)
+    if not display:
+        return {"rows": rows, "factors": factors, "review": review}
     st.markdown("#### 재무·모멘텀 성적표")
     display = pd.DataFrame(review["axes"])
     display["자료"] = display.apply(lambda row: f"{row['확인']}/{row['전체']} · {row['자료상태']}", axis=1)

@@ -6990,6 +6990,9 @@ def render_precision_candlestick_chart(
     provisional_override: bool | None = None,
     display_averages: tuple | None = None,
     render: bool = True,
+    observation_lines: dict | None = None,
+    plan_stop: float | None = None,
+    chart_details: bool = True,
 ):
     if df is None or df.empty:
         st.info("표시할 가격 데이터가 없습니다.")
@@ -7049,67 +7052,76 @@ def render_precision_candlestick_chart(
         legend["maxheight"] = 96
     fig.update_layout(legend=legend)
     fig.update_layout(uirevision=key)
+    if observation_lines or plan_stop:
+        from stock_lab_core.precision_overview import draw_observation_lines
+        draw_observation_lines(fig, observation_lines or {}, plan_stop)
     st.plotly_chart(fig, width='stretch', key=key)
-    if channel:
-        st.caption(precision_chart_view.channel_caption(channel))
-    from stock_lab_core.leveraged_product_view import channel_basis_note
-    leverage_basis_note = channel_basis_note(ticker)
-    if leverage_basis_note:
-        st.caption(leverage_basis_note)
-    if show_signals:
-        event_rows = chart_structure_rows(structure, chart_events, chart_context)
-        if timeframe == "intraday":
-            for row, event in zip(event_rows, chart_events[-6:][::-1]):
-                row["확인봉"] = pd.Timestamp(event["time"]).strftime("%Y-%m-%d %H:%M")
-        if event_rows:
-            st.markdown("##### 패턴 신호 · 현재 실행 제한")
-            st.dataframe(pd.DataFrame(event_rows), hide_index=True, width='stretch')
-        else:
-            st.caption("최근 80봉: 확인된 패턴 돌파·이탈 신호 없음" if not structure.get("issue") else "패턴 신호 계산 보류")
-        workflow = chart_context.get("execution_workflow") or {}
-        st.caption(f"현재 실행: {workflow.get('게이트상태', '미확인')} · {workflow.get('게이트근거', '실행 제한 확인 필요')}")
-    if not volume_signals.empty:
-        latest_volume = volume_signals.iloc[-1]
-        rvol_text = f"{latest_volume['rvol']:.2f}x" if pd.notna(latest_volume['rvol']) else "이력 부족"
-        st.caption(f"거래량 {latest_volume['signal']} · RVOL {rvol_text} · MA {'10' if timeframe == 'weekly' else '50'}봉 · 장중 봉은 미확정")
-    if timeframe != "intraday" and (pattern_candidates or trendline_guides or (show_smc and smc_features) or (show_liquidity and liquidity_profile and liquidity_profile.get("ok"))):
-        st.markdown(
-            build_chart_execution_guide(pattern_candidates, trendline_guides, smc_features, liquidity_profile, ticker, chart_latest_close(df)),
-            unsafe_allow_html=True,
-        )
-        check_rows = build_chart_execution_check_rows(
-            df,
-            pattern_candidates,
-            trendline_guides,
-            smc_features,
-            liquidity_profile,
-            ticker,
-            chart_context,
-        )
-        if check_rows:
-            st.markdown("##### 실행조건 체크표")
-            st.dataframe(
-                pd.DataFrame(check_rows),
-                width='stretch',
-                hide_index=True,
-                height=min(360, 52 + len(check_rows) * 36),
+    from contextlib import nullcontext
+    if not chart_details:
+        details = st.expander("차트 분석선·패턴 신호 상세", key=key + "_details", on_change="rerun")
+        if not details.open:
+            return snapshot
+    with details if not chart_details else nullcontext():
+        if channel:
+            st.caption(precision_chart_view.channel_caption(channel))
+        from stock_lab_core.leveraged_product_view import channel_basis_note
+        leverage_basis_note = channel_basis_note(ticker)
+        if leverage_basis_note:
+            st.caption(leverage_basis_note)
+        if show_signals:
+            event_rows = chart_structure_rows(structure, chart_events, chart_context)
+            if timeframe == "intraday":
+                for row, event in zip(event_rows, chart_events[-6:][::-1]):
+                    row["확인봉"] = pd.Timestamp(event["time"]).strftime("%Y-%m-%d %H:%M")
+            if event_rows:
+                st.markdown("##### 패턴 신호 · 현재 실행 제한")
+                st.dataframe(pd.DataFrame(event_rows), hide_index=True, width='stretch')
+            else:
+                st.caption("최근 80봉: 확인된 패턴 돌파·이탈 신호 없음" if not structure.get("issue") else "패턴 신호 계산 보류")
+            workflow = chart_context.get("execution_workflow") or {}
+            st.caption(f"현재 실행: {workflow.get('게이트상태', '미확인')} · {workflow.get('게이트근거', '실행 제한 확인 필요')}")
+        if not volume_signals.empty:
+            latest_volume = volume_signals.iloc[-1]
+            rvol_text = f"{latest_volume['rvol']:.2f}x" if pd.notna(latest_volume['rvol']) else "이력 부족"
+            st.caption(f"거래량 {latest_volume['signal']} · RVOL {rvol_text} · MA {'10' if timeframe == 'weekly' else '50'}봉 · 장중 봉은 미확정")
+        if timeframe != "intraday" and (pattern_candidates or trendline_guides or (show_smc and smc_features) or (show_liquidity and liquidity_profile and liquidity_profile.get("ok"))):
+            st.markdown(
+                build_chart_execution_guide(pattern_candidates, trendline_guides, smc_features, liquidity_profile, ticker, chart_latest_close(df)),
+                unsafe_allow_html=True,
             )
-    if show_liquidity and liquidity_profile and liquidity_profile.get("ok"):
-        note = build_liquidity_thermal_note(liquidity_profile, ticker)
-        if note:
-            st.caption(
-                f"{note['title']}: "
-                f"{note['body'].replace(chr(10), ' · ')}"
+            check_rows = build_chart_execution_check_rows(
+                df,
+                pattern_candidates,
+                trendline_guides,
+                smc_features,
+                liquidity_profile,
+                ticker,
+                chart_context,
             )
-    if pattern_candidates:
-        st.caption(_chart_pattern_caption(pattern_candidates))
-    trend_caption = _trendline_guides_caption(trendline_guides)
-    if trend_caption:
-        st.caption(trend_caption)
-    if show_smc and smc_features:
-        caption = build_smc_overlay_caption(smc_features, ticker)
-        if caption:
-            st.caption(caption)
+            if check_rows:
+                st.markdown("##### 실행조건 체크표")
+                st.dataframe(
+                    pd.DataFrame(check_rows),
+                    width='stretch',
+                    hide_index=True,
+                    height=min(360, 52 + len(check_rows) * 36),
+                )
+        if show_liquidity and liquidity_profile and liquidity_profile.get("ok"):
+            note = build_liquidity_thermal_note(liquidity_profile, ticker)
+            if note:
+                st.caption(
+                    f"{note['title']}: "
+                    f"{note['body'].replace(chr(10), ' · ')}"
+                )
+        if pattern_candidates:
+            st.caption(_chart_pattern_caption(pattern_candidates))
+        trend_caption = _trendline_guides_caption(trendline_guides)
+        if trend_caption:
+            st.caption(trend_caption)
+        if show_smc and smc_features:
+            caption = build_smc_overlay_caption(smc_features, ticker)
+            if caption:
+                st.caption(caption)
     return snapshot
 
 
@@ -14805,7 +14817,7 @@ def get_market_status_label(ticker=""):
     return display_market_status(get_kst_now(), market=market)
 
 
-def render_data_basis_caption(area, ticker="", include_news=False, include_fin=False):
+def render_data_basis_caption(area, ticker="", include_news=False, include_fin=False, *, target=None):
     from stock_lab_core.prices import _LATEST_PRICE_CACHE_TTL_SECONDS
     parts = [
         f"{area} 화면 조회시각: {format_kst_now()}",
@@ -14818,7 +14830,7 @@ def render_data_basis_caption(area, ticker="", include_news=False, include_fin=F
         parts.append("리포트/목표가 TTL 6시간")
     if include_fin:
         parts.append("재무 원자료 캐시 6시간 · 저장 점수는 자동 재계산 시 갱신")
-    st.caption(" | ".join(parts))
+    (target if target is not None else st).caption(" | ".join(parts))
 
 
 def render_refresh_control_panel():
@@ -19443,7 +19455,7 @@ def build_valuation_fields_from_fin_meta(fin_meta):
     return data
 
 
-def render_precision_scorecard(frame, ticker, fin_meta, is_etf):
+def render_precision_scorecard(frame, ticker, fin_meta, is_etf, *, display=True):
     from stock_lab_core.chart_scorecard import render_chart_scorecard
     fin_meta = fin_meta if isinstance(fin_meta, dict) else {}
     fallback = build_valuation_fields_from_fin_meta(fin_meta)
@@ -19482,8 +19494,10 @@ def render_precision_scorecard(frame, ticker, fin_meta, is_etf):
     kwargs = dict(ticker=ticker, info=data, is_etf=is_etf, source=source)
     if "benchmark" in inspect.signature(render_chart_scorecard).parameters:
         kwargs["benchmark"] = benchmark_frame
+    if not display and "display" in inspect.signature(render_chart_scorecard).parameters:
+        kwargs["display"] = False
     scorecard = render_chart_scorecard(st, score_frame, **kwargs)
-    if not is_etf:
+    if display and not is_etf:
         st.caption(f"저장 점수 근거: {fin_meta.get('source') or '출처 미저장'} · {financial_basis(fin_meta)['재무자료기간']}")
         st.caption(
             f"성적표 외부 필드: {external_source} · 조회 시각 {snapshot.get('fetched_at') or '미제공'} · "
@@ -34249,16 +34263,22 @@ if main_page == "precision":
     # 여기서 최종 표시명을 한 번 더 통일한다. 예: RAM이 Aries I로 저장된 경우.
     name = sanitize_asset_name(name, tkr)
 
+    overview_tab, management_tab, analysis_tab, diagnostics_tab = st.tabs(
+        ["종합 판단", "매수·보유 관리", "심층 분석", "상세 근거·진단"],
+        key="precision_workspace_tabs", on_change="rerun",
+    )
+    from stock_lab_core.precision_overview import overview_values, render_overview, render_paths, render_ratio_basis, scenario_levels
     from stock_lab_core import precision_review_export as _precision_review_export
     _precision_review_download_type = getattr(_precision_review_export, "PrecisionReviewDownload", None)
     if callable(_precision_review_download_type):
-        precision_review_download = _precision_review_download_type(
-            st, selected_ticker=tkr, owner=PUBLIC_DEMO_EMAIL if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
-            context={
-                "name": name, "is_etf": is_etf, "asset_class": a_class, "app_mode": app_mode,
-                "has_position": has_p, "my_price": my_p, "usdkrw": usdkrw,
-            },
-        )
+        with diagnostics_tab:
+            precision_review_download = _precision_review_download_type(
+                st, selected_ticker=tkr, owner=PUBLIC_DEMO_EMAIL if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
+                context={
+                    "name": name, "is_etf": is_etf, "asset_class": a_class, "app_mode": app_mode,
+                    "has_position": has_p, "my_price": my_p, "usdkrw": usdkrw,
+                },
+            )
     else:
         # A running Cloud process may still hold the pre-checkpoint module.
         class _PrecisionReviewDownloadCompat:
@@ -34268,16 +34288,17 @@ if main_page == "precision":
 
         precision_review_download = _PrecisionReviewDownloadCompat()
 
-    render_data_basis_caption("정밀관측소", tkr, include_news=True, include_fin=True)
-    precision_execution_slot = st.empty()
-    precision_facts_slot = st.empty()
-    render_etf_parent_return(tkr)
+    render_data_basis_caption("정밀관측소", tkr, include_news=True, include_fin=True, target=diagnostics_tab)
+    overview_header = overview_tab.empty()
+    management_header = management_tab.empty()
+    with analysis_tab:
+        render_etf_parent_return(tkr)
 
     f_labels = get_fin_label_map()
     fin_key = normalize_ticker(tkr)
 
     auto_fin_exempt = is_fin_score_exempt_asset(tkr, is_etf, a_class, name)
-    fin_exempt_selected = st.checkbox(
+    fin_exempt_selected = analysis_tab.checkbox(
         "ETF/ETN/레버리지 상품: 재무점수 해당없음",
         value=auto_fin_exempt,
         disabled=is_known_etf_ticker(tkr),
@@ -34316,176 +34337,178 @@ if main_page == "precision":
         
     st.session_state.fin_score_map[fin_key] = fin_score
 
-    st.markdown(f"<div class='info-panel'><b>재무 점수</b><br>{f_labels[fin_score]}</div>", unsafe_allow_html=True)
-    st.dataframe(pd.DataFrame([financial_basis(fin_meta, is_etf=is_etf)]), width='stretch', hide_index=True)
-    if not is_etf:
-        st.caption("저장된 재무점수와 최신 뉴스·목표가는 기준 시점이 다를 수 있습니다. 실적 발표 후 자동 재무점수를 다시 계산해야 저장 점수에 반영됩니다. 목표가는 분기 실적 예상치가 아닙니다.")
-
-    with st.expander("재무점수 계산 근거"):
-        notes, metrics, weighted = get_fin_meta_parts(fin_meta)
-
+    with analysis_tab:
+        st.markdown(f"<div class='info-panel'><b>재무 점수</b><br>{f_labels[fin_score]}</div>", unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame([financial_basis(fin_meta, is_etf=is_etf)]), width='stretch', hide_index=True)
         if not is_etf:
-            st.dataframe(pd.DataFrame([stored_financial_diagnostic(fin_meta)]), width='stretch', hide_index=True)
-            if st.button("최신 재무 원자료 확인 (점수 유지)", key=f"inspect_fin_{fin_key}",
-                         help="선택 종목의 공급처 캐시를 새로 조회해 저장 재무와 비교합니다. 점수·판정·계좌에는 저장하지 않습니다."):
-                with st.spinner("공급처 재무 원자료 확인 중..."):
-                    st.session_state[f"financial_review_{fin_key}"] = inspect_financial_inputs(tkr, fin_meta)
-            financial_review = st.session_state.get(f"financial_review_{fin_key}")
-            if financial_review:
-                st.dataframe(pd.DataFrame([{"항목": k, "내용": v} for k, v in financial_review.items() if k not in {"원자료", "기업코드 조회 진단"}]), width='stretch', hide_index=True)
-                if financial_review.get("기업코드 조회 진단"):
-                    with st.expander("DART 연결 진단"):
-                        st.json(json.loads(financial_review["기업코드 조회 진단"]))
-                if financial_review["원자료"]:
-                    st.dataframe(pd.DataFrame(financial_review["원자료"]), width='stretch', hide_index=True)
-                st.caption("조회 성공은 최신 실적 발표 전체 반영의 증명이 아닙니다. 잠정실적·공시·API 제공 시점은 다르며, 위 자료는 기존 점수에 자동 반영되지 않습니다.")
-            if is_kr_listed(tkr):
-                with st.expander("로컬 DART 근거 · 미리보기/가져오기"):
-                    render_dart_evidence(
-                        st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
-                        fin_meta=fin_meta, extract_metrics=extract_dart_metrics, is_demo=IS_PUBLIC_DEMO,
-                        identity_loader=lambda ticker: resolve_dart_evidence_identity(ticker, fetch_dart_corp_code_map),
-                        store_factory=lambda owner: SupabaseDartEvidenceStore(supabase, owner_scope=owner),
-                    )
-            else:
-                with st.expander("최근 8분기 · 매출·투자·현금흐름 비교 (점수 유지)"):
-                    from stock_lab_core.sec_quarter_review_view import render_sec_quarter_evidence
-                    render_sec_quarter_evidence(
-                        st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
-                        configured=bool(get_sec_user_agent()), is_demo=IS_PUBLIC_DEMO,
-                        resolve_cik=get_sec_cik_for_ticker,
-                        fetch_facts=lambda cik: sec_request_json(
-                            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"),
-                    )
-                if tkr == "MSFT":
-                    with st.expander("MSFT 사업 실적·투자 전망 (점수 유지)"):
-                        from stock_lab_core.msft_ir_review_view import render_msft_business_review
-                        render_msft_business_review(
-                            st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
-                            is_demo=IS_PUBLIC_DEMO,
-                        )
-                with st.expander("SEC 20-F 연간 근거 · 점수 유지"):
-                    from stock_lab_core.sec_annual_review_view import render_sec_annual_evidence
-                    render_sec_annual_evidence(
-                        st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
-                        configured=bool(get_sec_user_agent()), is_demo=IS_PUBLIC_DEMO,
-                        resolve_cik=get_sec_cik_for_ticker,
-                        fetch_facts=lambda cik: sec_request_json(
-                            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"),
-                        tags=SEC_US_GAAP_TAGS, flow_fields=SEC_FLOW_FIELDS,
-                    )
-            if st.button("자동 재무점수 돌리기", key=f"run_auto_fin_{fin_key}", help="선택 종목의 재무·밸류·목표가 캐시를 갱신합니다. 저장 성공 후 전광판과 오늘점검의 이전 계산은 재사용하지 않습니다."):
-                with st.spinner("DART/FMP/SEC 재무 자동 계산 중..."):
-                    clear_financial_api_cache()
-                    new_score, new_meta = get_final_fin_score(tkr, is_etf, a_class)
-                if new_meta.get("save_ok") or IS_PUBLIC_DEMO:
-                    st.session_state.fin_score_map[fin_key] = int(new_score)
-                    st.success("자동 재무점수 계산 완료")
-                    preserve_precision_target_for_next_rerun(tkr, precision_option_map)
-                    st.rerun()
-                else:
-                    st.warning("재무 조회 또는 저장에 실패해 기존 점수를 유지했습니다. 원자료·연결 상태를 확인한 뒤 다시 계산하세요.")
-                    if new_meta.get("refresh_error"):
-                        st.caption(new_meta["refresh_error"])
+            st.caption("저장된 재무점수와 최신 뉴스·목표가는 기준 시점이 다를 수 있습니다. 실적 발표 후 자동 재무점수를 다시 계산해야 저장 점수에 반영됩니다. 목표가는 분기 실적 예상치가 아닙니다.")
 
-        annual_judgements = notes.get("annual_judgements", {})
-        quarter_judgements = notes.get("quarter_judgements", {})
+        if analysis_tab.open:
+            with st.expander("재무점수 계산 근거"):
+                notes, metrics, weighted = get_fin_meta_parts(fin_meta)
 
-        summary_tab, judgement_tab, raw_tab, evidence_tab = st.tabs(["요약", "판정표", "원자료", "중복 비교"])
+                if not is_etf:
+                    st.dataframe(pd.DataFrame([stored_financial_diagnostic(fin_meta)]), width='stretch', hide_index=True)
+                    if st.button("최신 재무 원자료 확인 (점수 유지)", key=f"inspect_fin_{fin_key}",
+                                 help="선택 종목의 공급처 캐시를 새로 조회해 저장 재무와 비교합니다. 점수·판정·계좌에는 저장하지 않습니다."):
+                        with st.spinner("공급처 재무 원자료 확인 중..."):
+                            st.session_state[f"financial_review_{fin_key}"] = inspect_financial_inputs(tkr, fin_meta)
+                    financial_review = st.session_state.get(f"financial_review_{fin_key}")
+                    if financial_review:
+                        st.dataframe(pd.DataFrame([{"항목": k, "내용": v} for k, v in financial_review.items() if k not in {"원자료", "기업코드 조회 진단"}]), width='stretch', hide_index=True)
+                        if financial_review.get("기업코드 조회 진단"):
+                            with st.expander("DART 연결 진단"):
+                                st.json(json.loads(financial_review["기업코드 조회 진단"]))
+                        if financial_review["원자료"]:
+                            st.dataframe(pd.DataFrame(financial_review["원자료"]), width='stretch', hide_index=True)
+                        st.caption("조회 성공은 최신 실적 발표 전체 반영의 증명이 아닙니다. 잠정실적·공시·API 제공 시점은 다르며, 위 자료는 기존 점수에 자동 반영되지 않습니다.")
+                    if is_kr_listed(tkr):
+                        with st.expander("로컬 DART 근거 · 미리보기/가져오기"):
+                            render_dart_evidence(
+                                st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
+                                fin_meta=fin_meta, extract_metrics=extract_dart_metrics, is_demo=IS_PUBLIC_DEMO,
+                                identity_loader=lambda ticker: resolve_dart_evidence_identity(ticker, fetch_dart_corp_code_map),
+                                store_factory=lambda owner: SupabaseDartEvidenceStore(supabase, owner_scope=owner),
+                            )
+                    else:
+                        with st.expander("최근 8분기 · 매출·투자·현금흐름 비교 (점수 유지)"):
+                            from stock_lab_core.sec_quarter_review_view import render_sec_quarter_evidence
+                            render_sec_quarter_evidence(
+                                st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
+                                configured=bool(get_sec_user_agent()), is_demo=IS_PUBLIC_DEMO,
+                                resolve_cik=get_sec_cik_for_ticker,
+                                fetch_facts=lambda cik: sec_request_json(
+                                    f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"),
+                            )
+                        if tkr == "MSFT":
+                            with st.expander("MSFT 사업 실적·투자 전망 (점수 유지)"):
+                                from stock_lab_core.msft_ir_review_view import render_msft_business_review
+                                render_msft_business_review(
+                                    st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
+                                    is_demo=IS_PUBLIC_DEMO,
+                                )
+                        with st.expander("SEC 20-F 연간 근거 · 점수 유지"):
+                            from stock_lab_core.sec_annual_review_view import render_sec_annual_evidence
+                            render_sec_annual_evidence(
+                                st, ticker=tkr, owner="" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL,
+                                configured=bool(get_sec_user_agent()), is_demo=IS_PUBLIC_DEMO,
+                                resolve_cik=get_sec_cik_for_ticker,
+                                fetch_facts=lambda cik: sec_request_json(
+                                    f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"),
+                                tags=SEC_US_GAAP_TAGS, flow_fields=SEC_FLOW_FIELDS,
+                            )
+                    if st.button("자동 재무점수 돌리기", key=f"run_auto_fin_{fin_key}", help="선택 종목의 재무·밸류·목표가 캐시를 갱신합니다. 저장 성공 후 전광판과 오늘점검의 이전 계산은 재사용하지 않습니다."):
+                        with st.spinner("DART/FMP/SEC 재무 자동 계산 중..."):
+                            clear_financial_api_cache()
+                            new_score, new_meta = get_final_fin_score(tkr, is_etf, a_class)
+                        if new_meta.get("save_ok") or IS_PUBLIC_DEMO:
+                            st.session_state.fin_score_map[fin_key] = int(new_score)
+                            st.success("자동 재무점수 계산 완료")
+                            preserve_precision_target_for_next_rerun(tkr, precision_option_map)
+                            st.rerun()
+                        else:
+                            st.warning("재무 조회 또는 저장에 실패해 기존 점수를 유지했습니다. 원자료·연결 상태를 확인한 뒤 다시 계산하세요.")
+                            if new_meta.get("refresh_error"):
+                                st.caption(new_meta["refresh_error"])
 
-        with evidence_tab:
-            render_financial_evidence_review(fin_meta["evidence_audit"])
+                annual_judgements = notes.get("annual_judgements", {})
+                quarter_judgements = notes.get("quarter_judgements", {})
 
-        with summary_tab:
-            render_fin_health_summary(fin_score, fin_meta, is_etf=is_etf)
+                summary_tab, judgement_tab, raw_tab, evidence_tab = st.tabs(["요약", "판정표", "원자료", "중복 비교"])
 
-        with judgement_tab:
-            from stock_lab_core.valuation_presentation import financial_score_display_rows
+                with evidence_tab:
+                    render_financial_evidence_review(fin_meta["evidence_audit"])
 
-            score_display = financial_score_display_rows(fin_meta, weighted)
-            st.dataframe(pd.DataFrame(score_display["meta_rows"]), width='stretch', hide_index=True)
+                with summary_tab:
+                    render_fin_health_summary(fin_score, fin_meta, is_etf=is_etf)
 
-            if weighted:
-                st.markdown("#### 가중 판정")
-                st.dataframe(pd.DataFrame(score_display["weighted_rows"]), width='stretch', hide_index=True)
+                with judgement_tab:
+                    from stock_lab_core.valuation_presentation import financial_score_display_rows
 
-            st.markdown("#### 연간 판정 문구")
-            if annual_judgements:
-                st.dataframe(pd.DataFrame([{"key": k, "judgement": v} for k, v in annual_judgements.items()]), width='stretch', hide_index=True)
-            else:
-                st.write("연간 판정 없음")
+                    score_display = financial_score_display_rows(fin_meta, weighted)
+                    st.dataframe(pd.DataFrame(score_display["meta_rows"]), width='stretch', hide_index=True)
 
-            st.markdown("#### 분기 판정 문구")
-            if quarter_judgements:
-                st.dataframe(pd.DataFrame([{"key": k, "judgement": v} for k, v in quarter_judgements.items()]), width='stretch', hide_index=True)
-            else:
-                st.write("분기 판정 없음")
+                    if weighted:
+                        st.markdown("#### 가중 판정")
+                        st.dataframe(pd.DataFrame(score_display["weighted_rows"]), width='stretch', hide_index=True)
 
-            messages = notes.get("messages", [])
-            if messages:
-                st.markdown("#### notes")
-                for msg in messages: st.write("-", msg)
+                    st.markdown("#### 연간 판정 문구")
+                    if annual_judgements:
+                        st.dataframe(pd.DataFrame([{"key": k, "judgement": v} for k, v in annual_judgements.items()]), width='stretch', hide_index=True)
+                    else:
+                        st.write("연간 판정 없음")
 
-        with raw_tab:
-            annual_records = metrics.get("annual_records", [])
-            quarter_records = metrics.get("quarter_records", [])
+                    st.markdown("#### 분기 판정 문구")
+                    if quarter_judgements:
+                        st.dataframe(pd.DataFrame([{"key": k, "judgement": v} for k, v in quarter_judgements.items()]), width='stretch', hide_index=True)
+                    else:
+                        st.write("분기 판정 없음")
 
-            if annual_records:
-                st.write("annual records")
-                st.dataframe(pd.DataFrame(annual_records), width='stretch', hide_index=True)
-            else:
-                st.write("annual records 없음")
+                    messages = notes.get("messages", [])
+                    if messages:
+                        st.markdown("#### notes")
+                        for msg in messages: st.write("-", msg)
 
-            if quarter_records:
-                st.write("quarter records")
-                st.dataframe(pd.DataFrame(quarter_records), width='stretch', hide_index=True)
-            else:
-                st.write("quarter records 없음")
+                with raw_tab:
+                    annual_records = metrics.get("annual_records", [])
+                    quarter_records = metrics.get("quarter_records", [])
 
-            derived = metrics.get("derived", {})
-            if derived:
-                st.write("derived metrics")
-                st.json(derived)
-            else:
-                st.write("derived metrics 없음")
+                    if annual_records:
+                        st.write("annual records")
+                        st.dataframe(pd.DataFrame(annual_records), width='stretch', hide_index=True)
+                    else:
+                        st.write("annual records 없음")
 
-    if is_etf:
-        st.info("ETF/ETN/레버리지 상품은 재무점수 해당없음입니다. 수동 재무점수도 적용하지 않습니다.")
-    else:
-        had_manual = fin_meta.get("manual_score") is not None
-        manual_override = st.checkbox("재무점수 수동 수정", value=had_manual, key=f"manual_fin_{fin_key}")
+                    if quarter_records:
+                        st.write("quarter records")
+                        st.dataframe(pd.DataFrame(quarter_records), width='stretch', hide_index=True)
+                    else:
+                        st.write("quarter records 없음")
 
-        if had_manual and not manual_override:
-            if reset_manual_fin_score(tkr):
-                preserve_precision_target_for_next_rerun(tkr, precision_option_map)
-                st.rerun()
-            else:
-                st.warning("수동점수 해제 저장에 실패했습니다. 기존 점수를 유지합니다.")
+                    derived = metrics.get("derived", {})
+                    if derived:
+                        st.write("derived metrics")
+                        st.json(derived)
+                    else:
+                        st.write("derived metrics 없음")
 
-        if manual_override:
-            manual_options = [1, 2, 3, 4]
-            current_manual = fin_meta.get("manual_score")
-            radio_default_value = int(current_manual) if current_manual in manual_options else int(fin_score)
-            if radio_default_value not in manual_options: radio_default_value = 3
+        if is_etf:
+            st.info("ETF/ETN/레버리지 상품은 재무점수 해당없음입니다. 수동 재무점수도 적용하지 않습니다.")
+        else:
+            had_manual = fin_meta.get("manual_score") is not None
+            manual_override = st.checkbox("재무점수 수동 수정", value=had_manual, key=f"manual_fin_{fin_key}")
 
-            manual_score = st.radio("수동 재무점수", manual_options, index=manual_options.index(radio_default_value), format_func=lambda x: f_labels[x], horizontal=True, key=f"manual_fin_score_{fin_key}")
-
-            if current_manual != int(manual_score):
-                if set_manual_fin_score(tkr, manual_score):
-                    preserve_precision_target_for_next_rerun(tkr, precision_option_map)
-                    st.rerun()
-                else:
-                    st.warning("수동점수 저장에 실패했습니다. 기존 점수를 유지합니다.")
-
-            if st.button("자동 재무점수로 되돌리기", key=f"reset_manual_{fin_key}"):
+            if had_manual and not manual_override:
                 if reset_manual_fin_score(tkr):
                     preserve_precision_target_for_next_rerun(tkr, precision_option_map)
                     st.rerun()
                 else:
                     st.warning("수동점수 해제 저장에 실패했습니다. 기존 점수를 유지합니다.")
 
-    st.markdown("### ⭐ 관심종목 관리")
-    a1, a2 = st.columns(2)
+            if manual_override:
+                manual_options = [1, 2, 3, 4]
+                current_manual = fin_meta.get("manual_score")
+                radio_default_value = int(current_manual) if current_manual in manual_options else int(fin_score)
+                if radio_default_value not in manual_options: radio_default_value = 3
+
+                manual_score = st.radio("수동 재무점수", manual_options, index=manual_options.index(radio_default_value), format_func=lambda x: f_labels[x], horizontal=True, key=f"manual_fin_score_{fin_key}")
+
+                if current_manual != int(manual_score):
+                    if set_manual_fin_score(tkr, manual_score):
+                        preserve_precision_target_for_next_rerun(tkr, precision_option_map)
+                        st.rerun()
+                    else:
+                        st.warning("수동점수 저장에 실패했습니다. 기존 점수를 유지합니다.")
+
+                if st.button("자동 재무점수로 되돌리기", key=f"reset_manual_{fin_key}"):
+                    if reset_manual_fin_score(tkr):
+                        preserve_precision_target_for_next_rerun(tkr, precision_option_map)
+                        st.rerun()
+                    else:
+                        st.warning("수동점수 해제 저장에 실패했습니다. 기존 점수를 유지합니다.")
+
+    management_tab.markdown("### ⭐ 관심종목 관리")
+    a1, a2 = management_tab.columns(2)
 
     current_item = sanitize_watchlist_item({
         "name": sanitize_asset_name(name, tkr),
@@ -34604,12 +34627,8 @@ if main_page == "precision":
             },
         )
 
-        with precision_execution_slot.container():
-            render_precision_execution_state(c.get("execution_workflow"))
-        from stock_lab_core.compact_review import render_precision_summary
-        from stock_lab_core.decision_governance import role_rows
-        precision_quality = role_rows(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf=is_etf)[0]["평가"]
-        with st.expander("후보·기업품질·선별 게이트 상세"):
+
+        with diagnostics_tab.expander("후보·기업품질·선별 게이트 상세"):
             render_decision_roles(c, c.get("execution_workflow"), fin_score, fin_meta, is_etf)
         # B-4 shadow / C-5 v2: shown beside the existing decision, never written back into c.
         precision_tech_review_record = None
@@ -34617,34 +34636,35 @@ if main_page == "precision":
         try:
             from stock_lab_core.chart_patterns import detect_recent_invalidated_patterns
             from stock_lab_core.tech_review_view import render_tech_review_shadow
-            _tech_model = render_tech_review_shadow(
-                st, c, c.get("execution_workflow"),
-                pattern_candidates=precision_pattern_candidates, liquidity_profile=precision_liquidity_profile,
-                invalidated_patterns=detect_recent_invalidated_patterns(chart_df),
-                has_pos=bool(precision_has_pos), is_etf=bool(is_etf),
-                monthly_signal_decision=st.session_state.get("_ticker_signal_decision_cache", {}).get(tkr),
-                multiplier_fn=rebalance_signal_multiplier_for_decision,
-            )
+            with analysis_tab:
+                _tech_model = render_tech_review_shadow(
+                    st, c, c.get("execution_workflow"), display=analysis_tab.open,
+                    pattern_candidates=precision_pattern_candidates, liquidity_profile=precision_liquidity_profile,
+                    invalidated_patterns=detect_recent_invalidated_patterns(chart_df),
+                    has_pos=bool(precision_has_pos), is_etf=bool(is_etf),
+                    monthly_signal_decision=st.session_state.get("_ticker_signal_decision_cache", {}).get(tkr),
+                    multiplier_fn=rebalance_signal_multiplier_for_decision,
+                )
             # Keep the versioned v2 record for the final review download (operating checks).
             precision_tech_review_record = _tech_model["record"]
         except Exception:
             logging.exception("Tech review shadow failed: ticker=%s", tkr)
-            st.caption("기술검토 계산 실패: 기존 판정에는 영향 없음")
+            analysis_tab.caption("기술검토 계산 실패: 기존 판정에는 영향 없음")
         store_precision_decision_record(
             tkr, precision_engine_view, c, has_pos=bool(precision_has_pos), manual_price=manual_cur_p > 0,
             price_asof=precision_signal_basis.get("가격자료기준일"), tech_review=precision_tech_review_record,
         )
         from stock_lab_core.data_freshness import input_freshness_rows
         c["input_freshness"] = input_freshness_rows(c.get("execution_workflow"))
-        st.dataframe(pd.DataFrame(c["input_freshness"]), width='stretch', hide_index=True)
+        diagnostics_tab.dataframe(pd.DataFrame(c["input_freshness"]), width='stretch', hide_index=True)
         from stock_lab_core.flow_connection import flow_connection_rows
         c["flow_connection"] = flow_connection_rows(c.get("execution_workflow"))
-        st.dataframe(pd.DataFrame(c["flow_connection"]), width='stretch', hide_index=True)
-        st.caption("돈흐름은 가격·거래량 기반 지표이며 실제 순유입 금액이 아닙니다.")
+        analysis_tab.dataframe(pd.DataFrame(c["flow_connection"]), width='stretch', hide_index=True)
+        analysis_tab.caption("돈흐름은 가격·거래량 기반 지표이며 실제 순유입 금액이 아닙니다.")
         if is_etf:
-            c["etf_holdings"] = render_etf_constituent_review(tkr, name=name)
-        L, R = st.columns([1.1, 2.4])
-        with L:
+            with analysis_tab:
+                c["etf_holdings"] = render_etf_constituent_review(tkr, name=name)
+        with management_tab:
             st.markdown(f"<h2>📊 {escape_html_value(name)}</h2>", unsafe_allow_html=True)
             dd_c = "#dc2626" if c['dd'] <= -0.2 else ("#d97706" if c['dd'] <= -0.1 else "#2ecc71")
             _ret3 = clean_float(c.get("ret_3m"), np.nan)
@@ -34724,16 +34744,17 @@ if main_page == "precision":
                     _buy_display = f"{_buy_amt_krw:,.0f}원"
                     _shares = _buy_amt_krw / _cur_p if _cur_p > 0 else 0.0
                     _shares_txt = f"약 {_shares:.2f}주" if _shares > 0 else "-"
-                st.markdown(
-                    f"<div class='info-panel'><b>비중</b><br>"
-                    f"목표: {c['target_w']:.2f}% | 현재: {c['current_w']:.2f}%<br>"
-                    f"목표비중 부족액(계산값): <b>{_buy_display}</b><br>"
-                    f"현재가({format_currency(_cur_p, tkr)}) 기준 <b>{_shares_txt}</b>"
-                    f"{dca_html}</div>",
-                    unsafe_allow_html=True,
-                )
-                if c.get("execution_workflow", {}).get("게이트상태") != GATE_EXECUTABLE:
-                    st.caption("추가매수 보류 중 · 위 금액/수량은 목표비중 차이이며 주문 가능 금액이 아닙니다.")
+                with st.expander("목표비중 차액·이론상 수량 참고"):
+                    st.markdown(
+                        f"<div class='info-panel'><b>비중</b><br>"
+                        f"목표: {c['target_w']:.2f}% | 현재: {c['current_w']:.2f}%<br>"
+                        f"목표비중 부족액(계산값): <b>{_buy_display}</b><br>"
+                        f"현재가({format_currency(_cur_p, tkr)}) 기준 <b>{_shares_txt}</b>"
+                        f"{dca_html}</div>",
+                        unsafe_allow_html=True,
+                    )
+                    if c.get("execution_workflow", {}).get("게이트상태") != GATE_EXECUTABLE:
+                        st.caption("추가매수 보류 중 · 위 금액/수량은 목표비중 차이이며 주문 가능 금액이 아닙니다.")
                 _sizing = c.get("sizing_hint", "")
                 if _sizing:
                     st.markdown(
@@ -34748,18 +34769,18 @@ if main_page == "precision":
                         for _r in _reasons:
                             st.caption(f"• {_r}")
 
-            with st.expander("데이터 근거·고급 진단"):
+            with diagnostics_tab.expander("데이터 근거·고급 진단"):
                 render_signal_basis(st, precision_signal_basis)
             precision_workflow_display = build_execution_workflow_display_df(c.get("execution_workflow"))
-            with st.expander("기존 종합후보·원천근거"):
+            with diagnostics_tab.expander("기존 종합후보·원천근거"):
                 st.dataframe(
                     precision_workflow_display.rename(columns={"후보품질": "기존 종합후보"}).T.fillna("미확인").astype(str).rename(columns={0: "내용"}).rename_axis("구분").reset_index(),
                     width='stretch', hide_index=True, row_height=58,
                 )
-            with st.expander("기술 원신호·점수"):
+            with diagnostics_tab.expander("기술 원신호·점수"):
                 st.write(c["dec"])
                 st.write(f"Adj: {c['adj']:.1f}점")
-            with st.expander("외부자료 확인"):
+            with analysis_tab.expander("외부자료 확인"):
                 external = _safe_execution_workflow_row(c.get("execution_workflow"))
                 st.dataframe(pd.DataFrame([
                     {"항목": "섹터RS", "값": external.get("섹터RS", "-"), "비교/제공처": external.get("섹터벤치", "-"), "기준일": external.get("섹터RS기준일", ""), "출처": external.get("섹터분류출처", "")},
@@ -34770,25 +34791,26 @@ if main_page == "precision":
                     st.caption(external["섹터분류근거"])
                 if external.get("애널목표사유"):
                     st.caption(external["애널목표사유"])
-            _pattern_timing_note = build_chart_pattern_timing_note(precision_pattern_candidates, c)
-            if _pattern_timing_note:
-                st.markdown(
-                    f"<div class='info-panel' style='border-left: 5px solid {_pattern_timing_note['color']};'>"
-                    f"<b>{escape_html_value(_pattern_timing_note['title'])}</b><br>"
-                    f"{escape_html_value(_pattern_timing_note['body'])}</div>",
-                    unsafe_allow_html=True,
-                )
-            _liquidity_note = build_liquidity_thermal_note(precision_liquidity_profile, tkr)
-            if _liquidity_note:
-                st.markdown(
-                    f"<div class='info-panel' style='border-left: 5px solid {_liquidity_note['color']};'>"
-                    f"<b>{escape_html_value(_liquidity_note['title'])}</b><br>"
-                    f"{escape_html_value(_liquidity_note['body']).replace(chr(10), '<br>')}</div>",
-                    unsafe_allow_html=True,
-                )
+            with analysis_tab:
+                _pattern_timing_note = build_chart_pattern_timing_note(precision_pattern_candidates, c)
+                if _pattern_timing_note:
+                    st.markdown(
+                        f"<div class='info-panel' style='border-left: 5px solid {_pattern_timing_note['color']};'>"
+                        f"<b>{escape_html_value(_pattern_timing_note['title'])}</b><br>"
+                        f"{escape_html_value(_pattern_timing_note['body'])}</div>",
+                        unsafe_allow_html=True,
+                    )
+                _liquidity_note = build_liquidity_thermal_note(precision_liquidity_profile, tkr)
+                if _liquidity_note:
+                    st.markdown(
+                        f"<div class='info-panel' style='border-left: 5px solid {_liquidity_note['color']};'>"
+                        f"<b>{escape_html_value(_liquidity_note['title'])}</b><br>"
+                        f"{escape_html_value(_liquidity_note['body']).replace(chr(10), '<br>')}</div>",
+                        unsafe_allow_html=True,
+                    )
 
             fin_text = "해당없음" if is_etf else f"{c['fin_score']}/4"
-            with st.expander("기존 종합후보 산식"):
+            with diagnostics_tab.expander("기존 종합후보 산식"):
                 st.dataframe(pd.DataFrame([
                     {"항목": "기존 등급", "값": c["grade"]},
                     {"항목": "기술·재무 총점", "값": str(c["t_score"])},
@@ -34798,8 +34820,9 @@ if main_page == "precision":
                     {"항목": "RS 기울기 보정", "값": str(c["rs_slope_s"])},
                 ]), width='stretch', hide_index=True)
 
-        with R:
-            chart_financial = render_precision_scorecard(df, tkr, fin_meta, is_etf)
+        with overview_tab:
+            with analysis_tab:
+                chart_financial = render_precision_scorecard(df, tkr, fin_meta, is_etf, display=analysis_tab.open)
             c["chart_scorecard"] = chart_financial
             precision_check_evidence = {}
             precision_pre_buy_checks = build_pre_buy_final_checks(name, tkr, is_etf, c, fin_score, has_p, my_p, fin_meta=fin_meta,
@@ -34807,47 +34830,41 @@ if main_page == "precision":
             c["chart_final_check"] = precision_pre_buy_checks[1]
             from stock_lab_core.execution_readiness import build_execution_readiness
             c["execution_readiness"] = build_execution_readiness(c.get("execution_workflow"), c["chart_final_check"])
-            with precision_execution_slot.container():
-                render_precision_execution_state(c.get("execution_workflow"), c["chart_final_check"])
-                from stock_lab_core.decision_brief import build_decision_brief
-                from stock_lab_core.decision_workspace import render_decision_brief
-                render_decision_brief(st, build_decision_brief(
-                    c.get("execution_workflow"), source="정밀관측소",
-                    final_check=c["chart_final_check"],
-                ))
-            with precision_facts_slot.container():
-                render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr,
-                                         is_etf=is_etf, quality=precision_quality)
+
             c["chart_price_asof"] = frame_last_date(chart_df)
             c["chart_structure"] = {}
-            render_chart_basis(st, df, chart_df, mtf_pack, live_applied=_precision_live_ohlcv_applied)
+            with diagnostics_tab:
+                render_chart_basis(st, df, chart_df, mtf_pack, live_applied=_precision_live_ohlcv_applied)
             p_line = my_p
             _show_avg = p_line > 0 and not precision_decision_is_free and has_p
             avg_line = p_line if _show_avg else 0.0
-            show_chart_patterns = st.checkbox(
-                "차트 패턴/추세선 표시",
-                value=True,
-                key=f"precision_chart_patterns_{tkr}",
-                help="쌍바닥·쌍봉·헤드앤숄더·깃발·삼각수렴의 형성 구간을 표시합니다. 평행 채널과 매수형/매도형 신호는 별도로 켤 수 있습니다. 도형과 확인봉은 서로 다른 날짜일 수 있습니다.",
-            )
-            channel_col, signal_col = st.columns(2)
-            show_parallel_channel = channel_col.checkbox("평행 추세 채널", value=True, key=f"precision_channel_{tkr}",
-                                                        help="확인된 고점 2개 또는 저점 2개로 기울기를 잡고, 반대 극점에 평행선을 긋습니다. 작도점 부족 시 억지로 만들지 않습니다.")
-            show_pattern_signals = signal_col.checkbox("돌파·이탈 신호", value=True, key=f"precision_signals_{tkr}",
-                                                      help="각 봉 당시 자료로 확인한 패턴 신호입니다. 과거 화살표의 당시 재무·시장·계좌 제한은 검증되지 않았습니다. 현재 매수 검토는 기존 실행 게이트와 최종 체크를 함께 통과해야 합니다.")
-            show_liquidity_profile = st.checkbox(
-                "유동성 매물대 표시",
-                value=True,
-                key=f"precision_liquidity_profile_{tkr}",
-                help="최근 거래량이 많이 쌓인 가격대를 지지/저항 보조 레이어로 표시합니다. 단독 매수 신호가 아니라 눌림가와 R/R 확인용입니다.",
-            )
-            show_smc_overlay = st.checkbox(
-                "SMC 지지/저항 보조 표시",
-                value=True,
-                key=f"precision_smc_overlay_{tkr}",
-                help="FVG, 간이 Order Block, EQH/EQL을 확인할 가격대로 표시합니다. 단독 매수 신호가 아니라 지지/저항 후보입니다.",
-            )
-            show_level_labels = st.checkbox("차트 안 가격대 이름", value=False, key=f"precision_level_labels_{tkr}")
+            with st.expander("차트 표시선 선택"):
+                show_chart_patterns = st.checkbox(
+                    "차트 패턴/추세선 표시",
+                    value=True,
+                    key=f"precision_chart_patterns_{tkr}",
+                    help="쌍바닥·쌍봉·헤드앤숄더·깃발·삼각수렴의 형성 구간을 표시합니다. 평행 채널과 매수형/매도형 신호는 별도로 켤 수 있습니다. 도형과 확인봉은 서로 다른 날짜일 수 있습니다.",
+                )
+                channel_col, signal_col = st.columns(2)
+                show_parallel_channel = channel_col.checkbox("평행 추세 채널", value=True, key=f"precision_channel_{tkr}",
+                                                            help="확인된 고점 2개 또는 저점 2개로 기울기를 잡고, 반대 극점에 평행선을 긋습니다. 작도점 부족 시 억지로 만들지 않습니다.")
+                show_pattern_signals = signal_col.checkbox("돌파·이탈 신호", value=True, key=f"precision_signals_{tkr}",
+                                                          help="각 봉 당시 자료로 확인한 패턴 신호입니다. 과거 화살표의 당시 재무·시장·계좌 제한은 검증되지 않았습니다. 현재 매수 검토는 기존 실행 게이트와 최종 체크를 함께 통과해야 합니다.")
+                show_liquidity_profile = st.checkbox(
+                    "유동성 매물대 표시",
+                    value=True,
+                    key=f"precision_liquidity_profile_{tkr}",
+                    help="최근 거래량이 많이 쌓인 가격대를 지지/저항 보조 레이어로 표시합니다. 단독 매수 신호가 아니라 눌림가와 R/R 확인용입니다.",
+                )
+                show_smc_overlay = st.checkbox(
+                    "SMC 지지/저항 보조 표시",
+                    value=True,
+                    key=f"precision_smc_overlay_{tkr}",
+                    help="FVG, 간이 Order Block, EQH/EQL을 확인할 가격대로 표시합니다. 단독 매수 신호가 아니라 지지/저항 후보입니다.",
+                )
+                show_level_labels = st.checkbox("차트 안 가격대 이름", value=False, key=f"precision_level_labels_{tkr}")
+                show_scenario_lines = st.checkbox("시나리오 관찰선", value=True, key=f"scenario_levels_{tkr}")
+                show_stop_line = st.checkbox("진입계획 손절 참고선", value=False, key=f"plan_stop_{tkr}")
             from stock_lab_core.intraday_chart_view import render_analysis_chart
             from stock_lab_core.chart_preferences import SupabaseChartPreferenceStore
             _chart_owner = "" if IS_PUBLIC_DEMO else CURRENT_USER_EMAIL
@@ -34864,26 +34881,20 @@ if main_page == "precision":
                 c["chart_structure"][_label] = render_precision_candlestick_chart(
                     _chart_frames[_label], timeframe_override=_timeframe, render=False, **_chart_options)
 
-            def _render_analysis_frame(frame, label, ma_lines, overlay_lines, provisional):
-                return render_precision_candlestick_chart(
-                    frame, key=f"precision_analysis_{tkr}_{label}",
-                    timeframe_override={"일봉": "daily", "주봉": "weekly", "월봉": "monthly"}.get(label, "intraday"),
-                    provisional_override=provisional if label.endswith("분") else None,
-                    display_averages=(ma_lines, overlay_lines), **_chart_options)
 
-            render_analysis_chart(st, tkr, store=_chart_store, key="precision_analysis",
-                                  timeframe_frames=_chart_frames, analysis_renderer=_render_analysis_frame,
-                                  daily_long=load_precision_long_daily(tkr))
             from stock_lab_core.chart_review import render_chart_review
-            render_chart_review(st, df, ticker=tkr, info=chart_financial["data"],
-                                is_etf=is_etf, source=chart_financial["source"], key=f"precision_review_{tkr}")
-            precision_mtf_display = render_precision_multi_timeframe_summary(mtf_pack, c)
-            render_newly_listed_core_etf_guide(name, tkr, is_etf, a_class, c, mtf_pack)
-            precision_strategy_slot = st.empty()
-            precision_entry_plan = render_entry_execution_plan(name, tkr, c, has_pos=has_p, usdkrw=usdkrw, my_price=my_p)
-            with precision_facts_slot.container():
-                render_precision_summary(st, c, c["chart_final_check"], name=name, ticker=tkr, is_etf=is_etf,
-                                         quality=precision_quality, plan=precision_entry_plan)
+            if analysis_tab.open:
+                with analysis_tab:
+                    render_chart_review(st, df, ticker=tkr, info=chart_financial["data"],
+                                        is_etf=is_etf, source=chart_financial["source"], key=f"precision_review_{tkr}")
+            with analysis_tab:
+                precision_mtf_display = render_precision_multi_timeframe_summary(mtf_pack, c)
+            with management_tab:
+                render_newly_listed_core_etf_guide(name, tkr, is_etf, a_class, c, mtf_pack)
+            plan_label = "보유 대응·추가매수 계획" if has_p else "신규 진입 계획"
+            with management_tab.expander(plan_label if c["execution_readiness"]["execution_allowed"] else "미실행 참고 가격 · " + plan_label):
+                precision_entry_plan = render_entry_execution_plan(name, tkr, c, has_pos=has_p, usdkrw=usdkrw, my_price=my_p)
+
             from stock_lab_core.precision_scenarios import build_precision_scenarios, render_precision_scenarios
             from stock_lab_core.scenario_evidence import completed_scenario_frame
             scenario_expected_close = (c.get("chart_structure", {}).get("일봉") or {}).get("expected_close")
@@ -34898,76 +34909,124 @@ if main_page == "precision":
                 "quote_evidence": precision_quote_evidence,
                 "decision_price_label": format_currency(c.get("cur_p"), tkr) + " · " + price_source,
             }, precision_entry_plan, has_pos=has_p)
-            with precision_strategy_slot.container():
-                render_precision_scenarios(st, precision_strategy)
-            render_peer_comparison_panel(tkr, name, a_class)
+            if overview_tab.open:
+                _, levels = scenario_levels(precision_strategy)
+                def _render_analysis_frame(frame, label, ma_lines, overlay_lines, provisional):
+                    return render_precision_candlestick_chart(
+                        frame, key=f"precision_analysis_{tkr}_{label}",
+                        timeframe_override={"일봉": "daily", "주봉": "weekly", "월봉": "monthly"}.get(label, "intraday"),
+                        provisional_override=provisional if label.endswith("분") else None,
+                        display_averages=(ma_lines, overlay_lines), **_chart_options,
+                        observation_lines=levels if show_scenario_lines else {},
+                        plan_stop=(precision_entry_plan.get("stop") if show_stop_line else None),
+                        chart_details=False)
 
-        st.markdown("---")
-        with st.expander("세부 지표 원문 보기 (SMC/전술 지표)", expanded=False):
-            st.caption("위 종합 해설에 이미 반영된 원문 지표입니다. 헷갈리면 종합 해설과 매수전 최종체크를 우선 보세요.")
-            b1, b2 = st.columns(2)
-            with b1:
-                _fvg_label, _ = describe_fvg_plain(c.get("fvg_type", "없음"), bool(c.get("fvg_active")), c.get("fvg_bottom"), c.get("fvg_top"), tkr)
-                f_txt = _fvg_label if c['fvg_type'] != "없음" else "없음"
-                _rr_src = c.get("rr_target_source", "차트 구조")
-                _rr_label = "강세 상단" if bool(c.get("rr_target_is_projection", False)) else "목표"
-                _rr_str = f"{format_rr_ratio(c['rr_ratio'])} ({_rr_label} {format_currency(c['rr_target'], tkr)} · {_rr_src} / 손절 {format_currency(c['rr_stop'], tkr)})" if c.get('rr_ratio') else "산출불가"
-                _sf_str = c.get('sector_flow_state', '-')
-                _bk_badge = " <span style='color:#a78bfa;'>🚀52주 돌파</span>" if c.get('is_52w_breakout') else ""
-                st.markdown(f"<div class='info-panel' style='border-left: 5px solid #e67e22;'><b>🛡️ SMC 구조 해석</b><br>• 외부구조: <b>{c['ext_structure']}</b><br>• 내부구조: <b>{c['int_structure']}</b><br>• 내부 이벤트: <b>{c['int_event']}</b><br>• 외부 이벤트: <b>{c['ext_event']}</b><br>• 유동성 상태: <b>{c['liq_state']}</b><br>• FVG 상태: <b>{escape_html_value(f_txt)}</b><br>• P/D Zone: <b>{c['pd_zone']}</b><br>• 실시간 MACD: <b>{c['rt_macd']}</b><br>• SQZ: <b>{c['sqz']}</b><br>• R/R 비율: <b>{_rr_str}</b><br>• 섹터 머니플로우: <b>{_sf_str}</b>{_bk_badge}<hr style='margin:10px 0; border-color:#334155;'>🎯 <b>실행 해석:</b> {c['smc_action']}</div>", unsafe_allow_html=True)
-            with b2:
-                if c.get("live_gap_shock"):
-                    structure_note = "실시간 급락"
-                    structure_color = "#f59e0b"
-                else:
-                    structure_note = "주의" if c.get("structure_risk") else "정상"
-                    structure_color = "#fbbf24" if c.get("structure_risk") else "#10b981"
-                _regular_day_ret = clean_float(c.get("regular_day_ret"), np.nan)
-                _live_ref_ret = clean_float(c.get("live_ref_ret"), np.nan)
-                if c.get("live_price_used") and finite_num(_regular_day_ret):
-                    ret_html = f"정규장전일등락: <b>{_regular_day_ret*100:.1f}%</b>"
-                    if finite_num(_live_ref_ret) and abs(_live_ref_ret) > 0.003:
-                        ret_html += f" | 최신가-종가: <b>{_live_ref_ret*100:.1f}%</b>"
-                else:
-                    ret_label = str(c.get("day_ret_label") or "전일등락")
-                    ret_html = f"{escape_html_value(ret_label)}: <b>{c['day_ret']*100:.1f}%</b>"
-                _return_basis = c.get("input_basis") or {}
-                if _return_basis.get("등락비교기준"):
-                    _return_note = f"{_return_basis['등락비교기준']} · {_return_basis.get('등락봉시간상태', '완료 여부 미확인')}"
-                    if c.get("live_price_used"):
-                        _return_note += " / 최신가 비교: " + _return_basis.get("최신가비교기준", "미확인")
-                    ret_html += f"<br><small>등락 기준: {escape_html_value(_return_note)}</small>"
-                _vol_ratio = clean_float(c.get("vol_ratio"), np.nan)
-                _vol_ma20 = clean_float(c.get("vol_ma20"), np.nan)
-                _last_volume = clean_float(c.get("last_volume"), np.nan)
-                if finite_num(_vol_ratio):
-                    _vol_ratio_text = f"{_vol_ratio:.1f}x"
-                    if finite_num(_last_volume) and finite_num(_vol_ma20) and _vol_ma20 > 0:
-                        _vol_ratio_text += f" ({_last_volume:,.0f}주/기준 {_vol_ma20:,.0f}주)"
-                elif finite_num(_last_volume):
-                    _vol_ratio_text = f"{_last_volume:,.0f}주 · 기준 부족"
-                else:
-                    _vol_ratio_text = "데이터 부족"
-                st.markdown(f"<div class='info-panel' style='border-left: 5px solid #10b981;'><b>📐 전술 지표</b><br>• 추세: <b>{c['trend']}</b> | MACD: <b>{c['macd']}</b><br>• RS: <b>{c['rs_label']}</b> | RSI: <b>{c['rsi']:.1f}</b> | MFI: <b>{c['mfi']:.1f}</b><br>• 볼린저 %B: <b>{c['pct_b']:.2f}</b> | SQZ: <b>{c['sqz']}</b><br>• {ret_html} | 거래량 기준비: <b>{_vol_ratio_text}</b> | 구조위험: <b style='color:{structure_color};'>{structure_note}</b><hr style='margin:10px 0; border-color:#334155;'><span class='smc-tag'>MA5</span> {format_currency(c['ma5'], tkr)}<br><span class='smc-tag'>MA20</span> {format_currency(c['ma20'], tkr)}<br><span class='smc-tag'>MA50</span> {format_currency(c['ma50'], tkr)}<br><span class='smc-tag'>MA120</span> {format_currency(c['ma120'], tkr)}<hr style='margin:10px 0; border-color:#334155;'>💡 <b>보조 해석:</b> {c['smc_insight']}</div>", unsafe_allow_html=True)
+                render_analysis_chart(st, tkr, store=_chart_store, key="precision_analysis",
+                                      timeframe_frames=_chart_frames, analysis_renderer=_render_analysis_frame, compact_controls=True,
+                                      daily_long=load_precision_long_daily(tkr))
+                render_paths(st, precision_strategy)
+            if diagnostics_tab.open:
+                with diagnostics_tab.expander("시나리오 산식·채널·원계획 상세"):
+                    render_ratio_basis(st, c, precision_strategy, tkr)
+                    render_precision_scenarios(st, precision_strategy)
+            if analysis_tab.open:
+                with analysis_tab:
+                    render_peer_comparison_panel(tkr, name, a_class)
 
-        from stock_lab_core.soxl_short_view import render_soxl_short_observation
-        render_soxl_short_observation(st, tkr, c, daily=df)
 
-        if str(tkr).upper() != "SOXL":
-            from stock_lab_core.short_trade_view import render_symbol_research
-            render_symbol_research(st, tkr, c)
+        if analysis_tab.open:
+            with analysis_tab.expander("세부 지표 원문 보기 (SMC/전술 지표)", expanded=False):
+                st.caption("위 종합 해설에 이미 반영된 원문 지표입니다. 헷갈리면 종합 해설과 매수전 최종체크를 우선 보세요.")
+                b1, b2 = st.columns(2)
+                with b1:
+                    _fvg_label, _ = describe_fvg_plain(c.get("fvg_type", "없음"), bool(c.get("fvg_active")), c.get("fvg_bottom"), c.get("fvg_top"), tkr)
+                    f_txt = _fvg_label if c['fvg_type'] != "없음" else "없음"
+                    _rr_src = c.get("rr_target_source", "차트 구조")
+                    _rr_label = "강세 상단" if bool(c.get("rr_target_is_projection", False)) else "목표"
+                    _rr_str = f"{format_rr_ratio(c['rr_ratio'])} ({_rr_label} {format_currency(c['rr_target'], tkr)} · {_rr_src} / 손절 {format_currency(c['rr_stop'], tkr)})" if c.get('rr_ratio') else "산출불가"
+                    _sf_str = c.get('sector_flow_state', '-')
+                    _bk_badge = " <span style='color:#a78bfa;'>🚀52주 돌파</span>" if c.get('is_52w_breakout') else ""
+                    st.markdown(f"<div class='info-panel' style='border-left: 5px solid #e67e22;'><b>🛡️ SMC 구조 해석</b><br>• 외부구조: <b>{c['ext_structure']}</b><br>• 내부구조: <b>{c['int_structure']}</b><br>• 내부 이벤트: <b>{c['int_event']}</b><br>• 외부 이벤트: <b>{c['ext_event']}</b><br>• 유동성 상태: <b>{c['liq_state']}</b><br>• FVG 상태: <b>{escape_html_value(f_txt)}</b><br>• P/D Zone: <b>{c['pd_zone']}</b><br>• 실시간 MACD: <b>{c['rt_macd']}</b><br>• SQZ: <b>{c['sqz']}</b><br>• R/R 비율: <b>{_rr_str}</b><br>• 섹터 머니플로우: <b>{_sf_str}</b>{_bk_badge}<hr style='margin:10px 0; border-color:#334155;'>🎯 <b>실행 해석:</b> {c['smc_action']}</div>", unsafe_allow_html=True)
+                with b2:
+                    if c.get("live_gap_shock"):
+                        structure_note = "실시간 급락"
+                        structure_color = "#f59e0b"
+                    else:
+                        structure_note = "주의" if c.get("structure_risk") else "정상"
+                        structure_color = "#fbbf24" if c.get("structure_risk") else "#10b981"
+                    _regular_day_ret = clean_float(c.get("regular_day_ret"), np.nan)
+                    _live_ref_ret = clean_float(c.get("live_ref_ret"), np.nan)
+                    if c.get("live_price_used") and finite_num(_regular_day_ret):
+                        ret_html = f"정규장전일등락: <b>{_regular_day_ret*100:.1f}%</b>"
+                        if finite_num(_live_ref_ret) and abs(_live_ref_ret) > 0.003:
+                            ret_html += f" | 최신가-종가: <b>{_live_ref_ret*100:.1f}%</b>"
+                    else:
+                        ret_label = str(c.get("day_ret_label") or "전일등락")
+                        ret_html = f"{escape_html_value(ret_label)}: <b>{c['day_ret']*100:.1f}%</b>"
+                    _return_basis = c.get("input_basis") or {}
+                    if _return_basis.get("등락비교기준"):
+                        _return_note = f"{_return_basis['등락비교기준']} · {_return_basis.get('등락봉시간상태', '완료 여부 미확인')}"
+                        if c.get("live_price_used"):
+                            _return_note += " / 최신가 비교: " + _return_basis.get("최신가비교기준", "미확인")
+                        ret_html += f"<br><small>등락 기준: {escape_html_value(_return_note)}</small>"
+                    _vol_ratio = clean_float(c.get("vol_ratio"), np.nan)
+                    _vol_ma20 = clean_float(c.get("vol_ma20"), np.nan)
+                    _last_volume = clean_float(c.get("last_volume"), np.nan)
+                    if finite_num(_vol_ratio):
+                        _vol_ratio_text = f"{_vol_ratio:.1f}x"
+                        if finite_num(_last_volume) and finite_num(_vol_ma20) and _vol_ma20 > 0:
+                            _vol_ratio_text += f" ({_last_volume:,.0f}주/기준 {_vol_ma20:,.0f}주)"
+                    elif finite_num(_last_volume):
+                        _vol_ratio_text = f"{_last_volume:,.0f}주 · 기준 부족"
+                    else:
+                        _vol_ratio_text = "데이터 부족"
+                    st.markdown(f"<div class='info-panel' style='border-left: 5px solid #10b981;'><b>📐 전술 지표</b><br>• 추세: <b>{c['trend']}</b> | MACD: <b>{c['macd']}</b><br>• RS: <b>{c['rs_label']}</b> | RSI: <b>{c['rsi']:.1f}</b> | MFI: <b>{c['mfi']:.1f}</b><br>• 볼린저 %B: <b>{c['pct_b']:.2f}</b> | SQZ: <b>{c['sqz']}</b><br>• {ret_html} | 거래량 기준비: <b>{_vol_ratio_text}</b> | 구조위험: <b style='color:{structure_color};'>{structure_note}</b><hr style='margin:10px 0; border-color:#334155;'><span class='smc-tag'>MA5</span> {format_currency(c['ma5'], tkr)}<br><span class='smc-tag'>MA20</span> {format_currency(c['ma20'], tkr)}<br><span class='smc-tag'>MA50</span> {format_currency(c['ma50'], tkr)}<br><span class='smc-tag'>MA120</span> {format_currency(c['ma120'], tkr)}<hr style='margin:10px 0; border-color:#334155;'>💡 <b>보조 해석:</b> {c['smc_insight']}</div>", unsafe_allow_html=True)
+
+        if analysis_tab.open:
+            with analysis_tab:
+                from stock_lab_core.soxl_short_view import render_soxl_short_observation
+                render_soxl_short_observation(st, tkr, c, daily=df)
+
+                if str(tkr).upper() != "SOXL":
+                    from stock_lab_core.short_trade_view import render_symbol_research
+                    render_symbol_research(st, tkr, c)
 
         from stock_lab_core.leveraged_product_view import render_semiconductor_observation
-        precision_index_observation = render_semiconductor_observation(st, tkr, load_price_df)
-        render_leveraged_etf_precision_panel(name, tkr, c, has_p, my_p, usdkrw=usdkrw)
+        with analysis_tab:
+            precision_index_observation = render_semiconductor_observation(st, tkr, load_price_df)
+        if management_tab.open:
+            with management_tab:
+                render_leveraged_etf_precision_panel(name, tkr, c, has_p, my_p, usdkrw=usdkrw)
 
-        render_personal_stock_analysis_panel(name, tkr, is_etf, a_class, c, fin_score, fin_meta, has_p, my_p)
+        if analysis_tab.open:
+            with analysis_tab:
+                render_personal_stock_analysis_panel(name, tkr, is_etf, a_class, c, fin_score, fin_meta, has_p, my_p)
 
-        precision_valuation = render_valuation_price_panel(name, tkr, is_etf, c, fin_score, fin_meta=fin_meta)
+        with analysis_tab:
+            precision_valuation = render_valuation_price_panel(name, tkr, is_etf, c, fin_score, fin_meta=fin_meta)
 
-        precision_final_check = render_pre_buy_final_check_panel(name, tkr, is_etf, c, fin_score, has_p, my_p, fin_meta=fin_meta,
-                                                               prepared_checks=precision_pre_buy_checks)
-        precision_hold_or_cut = render_hold_or_cut_panel(name, tkr, is_etf, fin_score, fin_meta, c, my_p, has_p)
+        with diagnostics_tab:
+            precision_final_check = render_pre_buy_final_check_panel(name, tkr, is_etf, c, fin_score, has_p, my_p, fin_meta=fin_meta,
+                                                                   prepared_checks=precision_pre_buy_checks)
+        with management_tab:
+            precision_hold_or_cut = render_hold_or_cut_panel(name, tkr, is_etf, fin_score, fin_meta, c, my_p, has_p)
+        if overview_tab.open:
+            with overview_header.container():
+                render_overview(st, overview_values(c, precision_final_check, precision_entry_plan, precision_strategy,
+                                ticker=tkr, is_etf=is_etf, held=has_p), name=name, ticker=tkr)
+        if management_tab.open:
+            with management_header.container():
+                values = overview_values(c, precision_final_check, precision_entry_plan, precision_strategy,
+                                         ticker=tkr, is_etf=is_etf, held=has_p)
+                st.subheader(f"{tkr} · {'보유 대응' if has_p else '신규 진입'}")
+                pnl = precision_hold_or_cut.get("price_vs_avg")
+                if has_p and pnl is not None:
+                    st.write(f"평단 대비 {pnl:+.2%} · 현재 비중 {c['current_w']:.2f}% / 목표 {c['target_w']:.2f}%")
+                st.write(f"{values['최종']} · 오늘 {'추가매수' if has_p else '신규 진입'} 가능액 {values['금액']}")
+                if not has_p:
+                    st.caption(f"기술적 타점 {values['타점']} · 진입 R/R {values['손익비']}")
+                if values['회복']:
+                    st.caption(f"회복 {values['회복']} · DCA {values['배율'] or '미확인'}")
         from stock_lab_core.portfolio_holding_review import capture_precision_review
         capture_precision_review(
             st.session_state, portfolio_signal_input_context(), tkr, c, precision_final_check,
@@ -35000,39 +35059,41 @@ if main_page == "precision":
             },
         )
            
-        render_research_report_panel(name, tkr, c["cur_p"], is_etf=is_etf)
+        if analysis_tab.open:
+            with analysis_tab:
+                render_research_report_panel(name, tkr, c["cur_p"], is_etf=is_etf)
 
-        news_title_col, news_refresh_col = st.columns([0.72, 0.28])
-        with news_title_col:
-            st.markdown("### 📰 최신 현장 뉴스")
-        with news_refresh_col:
-            if st.button(
-                "뉴스 새로고침",
-                key=f"precision_news_refresh_{normalize_ticker(tkr)}",
-                width='stretch',
-                help="뉴스 캐시를 비우고 최신 RSS를 다시 불러옵니다.",
-            ):
-                cache_clear(get_ticker_news)
-                record_refresh_event("news_report_refresh_time")
-                rerun_with_notice("뉴스 캐시를 비웠습니다.", "success")
-        news_items, news_logs = get_ticker_news(tkr, name, news_debug)
-        news_change = c.get("day_ret")
-        render_price_news_evidence(st, news_items, float(news_change) * 100 if finite_num(news_change) else None)
-        if news_items:
-            render_news_cards(news_items)
+                news_title_col, news_refresh_col = st.columns([0.72, 0.28])
+                with news_title_col:
+                    st.markdown("### 📰 최신 현장 뉴스")
+                with news_refresh_col:
+                    if st.button(
+                        "뉴스 새로고침",
+                        key=f"precision_news_refresh_{normalize_ticker(tkr)}",
+                        width='stretch',
+                        help="뉴스 캐시를 비우고 최신 RSS를 다시 불러옵니다.",
+                    ):
+                        cache_clear(get_ticker_news)
+                        record_refresh_event("news_report_refresh_time")
+                        rerun_with_notice("뉴스 캐시를 비웠습니다.", "success")
+                news_items, news_logs = get_ticker_news(tkr, name, news_debug)
+                news_change = c.get("day_ret")
+                render_price_news_evidence(st, news_items, float(news_change) * 100 if finite_num(news_change) else None)
+                if news_items:
+                    render_news_cards(news_items)
 
-        else:
-            st.info("현재 제공되는 최신 뉴스가 없습니다.")
+                else:
+                    st.info("현재 제공되는 최신 뉴스가 없습니다.")
 
-        if news_debug: 
-            with st.expander("🛠️ 뉴스 디버그 로그"):
-                for log in news_logs: st.write(log)
+                if news_debug:
+                    with st.expander("🛠️ 뉴스 디버그 로그"):
+                        for log in news_logs: st.write(log)
         
-        st.markdown("### 🤖 AI 종합 해석 프롬프트")
-        if st.button("AI 분석용 프롬프트 생성", key=f"ai_analysis_{normalize_ticker(tkr)}"):
-            prompt = build_ai_analysis_prompt(name, tkr, macro_res, final_macro_risk, c)
-            st.info("아래 프롬프트를 복사해서 ChatGPT나 Gemini에 붙여넣으면 됩니다.")
-            st.text_area("분석용 프롬프트", value=prompt, height=500, key=f"prompt_box_{normalize_ticker(tkr)}")
+                st.markdown("### 🤖 AI 종합 해석 프롬프트")
+                if st.button("AI 분석용 프롬프트 생성", key=f"ai_analysis_{normalize_ticker(tkr)}"):
+                    prompt = build_ai_analysis_prompt(name, tkr, macro_res, final_macro_risk, c)
+                    st.info("아래 프롬프트를 복사해서 ChatGPT나 Gemini에 붙여넣으면 됩니다.")
+                    st.text_area("분석용 프롬프트", value=prompt, height=500, key=f"prompt_box_{normalize_ticker(tkr)}")
     else:
         manual_price_key = f"precision_manual_live_price_{fin_key}"
         manual_cur_p = clean_float(st.session_state.get(manual_price_key), 0.0)

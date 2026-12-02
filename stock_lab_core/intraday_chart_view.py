@@ -150,7 +150,7 @@ def _basis_notes(status, unit, prefix=""):
 
 
 def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_fn=None,
-                          timeframe_frames=None, analysis_renderer=None, daily_long=None):
+                          timeframe_frames=None, analysis_renderer=None, daily_long=None, compact_controls=False):
     if not ticker:
         return
     prefs = cp.load_into_state(st.session_state, store)
@@ -167,23 +167,26 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         label = st.segmented_control("봉 간격", list(ic.INTERVALS), key=f"{prefix}_interval",
                                      default=current["interval"]) or current["interval"]
         spec = ic.SPEC[label]
-        c1, c2 = st.columns([2, 1])
-        periods_text = c1.text_input("이동평균 기간 (쉼표로 구분, 2~5000)", key=f"{prefix}_periods",
-                                     value=", ".join(str(p) for p in current["periods"]))
-        periods, rejected = ic.parse_ma_periods(periods_text)
-        if rejected:
-            c1.caption("무시한 입력: " + ", ".join(rejected))
-        periods = periods or list(cp.DEFAULTS["periods"])
-        live_on = c2.toggle("장중 자동 갱신", value=True, key=f"{prefix}_live",
-                            help=f"정규장 중 {LIVE_REFRESH_SECONDS}초마다 진행 중인 마지막 봉을 다시 조회합니다.")
-        enabled_default = [p for p in current["enabled"] if p in periods]
-        enabled = st.pills("표시할 이동평균선", periods, selection_mode="multi", default=enabled_default,
-                           format_func=lambda p: f"{p}", key=f"{prefix}_on_{'-'.join(map(str, periods))}") or []
-        overlay = current["daily_overlay"]
-        if spec["minutes"] is not None:
-            overlay = st.checkbox("분봉 위에 일봉 기준 이동평균선 겹쳐 보기", value=current["daily_overlay"],
-                                  key=f"{prefix}_overlay",
-                                  help="각 분봉에는 전 거래일 종가까지 계산한 일봉 N일선 값을 표시합니다(당일 미확정 종가 미사용).")
+        from contextlib import nullcontext
+        settings = st.expander("이동평균·자동 갱신 설정") if compact_controls else nullcontext()
+        with settings:
+            c1, c2 = st.columns([2, 1])
+            periods_text = c1.text_input("이동평균 기간 (쉼표로 구분, 2~5000)", key=f"{prefix}_periods",
+                                         value=", ".join(str(p) for p in current["periods"]))
+            periods, rejected = ic.parse_ma_periods(periods_text)
+            if rejected:
+                c1.caption("무시한 입력: " + ", ".join(rejected))
+            periods = periods or list(cp.DEFAULTS["periods"])
+            live_on = c2.toggle("장중 자동 갱신", value=True, key=f"{prefix}_live",
+                                help=f"정규장 중 {LIVE_REFRESH_SECONDS}초마다 진행 중인 마지막 봉을 다시 조회합니다.")
+            enabled_default = [p for p in current["enabled"] if p in periods]
+            enabled = st.pills("표시할 이동평균선", periods, selection_mode="multi", default=enabled_default,
+                               format_func=lambda p: f"{p}", key=f"{prefix}_on_{'-'.join(map(str, periods))}") or []
+            overlay = current["daily_overlay"]
+            if spec["minutes"] is not None:
+                overlay = st.checkbox("분봉 위에 일봉 기준 이동평균선 겹쳐 보기", value=current["daily_overlay"],
+                                      key=f"{prefix}_overlay",
+                                      help="각 분봉에는 전 거래일 종가까지 계산한 일봉 N일선 값을 표시합니다(당일 미확정 종가 미사용).")
         current = cp.normalize({"periods": periods, "enabled": enabled, "daily_overlay": overlay, "interval": label})
         st.session_state[cp.STATE_KEY] = current
 
@@ -247,34 +250,36 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         if not session.get("phase") == "intraday":
             parts.append("정규장 시간 아님: 자동 갱신 없음")
         st.caption(" · ".join(p.strip() for p in parts))
-        first = frame.index[0].tz_convert(zone) if frame.index.tz is not None else frame.index[0]
-        shown = min(len(frame), DISPLAY_BARS)
-        ma_scope = (f"장기 일봉 {len(daily_long):,}거래일로 먼저 계산" if basis_notes else "받은 전체로 계산")
-        st.caption(f"받은 범위 {first.strftime('%Y-%m-%d')}부터 {len(frame):,}봉 (화면 최근 {shown:,}봉, 이동평균은 {ma_scope}) · 요청 한도 {ic.REQUEST_LIMIT_TEXT[label]} · "
-                   f"공급처 {'기존 분석 원자료' if supplied is not None else 'Yahoo Finance(정규장)'}")
-        aggregation = frame.attrs.get("aggregation")
-        if aggregation:
-            st.caption(f"120분 진단 · 받은 60분봉 {aggregation['received_60']:,} · 생성 120분봉 {len(frame):,} · "
-                       f"화면 캔들 {shown:,} · 개장 기준 묶음 · 정규장 밖 제외 {aggregation['excluded']} · "
-                       f"원봉 일부 미수집/진행 중 구간 {aggregation['incomplete']} · 마감 짧은 구간 보존")
-        notes = _shortage_text(ma_status, label) + _shortage_text(overlay_status, label, overlay=True)
-        if basis_notes:
-            st.caption(" · ".join(basis_notes))
-        if notes:
-            st.caption(" · ".join(notes))
+        diagnostics = st.expander("봉 범위·이동평균 근거") if compact_controls else nullcontext()
+        with diagnostics:
+            first = frame.index[0].tz_convert(zone) if frame.index.tz is not None else frame.index[0]
+            shown = min(len(frame), DISPLAY_BARS)
+            ma_scope = (f"장기 일봉 {len(daily_long):,}거래일로 먼저 계산" if basis_notes else "받은 전체로 계산")
+            st.caption(f"받은 범위 {first.strftime('%Y-%m-%d')}부터 {len(frame):,}봉 (화면 최근 {shown:,}봉, 이동평균은 {ma_scope}) · 요청 한도 {ic.REQUEST_LIMIT_TEXT[label]} · "
+                       f"공급처 {'기존 분석 원자료' if supplied is not None else 'Yahoo Finance(정규장)'}")
+            aggregation = frame.attrs.get("aggregation")
+            if aggregation:
+                st.caption(f"120분 진단 · 받은 60분봉 {aggregation['received_60']:,} · 생성 120분봉 {len(frame):,} · "
+                           f"화면 캔들 {shown:,} · 개장 기준 묶음 · 정규장 밖 제외 {aggregation['excluded']} · "
+                           f"원봉 일부 미수집/진행 중 구간 {aggregation['incomplete']} · 마감 짧은 구간 보존")
+            notes = _shortage_text(ma_status, label) + _shortage_text(overlay_status, label, overlay=True)
+            if basis_notes:
+                st.caption(" · ".join(basis_notes))
+            if notes:
+                st.caption(" · ".join(notes))
         total = time.perf_counter() - started
         lock_wait = history.attrs.get("lock_wait")
         timing = {"interval": label, "total": total, "fetch": fetch_seconds, "figure": build_seconds,
                   "bars": len(frame), "lock_wait": lock_wait, "at": now.isoformat()}
         st.session_state.setdefault(TIMING_KEY, []).append(timing)
         del st.session_state[TIMING_KEY][:-20]
-        st.caption(f"서버 준비 {total:.2f}초 (가격 조회 {fetch_seconds:.2f}초 · 그림 준비 {build_seconds:.2f}초)")
+        (settings if compact_controls else st).caption(f"서버 준비 {total:.2f}초 (가격 조회 {fetch_seconds:.2f}초 · 그림 준비 {build_seconds:.2f}초)")
 
-        s1, s2 = st.columns([1, 2])
+        s1, s2 = (settings if compact_controls else st).columns([1, 2])
         if s1.button("이동평균 설정 저장", key=f"{prefix}_save"):
             cp.save_from_state(st.session_state, current, store)
         s2.caption(cp.STATUS_TEXT.get(st.session_state.get(cp.STATUS_KEY, "session"), ""))
-        with st.expander("시장별 실시간 지원 · 지연 · 조회 가능 기간", expanded=False):
+        with (settings if compact_controls else st).expander("시장별 실시간 지원 · 지연 · 조회 가능 기간", expanded=False):
             st.dataframe(pd.DataFrame(market_support_rows()), hide_index=True, width="stretch")
             st.caption("30초는 화면 재조회 주기입니다. 봉 시작 이후 경과시간은 체결 시세 지연이 아닙니다. "
                        "공급처 실제 체결 지연은 별도 타임스탬프가 없어 미확인입니다. 한국 실시간(네이버 등) 연결은 아직 없습니다.")
