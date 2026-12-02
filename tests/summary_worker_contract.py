@@ -1,5 +1,6 @@
 """Fixed worker inputs reused by timing and quote-scope contracts; no live data."""
 from copy import deepcopy
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 
@@ -12,6 +13,17 @@ from tests.test_decision_golden_snapshot import _bench_info, _to_jsonable
 
 
 def prepare_worker(app, monkeypatch, case):
+    from stock_lab_core import market_regime
+
+    class FixedRegimeClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            fixed = datetime(2026, 6, 10, 7, tzinfo=timezone.utc)
+            return fixed.astimezone(tz) if tz is not None else fixed.replace(tzinfo=None)
+
+    # The audit timestamp is part of the result too: compare the same clock input,
+    # rather than dropping evidence fields or changing production timestamps.
+    monkeypatch.setattr(market_regime, 'datetime', FixedRegimeClock)
     sid, px, _, _, kwargs, live_gap = case
     frame, long = make_price_df(**px), make_price_df(days=600)
     originals = frame.copy(deep=True), long.copy(deep=True)
