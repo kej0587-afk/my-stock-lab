@@ -113,8 +113,10 @@ def apply_display_averages(fig, frame, ma_lines, overlay_lines):
 
 def intraday_volume_signals(frame):
     """Selected-bar volume only; daily HVY/HVQ classifications do not apply."""
+    from stock_lab_core.intraday_chart import chart_volume_average
+
     volume = pd.to_numeric(frame["Volume"], errors="coerce").where(lambda x: x >= 0)
-    mean = volume.rolling(50, min_periods=50).mean()
+    mean = chart_volume_average(frame, 50, volume=volume)
     up = frame.Close.ge(frame.Open)
     return pd.DataFrame({"volume": volume, "volume_ma": mean, "rvol": volume / mean.where(mean > 0),
                          "signal": ["선택 봉 거래량" if pd.notna(v) else "UNAVAILABLE" for v in volume],
@@ -147,6 +149,10 @@ def intraday_display_axis(fig, frame):
             if trace.type == "candlestick":
                 trace.hovertext = [f"{t}<br>O {o:,.2f} H {h:,.2f} L {l:,.2f} C {c:,.2f}"
                                    for t, o, h, l, c in zip(labels, trace.open, trace.high, trace.low, trace.close)]
+                if "VolumeUnverified" in frame:
+                    missing = frame["VolumeUnverified"].reindex(pd.DatetimeIndex(trace.x)).fillna(False)
+                    trace.hovertext = [text + "<br>구간 거래량 미확인 · RVOL 미확인" if flag else text
+                                       for text, flag in zip(trace.hovertext, missing)]
                 trace.hoverinfo = "text"
             elif trace.hovertemplate:
                 import re

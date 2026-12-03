@@ -63,3 +63,45 @@ def test_korean_five_minute_bar_excludes_the_separate_live_quote_and_daily_total
     missing = ic._kr_five_minute_bars(result, "005930.KS")
     assert len(missing) == 2 and missing.Volume.isna().all()
     assert ic._kr_five_minute_bars(result, "000660.KS").empty
+
+
+def test_disputed_kr_volume_survives_cache_merge_and_leaves_normal_bars_intact():
+    from stock_lab_core import intraday_chart as ic, precision_chart_view as precision
+
+    # The saved frame follows the same index and raw/display columns as both Yahoo fetches.
+    index = pd.date_range("2026-12-02 12:00", periods=50, freq="5min", tz="Asia/Seoul")
+    index = index.append(pd.date_range("2026-12-03 11:25", periods=4, freq="5min", tz="Asia/Seoul"))
+    history = pd.DataFrame({"Open": 199600, "High": 200000, "Low": 198800, "Close": 198900,
+                            "Volume": [10000] * 50 + [75475, 6249811, 20100, 37968]}, index=index)
+    history["SourceVolume"] = history.Volume
+    original = history.copy()
+    suspect = index[-3]
+    for label, ticker in (("5분", "000660.KS"), ("1분", "005930.KS")):
+        other = ic.build_frame(history, None, label, "KR", ticker=ticker)
+        pd.testing.assert_frame_equal(other, history)
+
+    displayed = ic.build_frame(history, None, "5분", "KR", ticker="005930.KS")
+    pd.testing.assert_frame_equal(history, original)
+    pd.testing.assert_frame_equal(displayed[["Open", "High", "Low", "Close", "SourceVolume"]],
+                                  history[["Open", "High", "Low", "Close", "SourceVolume"]])
+    pd.testing.assert_series_equal(displayed.Volume.dropna(), history.Volume.drop(suspect), check_dtype=False)
+    assert displayed.index[displayed.VolumeUnverified].tolist() == [suspect]
+    signals = precision.intraday_volume_signals(displayed)
+    assert signals.loc[suspect, ["volume", "volume_ma", "rvol"]].isna().all()
+    for when in index[-2:]:
+        mean = history.Volume.drop(suspect).loc[:when].tail(50).mean()
+        assert signals.at[when, "volume_ma"] == mean
+        assert signals.at[when, "rvol"] == pytest.approx(history.at[when, "Volume"] / mean)
+    traces = {t.name: t for t in build_figure(displayed, "5분", "KR", {}, {}).data}
+    assert pd.isna(traces["거래량"].y[-3]) and traces["거래량 MA"].y[-1] == signals.volume_ma.iloc[-1]
+    assert "유효 50봉 평균" in volume_readout(displayed, "5분", "Yahoo")
+    assert "구간 거래량 미확인" in volume_readout(displayed.loc[:suspect], "5분", "Yahoo")
+    fig = precision.build_price_figure(displayed)
+    precision.intraday_display_axis(fig, displayed)
+    assert "구간 거래량 미확인" in fig.data[0].hovertext[-3]
+    assert "구간 거래량 미확인" not in fig.data[0].hovertext[-2]
+
+    revised = history.loc[[suspect]].copy()
+    revised[["SourceVolume", "Volume"]] = 133188
+    restored = ic.build_frame(history, revised, "5분", "KR", ticker="005930.KS")
+    assert restored.at[suspect, "Volume"] == 133188 and not restored.get("VolumeUnverified", pd.Series(False, index=index)).any()

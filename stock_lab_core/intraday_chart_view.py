@@ -64,16 +64,20 @@ def volume_readout(frame, label, source):
     period = 10 if label == "주봉" else 50
     volume = pd.to_numeric(frame["Volume"], errors="coerce")
     last = volume.iloc[-1]
-    mean = volume.tail(period).mean() if volume.tail(period).count() == period else None
+    mean = ic.chart_volume_average(frame, period).iloc[-1]
+    disputed = frame.get("VolumeUnverified")
+    average_label = "유효 " if disputed is not None and disputed.any() else ""
     value = f"{last:,.0f}주" if pd.notna(last) else "거래량 미수신"
+    if disputed is not None and disputed.iloc[-1]:
+        value = "구간 거래량 미확인"
     average = f"{mean:,.0f}주" if pd.notna(mean) else "자료 부족"
     stamp = frame.index[-1].strftime("%Y-%m-%d %H:%M" if label.endswith("분") else "%Y-%m-%d")
     metric = f"거래량 {value}" if pd.notna(last) else value
-    return f"{label} {metric} · {period}봉 평균 {average} · {source} · 봉 기준 {stamp} (거래소 현지)"
+    return f"{label} {metric} · {average_label}{period}봉 평균 {average} · {source} · 봉 기준 {stamp} (거래소 현지)"
 
 
 def build_figure(frame, label, market, ma_lines, overlay_lines, *, provisional=False):
-    volume_ma = frame["Volume"].rolling(10 if label == "주봉" else 50).mean().iloc[-DISPLAY_BARS:]
+    volume_ma = ic.chart_volume_average(frame, 10 if label == "주봉" else 50).iloc[-DISPLAY_BARS:]
     frame = frame.iloc[-DISPLAY_BARS:].round(4)
     ma_lines = {p: s.iloc[-DISPLAY_BARS:].round(4) for p, s in ma_lines.items()}
     overlay_lines = {p: s.iloc[-DISPLAY_BARS:].round(4) for p, s in overlay_lines.items()}
@@ -250,7 +254,7 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
                 note = "최신 봉 미수신 · 마지막 수신 자료 유지"
             merged = ic.merge_tail(history, tail)
             st.session_state[saved_key] = merged.copy()
-            frame = ic.build_frame(merged, None, label, market, include_extended=extended)
+            frame = ic.build_frame(merged, None, label, market, include_extended=extended, ticker=ticker)
         except Exception as exc:
             st.warning(f"{ticker} {label} 차트 미연결 · {type(exc).__name__}: {exc}")
             return
@@ -264,6 +268,10 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             return
         if merged.attrs.get("volume_basis_note"):
             st.caption(merged.attrs["volume_basis_note"])
+        if "VolumeUnverified" in frame:
+            disputed = frame.index[frame["VolumeUnverified"]]
+            stamps = ", ".join(stamp.strftime("%m/%d %H:%M") for stamp in disputed[-3:])
+            st.caption(f"구간 거래량 미확인 {len(disputed)}봉 · {stamps} KST · 거래량 평균·RVOL에서 제외")
         basis_notes = None
         if spec["minutes"] is None and supplied is not None and daily_long is not None and not daily_long.empty:
             basis = BASIS_DAILY
@@ -308,6 +316,8 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         price = f"{state['close']:,.0f}" if market == "KR" else f"{state['close']:,.2f}"
         volume = ("미수신" if state["volume"] is None
                   else "집계 전(공급처 0)" if state["volume"] == 0 and state["provisional"] else f"{state['volume']:,.0f}")
+        if "VolumeUnverified" in frame and frame["VolumeUnverified"].iloc[-1]:
+            volume = "구간 미확인"
         from stock_lab_core.chart_structure import last_bar_is_provisional
         provisional = (state["provisional"] if spec["minutes"] is not None else last_bar_is_provisional(frame, ticker))
         status = "진행 중·미확정(공급처 최신 봉)" if provisional else "확정"
