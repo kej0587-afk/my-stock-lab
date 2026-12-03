@@ -1772,6 +1772,17 @@ def get_watchlist_item(ticker, name=""):
     return None
 
 
+def registered_status_caption(ticker, name=""):
+    """'이미 등록됨' plus whether the latest Today result actually contains it (no recalculation)."""
+    summary = st.session_state.get("today_queue_summary_df")
+    if not isinstance(summary, pd.DataFrame) or summary.empty or "티커" not in summary.columns:
+        return "이미 등록됨 · 오늘점검 결과 미계산"
+    for _, row in summary.iterrows():
+        if _security_matches(row.get("티커", ""), ticker, row.get("종목명", ""), name):
+            return "이미 등록됨 · 오늘점검 결과에 있음"
+    return "이미 등록됨 · 마지막 오늘점검 결과에는 없음(등록 이후 다시 계산 필요)"
+
+
 def _matches_any_registered_watch_source(ticker, name="") -> bool:
     """돈흐름 후보의 등록 상태는 실제 전광판 목록 기준으로만 확인한다."""
     candidate_ticker = sanitize_ticker_value(ticker)
@@ -14743,9 +14754,50 @@ def render_image_theme_flow_section():
 # render_money_flow_tab, render_data_basis_caption, render_refresh_control_panel
 # ════════════════════════════════════════════════════════════════════════════
 
+def _core_candidate_radar_top(limit=5):
+    flow_df = calculate_money_flow_df()
+    if flow_df is None or flow_df.empty:
+        return []
+    us = flow_df[flow_df["구분"].astype(str).str.startswith("미국") & ~flow_df["Ticker"].astype(str).str.contains(r"\.")]
+    us = us[~us.apply(lambda r: is_leveraged_or_inverse_product(r.get("ETF 이름", ""), r.get("Ticker", ""), ""), axis=1)]
+    return us.sort_values("돈흐름점수", ascending=False)["Ticker"].astype(str).head(limit).tolist()
+
+
+def _core_candidate_open_precision(ticker):
+    set_precision_target_ticker(ticker)
+    st.session_state["_pending_main_page_nav"] = "precision"
+    st.session_state["_precision_jump_notice"] = f"'{ticker}' 정밀관측소로 이동했습니다."
+    st.rerun()
+
+
+def _core_candidate_read_info(ticker):
+    snapshot = yahoo_metadata_reader.read(
+        "info", ticker, lambda symbol: yf.Ticker(symbol, **yahoo_session_kwargs()).get_info(),
+        is_success=lambda value: isinstance(value, dict) and bool(value),
+    )
+    return snapshot.get("data") if isinstance(snapshot.get("data"), dict) else {}
+
+
+def render_core_candidate_section():
+    from stock_lab_core import core_candidates_view
+    from stock_lab_core.etf_holdings import load_etf_holdings
+    core_candidates_view.render(
+        st, holdings_table=globals().get("holdings_table", pd.DataFrame()),
+        load_histories=lambda tickers: prefetch_price_data_parallel(tickers, period="5y"),
+        read_info=_core_candidate_read_info,
+        load_holdings=lambda ticker: load_etf_holdings(ticker),
+        today_signal_df=st.session_state.get("portfolio_today_signal_df"),
+        open_precision=_core_candidate_open_precision,
+        add_watch=lambda row: add_money_flow_row_to_watchlist(row, is_stock=False),
+        radar_top=_core_candidate_radar_top,
+    )
+
+
 def render_money_flow_tab():
-    view = st.segmented_control("돈흐름 보기", ["통합 현황", "ETF 원자료", "테마 원자료", "키움 시장근거"], default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
-    if view == "통합 현황":
+    view = st.segmented_control("돈흐름 보기", ["통합 현황", "ETF 원자료", "테마 원자료", "장기 코어 후보", "키움 시장근거"], default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
+    if view == "장기 코어 후보":
+        render_core_candidate_section()
+    elif view == "통합 현황":
         render_today_market_flow_panel(get_cached_today_market_flow_snapshot(), show_shortlist=True)
     elif view == "ETF 원자료":
         render_money_flow_etf_section()
@@ -20541,7 +20593,7 @@ def render_pre_buy_final_check_panel(name, ticker, is_etf, c, fin_score, has_pos
     rows, summary = prepared_checks if prepared_checks is not None else build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=fin_meta)
 
     from stock_lab_core.precision_final_check_view import render_final_check_heading
-    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"))
+    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"), rows=rows)
     show_df = pd.DataFrame(rows)
     if c.get("is_leveraged_or_inverse"):
         from stock_lab_core.precision_final_check_view import leverage_return_basis
@@ -31350,7 +31402,7 @@ def _render_today_market_flow_send_to_watchlist(flow_df):
             st.write("")
             st.write("")
             if already_added:
-                st.caption("이미 등록됨")
+                st.caption(registered_status_caption(selected_row["Ticker"]))
             elif st.button("전광판 추가", key="today_flow_send_add", width='stretch'):
                 ok, message = add_money_flow_row_to_watchlist(selected_row)
                 if ok:
@@ -34712,11 +34764,12 @@ if main_page == "precision":
             with price_info_col:
                 st.markdown(
                     f"<div class='info-panel'>현재가: <span class='highlight'>{format_currency(display_cur_p, tkr)}</span><br>"
-                    f"3개월 수익률: <span style='color:{ret3_color}; font-weight:bold;'>{ret3_text}</span><br>"
-                    f"6개월 수익률: <span style='color:{ret6_color}; font-weight:bold;'>{ret6_text}</span><br>"
+                    f"3개월 수익률(60거래일 전 종가→현재가): <span style='color:{ret3_color}; font-weight:bold;'>{ret3_text}</span><br>"
+                    f"6개월 수익률(120거래일 전 종가→현재가): <span style='color:{ret6_color}; font-weight:bold;'>{ret6_text}</span><br>"
                     f"52주 고점대비(상단 기준가): <span style='color:{dd_c}; font-weight:bold;'>{c['dd']*100:.1f}%</span></div>",
                     unsafe_allow_html=True
                 )
+                st.caption("판정 입력과 같은 구간입니다. 돈흐름 레이더의 3개월은 63거래일 종가 기준이라 값이 다를 수 있습니다.")
             with price_refresh_col:
                 st.caption("현재가")
                 if st.button("새로고침", key=f"refresh_precision_price_{fin_key}", width='stretch', help="선택 종목의 현재가 캐시를 비우고 다시 조회합니다. 미국장은 가능하면 프리/애프터 가격을 반영합니다."):
@@ -35043,8 +35096,14 @@ if main_page == "precision":
             precision_hold_or_cut = render_hold_or_cut_panel(name, tkr, is_etf, fin_score, fin_meta, c, my_p, has_p)
         if overview_tab.open:
             with overview_header.container():
-                render_overview(st, overview_values(c, precision_final_check, precision_entry_plan, precision_strategy,
-                                ticker=tkr, is_etf=is_etf, held=has_p), name=name, ticker=tkr)
+                _overview_values = overview_values(c, precision_final_check, precision_entry_plan, precision_strategy,
+                                                   ticker=tkr, is_etf=is_etf, held=has_p)
+                render_overview(st, _overview_values, name=name, ticker=tkr)
+                from stock_lab_core.core_candidates_view import render_precision_questions
+                render_precision_questions(
+                    st, tkr, held=has_p, values=_overview_values, hold=precision_hold_or_cut, decision=c,
+                    today_signal_df=st.session_state.get("portfolio_today_signal_df"),
+                )
         if management_tab.open:
             with management_header.container():
                 values = overview_values(c, precision_final_check, precision_entry_plan, precision_strategy,
