@@ -14744,7 +14744,14 @@ def render_image_theme_flow_section():
 # ════════════════════════════════════════════════════════════════════════════
 
 def render_money_flow_tab():
-    view = st.segmented_control("돈흐름 보기", ["통합 현황", "ETF 원자료", "테마 원자료", "키움 시장근거"], default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
+    from stock_lab_core import toss_panel
+    options = ["통합 현황", "ETF 원자료", "테마 원자료", "키움 시장근거"]
+    if toss_panel.allowed(AUTH_MODE, CURRENT_USER_EMAIL):
+        options.append("토스 산업·수급")
+    view = st.segmented_control("돈흐름 보기", options, default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
+    if view == "토스 산업·수급":
+        toss_panel.render_connection(AUTH_MODE, CURRENT_USER_EMAIL)
+        return
     if view == "통합 현황":
         render_today_market_flow_panel(get_cached_today_market_flow_snapshot(), show_shortlist=True)
     elif view == "ETF 원자료":
