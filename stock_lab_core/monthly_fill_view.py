@@ -31,25 +31,39 @@ def edit_plans(st, calc_rows, confirmed, plan_rows, *, client, owner, scope, mon
         prev = confirmed.get(t) or {}
         records.append({"종목": r["name"], "티커": t, **summary.get(t, {}),
                         "월계획안(원)": round(prev.get("plan_krw", r["final_alloc"])), "기존 버전": prev.get("plan_version"), "매수 기록": False})
-    df = pd.DataFrame(records)
-    identity = [[r["티커"], r["기존 버전"], r["월계획안(원)"]] for r in records]
+    identity = [[r["티커"], r["기존 버전"]] for r in records]
+    identity.append(st.session_state.get("_monthly_store_rev", 0))
     version = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:12]
     draft_key = f"monthly_plan_edits_{owner}_{scope}_{month}"
     draft = st.session_state.get(draft_key, {})
-    if draft.get("version") == version:
+    refresh = st.button("편집표를 최신 계산값으로 다시 열기", key=draft_key+"_refresh",
+                        help="저장 전 편집값과 행 선택을 지우고 현재 계산값을 불러옵니다.")
+    if refresh or draft.get("version") != version:
+        inputs = [{"ticker": r["ticker"].upper(), "holding_type": types[r["ticker"].upper()],
+                   "multiplier": r.get("multiplier"), "tap_raw": r.get("tap_raw"),
+                   "decision_code": (decisions.get(r["ticker"].upper()) or {}).get("decision_code")} for r in eligible]
+        draft = {"version": version, "records": records, "inputs": inputs,
+                 "asof": datetime.now(KST).isoformat(timespec="microseconds")}
+        st.session_state[draft_key] = draft
+    # Streamlit includes every displayed cell in the editor identity. A changing live weight must
+    # not replace the widget between a click and the form submission that consumes that click.
+    df = pd.DataFrame(draft["records"])
+    if "amounts" in draft:
         df["월계획안(원)"] = df["티커"].map(draft["amounts"])
+    st.caption(f"편집표 기준 {draft['asof'][:19].replace('T', ' ')} KST · 최신 실행 상한과 게이트는 월적립 계산 결과에서 확인하세요.")
     order = ["종목", "현재비중(%)", "목표비중(%)", "월계획안(원)", "계획 차감 집행액", "계획 외 집행액",
              "남은 계획액", "오늘 추가 가능액", "월적립 게이트", "매수 기록"]
     order = [c for c in order if c in df] + [c for c in df if c not in order]
     with st.form(f"monthly_draft_{owner}_{scope}_{month}_{version}", enter_to_submit=False):
         edited = st.data_editor(df, disabled=[c for c in df if c not in ("월계획안(원)", "매수 기록")], column_order=order, hide_index=True, width="stretch",
                                 column_config={"월계획안(원)": st.column_config.NumberColumn(min_value=0, step=1, required=True)},
-                                key=f"monthly_editor_{owner}_{scope}_{month}_{version}")
+                                key=f"monthly_editor_{owner}_{scope}_{month}_{version}_{draft['asof']}")
         st.caption("편집 중인 금액은 임시안입니다. 확정하면 이 계좌 범위의 새 월계획 버전으로 저장합니다. 오늘의 게이트와 실행 상한은 별도로 계산합니다.")
         open_book = st.form_submit_button("선택 종목 매수 기록 열기")
         submitted = st.form_submit_button("이번 달 계획 확정" if not confirmed else "수정 월계획 새 버전으로 확정")
     if open_book:
-        st.session_state[draft_key] = {"version": version, "amounts": dict(zip(edited["티커"], edited["월계획안(원)"]))}
+        draft["amounts"] = dict(zip(edited["티커"], edited["월계획안(원)"]))
+        st.session_state[draft_key] = draft
         picked = edited.loc[edited["매수 기록"], "티커"]
         if len(picked) == 1:
             return picked.iloc[0]
@@ -61,8 +75,7 @@ def edit_plans(st, calc_rows, confirmed, plan_rows, *, client, owner, scope, mon
         if amounts.isna().any() or (amounts < 0).any() or (amounts > 999999999999).any():
             st.warning("종목별 원화 계획액을 확인하세요.")
             return
-        selected = [dict(r, final_alloc=values[r["ticker"].upper()], holding_type=types[r["ticker"].upper()],
-                         decision_code=(decisions.get(r["ticker"].upper()) or {}).get("decision_code")) for r in eligible]
+        selected = [dict(r, final_alloc=values[r["ticker"]]) for r in draft["inputs"]]
         count, status = monthly_store.confirm_plan(client, owner_email=owner, account_scope=scope, month_key=month,
                                                   rows=selected, existing=plan_rows)
         _feedback(st, status, f"{count}종목의 월계획을 새 버전으로 확정했습니다.")

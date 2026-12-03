@@ -71,7 +71,9 @@ def test_edit_confirm_and_actual_outside_fill_do_not_change_each_other():
 
 def test_row_action_preserves_unconfirmed_draft_and_never_creates_a_fill():
     from stock_lab_core.monthly_store import PLANS, EXECUTIONS
-    app = AppTest.from_string(SCRIPT).run()
+    changing_quotes = SCRIPT.replace("calc={'ticker'", "st.session_state.quotes = st.session_state.get('quotes', 0) + 1\ncalc={'ticker'").replace(
+        "'현재비중':1", "'현재비중':st.session_state.quotes").replace("10000.", "(10000. + st.session_state.quotes)")
+    app = AppTest.from_string(changing_quotes).run()
 
     def edit(amount):
         key = next(k for k in app.session_state.filtered_state if k.startswith("monthly_editor_"))
