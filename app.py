@@ -1157,6 +1157,17 @@ def require_login():
 CURRENT_USER_EMAIL = require_login()
 IS_PUBLIC_DEMO = is_public_demo_mode()
 
+from stock_lab_core.report_build import stale_registered_modules
+
+_STALE_CODE_MODULES = stale_registered_modules()
+if _STALE_CODE_MODULES:
+    st.error(
+        f"배포 코드가 바뀌었지만 실행 중인 앱이 이전 모듈 {len(_STALE_CODE_MODULES)}개를 쓰고 있습니다. "
+        "화면 일부가 오류로 멈출 수 있으니 Streamlit Cloud에서 Reboot app이 필요합니다. · "
+        + ", ".join(name.removeprefix("stock_lab_core.") for name in _STALE_CODE_MODULES[:6])
+        + (" 외" if len(_STALE_CODE_MODULES) > 6 else "")
+    )
+
 
 DEFAULT_ACCOUNT_TYPES = ["일반", "ISA", "연금저축", "IRP"]
 
