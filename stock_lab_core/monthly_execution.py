@@ -278,8 +278,9 @@ def monthly_totals(rows, *, executed_status):
 def executed_by_ticker(executions, *, account_scope, month_key):
     """Sum execution records of the same scope and month. Rows of another scope or month are ignored."""
     totals = {}
-    for row in executions or []:
-        if str(row.get("account_scope")) != str(account_scope) or str(row.get("month_key")) != str(month_key):
+    from stock_lab_core.monthly_fills import active_fills, allocation_kind
+    for row in active_fills(executions, account_scope=account_scope, month_key=month_key):
+        if allocation_kind(row) == "계획 외":
             continue
         if not _finite(row.get("amount_krw")):
             continue

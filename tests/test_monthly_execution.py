@@ -89,6 +89,14 @@ class _Table:
     def __init__(self, db, name):
         self.db, self.name, self.filters, self.payload = db, name, [], None
 
+    def order(self, key):
+        assert key == "id"
+        return self
+
+    def range(self, start, end):
+        self.page = slice(start, end + 1)
+        return self
+
     def select(self, *_):
         return self
 
@@ -103,7 +111,7 @@ class _Table:
     def execute(self):
         rows = self.db.setdefault(self.name, [])
         if self.payload is None:
-            return type("R", (), {"data": [r for r in rows if all(r.get(k) == v for k, v in self.filters)]})()
+            return type("R", (), {"data": [r for r in rows if all(r.get(k) == v for k, v in self.filters)][self.page]})()
         for row in self.payload:
             if self.name == monthly_store.EXECUTIONS and any(
                     r["exec_key"] == row["exec_key"] and r["owner_email"] == row["owner_email"] for r in rows):

@@ -28,11 +28,36 @@ def _duplicate(exc):
     return "23505" in text or "duplicate key" in text
 
 
+def _read_pages(query):
+    rows = []
+    query = query.order("id")
+    while True:
+        response = query.range(len(rows), len(rows) + 499).execute()
+        page = getattr(response, "data", None)
+        if not isinstance(page, list):
+            raise ValueError("monthly read returned no row list")
+        rows.extend(page)
+        if len(page) < 500:
+            return rows
+
+
+def fills_in_other_scopes(client, *, owner_email, accounts, account_scope, month_key):
+    """New detailed fills carry the actual account even when recorded in a different selection."""
+    if not accounts:
+        return [], "ok"
+    try:
+        query = (client.table(EXECUTIONS).select("*").eq("owner_email", owner_email).eq("month_key", month_key)
+                 .neq("account_scope", account_scope).in_("conditions->>fill_account", list(accounts)))
+        return _read_pages(query), "ok"
+    except Exception:
+        return [], "error"
+
+
 def load_month(client, table, *, owner_email, account_scope, month_key):
     try:
-        res = (client.table(table).select("*").eq("owner_email", owner_email).eq("account_scope", account_scope)
-               .eq("month_key", month_key).execute())
-        return list(getattr(res, "data", None) or []), "ok"
+        query = (client.table(table).select("*").eq("owner_email", owner_email).eq("account_scope", account_scope)
+                 .eq("month_key", month_key))
+        return _read_pages(query), "ok"
     except Exception as exc:
         if _table_missing(exc):
             return [], "table_missing"
