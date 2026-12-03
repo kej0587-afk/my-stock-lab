@@ -1157,9 +1157,12 @@ def require_login():
 CURRENT_USER_EMAIL = require_login()
 IS_PUBLIC_DEMO = is_public_demo_mode()
 
-from stock_lab_core.report_build import stale_registered_modules
+import stock_lab_core.report_build as _report_build_module
 
-_STALE_CODE_MODULES = stale_registered_modules()
+# An auto-deployed app.py can run against the pre-deploy report_build, which lacks this helper.
+_stale_registered_modules = getattr(_report_build_module, "stale_registered_modules", None)
+_STALE_CODE_MODULES = (_stale_registered_modules() if callable(_stale_registered_modules)
+                       else ["report_build(배포 전 버전)"])
 if _STALE_CODE_MODULES:
     st.error(
         f"배포 코드가 바뀌었지만 실행 중인 앱이 이전 모듈 {len(_STALE_CODE_MODULES)}개를 쓰고 있습니다. "
