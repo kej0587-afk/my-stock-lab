@@ -20593,7 +20593,10 @@ def render_pre_buy_final_check_panel(name, ticker, is_etf, c, fin_score, has_pos
     rows, summary = prepared_checks if prepared_checks is not None else build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=fin_meta)
 
     from stock_lab_core.precision_final_check_view import render_final_check_heading
-    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"), rows=rows)
+    import inspect
+    # A Cloud process can keep the pre-deploy module after app.py updates; call the old signature then.
+    heading_kwargs = {"rows": rows} if "rows" in inspect.signature(render_final_check_heading).parameters else {}
+    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"), **heading_kwargs)
     show_df = pd.DataFrame(rows)
     if c.get("is_leveraged_or_inverse"):
         from stock_lab_core.precision_final_check_view import leverage_return_basis
