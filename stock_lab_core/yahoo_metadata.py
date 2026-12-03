@@ -76,7 +76,9 @@ class YahooMetadataReader:
             if now < self._retry_after:
                 self._counts["blocked"] += 1
                 count_event(f"yahoo_metadata.{diagnostic_operation}.blocked")
-                return self._unavailable(key, "rate_limited", allow_stale)
+                result = self._unavailable(key, "rate_limited", allow_stale)
+                result["cooldown_remaining"] = round(self._retry_after - now)
+                return result
             failure = self._failures.get(key)
             if failure and now < failure[0]:
                 self._counts["blocked"] += 1
@@ -101,7 +103,10 @@ class YahooMetadataReader:
                     self._counts["rate_limits"] += 1
                     count_event(f"yahoo_metadata.{diagnostic_operation}.rate_limit")
                     logging.warning("Yahoo metadata rate limited; pausing requests for %ss", pause)
-                    return self._unavailable(key, "rate_limited", allow_stale)
+                    result = self._unavailable(key, "rate_limited", allow_stale)
+                    result["cooldown_remaining"] = round(pause)
+                    result["provider_called"] = True
+                    return result
                 success, value, status = False, None, "error"
             else:
                 status = "no_data"
