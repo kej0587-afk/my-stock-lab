@@ -85,7 +85,7 @@ def test_company_overlap_from_holdings():
     snap_c = {"status": "ok", "scope": "all_reported", "rows": [{"ticker": "AAA", "weight_pct": 5.0}, {"ticker": "BBB", "weight_pct": 3.0}]}
     snap_h = {"status": "partial", "scope": "top10", "rows": [{"ticker": "AAA", "weight_pct": 2.0}]}
     out = cc.overlap_summary("RSP", {"SPY": 50.0, "BBB": 5.0}, snap_c, {"SPY": snap_h})
-    assert "BBB 직접보유" in out["기업중복"] and "SPY 공통 1종목 · 겹침 2.0%" in out["기업중복"]
+    assert "BBB 직접보유" in out["기업중복"] and "SPY 공통 1종목 · 겹침 2.0%(상위 10)" in out["기업중복"]
 
 
 def test_expense_units():

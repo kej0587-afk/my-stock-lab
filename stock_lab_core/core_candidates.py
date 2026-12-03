@@ -96,6 +96,8 @@ EXPOSURE_TAGS = {
     "418660.KS": {"미국 대형 광역", "기술·성장"},
 }
 
+SCOPE_LABELS = {"all_reported": "전체 공시", "partial": "일부", "top10": "상위 10", "top5": "상위 5"}
+
 TIER_ORDER = {"장기 코어 후보": 0, "코어 후보 · 추가 확인": 1, "위성 후보": 2, "판정 보류": 3, "코어 제외": 4}
 
 
@@ -355,8 +357,8 @@ def overlap_summary(candidate, holdings_weights, candidate_holdings=None, held_e
             common = set(cand_w) & set(hw)
             if common:
                 ov = sum(min(cand_w[c], hw[c]) for c in common)
-                parts.append(f"{etf} 공통 {len(common)}종목 · 겹침 {ov:.1f}%({hsnap.get('scope', '범위 미확인')})")
-        scope = snap.get("scope") or "범위 미확인"
+                parts.append(f"{etf} 공통 {len(common)}종목 · 겹침 {ov:.1f}%({SCOPE_LABELS.get(hsnap.get('scope'), '범위 미확인')})")
+        scope = SCOPE_LABELS.get(snap.get("scope"), "범위 미확인")
         company = ("; ".join(parts) if parts else "확인 범위 내 공통 종목 없음") + f" [후보 구성 {scope}]"
     return {"업종중복": ", ".join(shared) if shared else "없음(분류 기준)", "기업중복": company}
 
