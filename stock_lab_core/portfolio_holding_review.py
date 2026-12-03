@@ -35,14 +35,17 @@ def _final_check_summary(value):
     return dict(summary) if isinstance(summary, Mapping) else {}
 
 
-def capture_precision_review(state, context, ticker, decision, final_check, *, valuation=None, captured_at=None):
+def capture_precision_review(state, context, ticker, decision, final_check, *, valuation=None, captured_at=None, entry_plan=None):
     """Store only completed, scoped evidence; never persist account data externally."""
     key = portfolio_flow_ticker_key(ticker)
     if not context or not key or not isinstance(decision, Mapping) or not isinstance(final_check, Mapping):
         return
     cache = state.get(PRECISION_KEY)
     reviews = dict(cache.get("reviews", {})) if isinstance(cache, dict) and cache.get("context") == context else {}
+    amount = next((row.get("값") for row in (entry_plan or {}).get("amount_split", [])
+                   if row.get("구분") == "오늘 실행가능액"), None)
     reviews[key] = deepcopy({
+        "entry_amount": "0원" if str(amount).startswith("0 ·") or amount == "0" else amount,
         "basis": decision.get("input_basis", {}),
         "workflow": decision.get("execution_workflow", {}),
         "final": _final_check_summary(final_check),

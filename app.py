@@ -3943,6 +3943,7 @@ def monthly_execution_context():
             logging.warning("Monthly execution storage client unavailable")
     return {
         "gate_reader": monthly_today_gate,
+        "review_context": portfolio_signal_input_context(),
         "cash_krw": get_cash_available_for_dca(None),
         "store": {"client": client, "owner_email": CURRENT_USER_EMAIL,
                   "accounts": list(st.session_state.get("acc_filter", []))},
@@ -35053,7 +35054,7 @@ if main_page == "precision":
         from stock_lab_core.portfolio_holding_review import capture_precision_review
         capture_precision_review(
             st.session_state, portfolio_signal_input_context(), tkr, c, precision_final_check,
-            valuation=precision_valuation,
+            valuation=precision_valuation, entry_plan=precision_entry_plan,
         )
         precision_review_download.update(
             selected_ticker=tkr, result_ticker=tkr, decision=c, completion="complete", stage="panels",
