@@ -9,6 +9,7 @@ from stock_lab_core import report_build
 
 
 MODULES = ("market_regime", "today_queue", "chart_scorecard", "scorecard_review", "etf_holdings", "precision_review_export",
+           "intraday_chart", "intraday_chart_view", "kis_display_chart", "kis_chart_probe",
            "monthly_fill_view", "monthly_fills", "monthly_review_summary", "monthly_store", "monthly_execution",
            "monthly_execution_view", "monthly_rebalance_view", "precision_check_evidence", "precision_overview", "extended_check_review",
            "chart_patterns", "chart_execution", "precision_chart_view", "chart_structure", "execution_readiness",

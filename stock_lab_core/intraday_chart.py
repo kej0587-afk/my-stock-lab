@@ -94,6 +94,12 @@ def fetch_yahoo(ticker: str, interval: str, period: str, include_extended=False)
     out = _clean(frame)
     if include_extended and market_of(ticker) == "US" and interval.endswith("m"):
         out = mask_unverified_extended_volume(out)
+    # yfinance can map a missing source volume to zero. Keep this ambiguity out
+    # of display averages while retaining the adapter value for inspection.
+    if not out.empty and out["Volume"].eq(0).any():
+        if "SourceVolume" not in out:
+            out["SourceVolume"] = out["Volume"]
+        out.loc[out["Volume"].eq(0), "Volume"] = float("nan")
     out.attrs.update(lock_wait=waited, fetch_seconds=time.perf_counter() - started,
                      retrieved_at=pd.Timestamp.now(tz="UTC").isoformat())
     return out
@@ -312,6 +318,8 @@ def refresh_display_daily(history, tail):
         tail.index = tail.index.tz_localize(None).normalize()
     elif tail.index.tz is not None:
         tail = tail.tz_convert(history.index.tz)
+    if not history.empty and tail.index[-1] < history.index[-1]:
+        return history, "일봉 최신 행 미수신 · 기존 원자료 유지"
     shared = history.index.intersection(tail.index)
     shared = shared[shared < tail.index[-1]]
     if not len(shared):
@@ -320,3 +328,7 @@ def refresh_display_daily(history, tail):
     if not math.isclose(old, new, rel_tol=1e-4):
         return history, "일봉 조정가격 기준 차이 · 기존 자료 유지"
     return merge_tail(history, tail), "표시용 당일 일봉 갱신 · 판정 원자료 유지"
+
+
+from stock_lab_core.report_build import register_loaded_source
+register_loaded_source(__name__, __file__)

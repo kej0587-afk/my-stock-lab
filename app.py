@@ -34946,7 +34946,9 @@ if main_page == "precision":
                         chart_details=False)
 
                 render_analysis_chart(st, tkr, store=_chart_store, key="precision_analysis",
-                                      timeframe_frames=_chart_frames, analysis_renderer=_render_analysis_frame, compact_controls=True,
+                                      timeframe_frames={**_chart_frames, "일봉": df}, analysis_renderer=_render_analysis_frame, compact_controls=True,
+                                      observation_lines=levels if show_scenario_lines else {},
+                                      plan_stop=precision_entry_plan.get("stop") if show_stop_line else None,
                                       daily_long=load_precision_long_daily(tkr))
                 render_paths(st, precision_strategy)
             if diagnostics_tab.open:
