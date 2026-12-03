@@ -184,7 +184,7 @@ def test_fetch_extended_flag_is_minute_us_only(monkeypatch):
     class Ticker:
         def history(self,**kw): calls.append(kw); return _bars(["2026-12-02 08:00"])
     monkeypatch.setattr(yf,"Ticker",lambda *a,**kw: Ticker())
-    for ticker,interval in [("OKTA","5m"),("OKTA","1d"),("005930.KS","5m")]:
+    for ticker,interval in [("OKTA","5m"),("OKTA","1d"),("005930.KS","30m")]:
         ic.fetch_yahoo(ticker,interval,"1d",True)
     assert [c["prepost"] for c in calls]==[True,False,False]
     assert all(c["auto_adjust"] for c in calls)

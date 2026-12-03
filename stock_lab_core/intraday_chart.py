@@ -75,6 +75,50 @@ def _clean(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _kr_five_minute_bars(result, ticker):
+    """Read timestamped Yahoo interval rows before its separate latest quote is merged."""
+    from yfinance import utils
+
+    meta = result.get("meta") or {}
+    if (meta.get("symbol") != ticker or meta.get("exchangeTimezoneName") != "Asia/Seoul"
+            or meta.get("dataGranularity") != "5m"):
+        return _clean(None)
+    stamps = result.get("timestamp") or []
+    quotes = (result.get("indicators") or {}).get("quote") or []
+    if not stamps or not quotes:
+        return _clean(None)
+    quote = dict(quotes[0])
+    if quote.get("volume") is None:
+        quote["volume"] = [None] * len(stamps)
+    if any(len(quote.get(k) or []) != len(stamps) for k in ("open", "high", "low", "close", "volume")):
+        return _clean(None)
+    data = dict(result, indicators={**result["indicators"], "quote": [quote]})
+    frame = utils.auto_adjust(utils.parse_quotes(data))
+    frame.index = pd.to_datetime(frame.index, utc=True).tz_convert("Asia/Seoul")
+    # Off-grid quotes do not establish the OHLCV of a five-minute bar.
+    frame = _clean(frame.loc[frame.index == frame.index.floor("5min")])
+    if frame.empty:
+        return frame
+    frame["SourceVolume"] = frame["Volume"]
+    frame["Volume"] = frame["Volume"].where(frame["Volume"] > 0)
+    # A grid-aligned last observation may itself carry the session total.
+    # Reject a contradiction in the same response; never derive the missing interval by subtraction.
+    session_at = pd.to_datetime(meta.get("regularMarketTime"), unit="s", utc=True, errors="coerce")
+    total = pd.to_numeric(meta.get("regularMarketVolume"), errors="coerce")
+    last = frame.index[-1]
+    if pd.notna(session_at) and pd.notna(total) and total > 0:
+        session_at = session_at.tz_convert("Asia/Seoul")
+        same_day = frame.loc[frame.index.normalize() == last.normalize(), "Volume"]
+        if session_at.date() == last.date() and session_at >= last and same_day.sum() > total:
+            frame.loc[last, "Volume"] = float("nan")
+            frame.attrs["volume_basis_note"] = "마지막 5분 거래량 미확인 · 같은 거래일의 봉 합계가 공급처 일 누적량을 초과"
+    value = frame["SourceVolume"].iloc[-1]
+    frame.attrs["kr_five_minute_source"] = (
+        f"{last:%m/%d %H:%M} KST · 원거래량 {value:,.0f}주" if pd.notna(value) else f"{last:%m/%d %H:%M} KST · 원거래량 미수신"
+    )
+    return frame
+
+
 def fetch_yahoo(ticker: str, interval: str, period: str, include_extended=False) -> pd.DataFrame:
     """One Yahoo request. Waits at most 5 s for the shared Yahoo lock so a running
     Today scan cannot freeze the chart; the wait is recorded in ``attrs``."""
@@ -85,13 +129,29 @@ def fetch_yahoo(ticker: str, interval: str, period: str, include_extended=False)
     locked = YAHOO_HISTORY_LOCK.acquire(timeout=5)
     waited = time.perf_counter() - started
     try:
-        frame = yf.Ticker(ticker, **yahoo_session_kwargs()).history(
-            period=period, interval=interval, auto_adjust=True,
-            prepost=bool(include_extended and market_of(ticker) == "US" and interval.endswith("m")), actions=False, timeout=8)
+        if interval == "5m" and market_of(ticker) == "KR":
+            from urllib.parse import quote
+            from yfinance.data import YfData
+            try:
+                response = YfData(**yahoo_session_kwargs()).get(
+                    "https://query2.finance.yahoo.com/v8/finance/chart/" + quote(ticker, safe=""),
+                    params={"interval": interval, "range": period, "includePrePost": "false"}, timeout=8,
+                )
+                response.raise_for_status()
+                results = (response.json().get("chart") or {}).get("result") or []
+                frame = _kr_five_minute_bars(results[0], ticker) if results else _clean(None)
+            except Exception as exc:
+                # Preserve the existing display history when a normal quote request fails.
+                frame = _clean(None)
+                frame.attrs["request_error"] = type(exc).__name__
+        else:
+            frame = yf.Ticker(ticker, **yahoo_session_kwargs()).history(
+                period=period, interval=interval, auto_adjust=True,
+                prepost=bool(include_extended and market_of(ticker) == "US" and interval.endswith("m")), actions=False, timeout=8)
     finally:
         if locked:
             YAHOO_HISTORY_LOCK.release()
-    out = _clean(frame)
+    out = frame if interval == "5m" and market_of(ticker) == "KR" else _clean(frame)
     if include_extended and market_of(ticker) == "US" and interval.endswith("m"):
         out = mask_unverified_extended_volume(out)
     # yfinance can map a missing source volume to zero. Keep this ambiguity out
@@ -140,6 +200,12 @@ def merge_tail(history: pd.DataFrame, tail: pd.DataFrame) -> pd.DataFrame:
     merged = pd.concat([history.loc[~history.index.isin(tail.index)], tail]).sort_index()
     merged = merged[~merged.index.duplicated(keep="last")]
     merged.attrs.update(tail.attrs)
+    if "kr_five_minute_source" in tail.attrs or "kr_five_minute_source" in history.attrs:
+        latest = tail if tail.index[-1] >= history.index[-1] else history
+        for field in ("kr_five_minute_source", "volume_basis_note"):
+            merged.attrs.pop(field, None)
+            if field in latest.attrs:
+                merged.attrs[field] = latest.attrs[field]
     return merged
 
 
