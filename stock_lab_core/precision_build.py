@@ -9,7 +9,8 @@ from stock_lab_core import report_build
 
 
 MODULES = ("market_regime", "today_queue", "chart_scorecard", "scorecard_review", "etf_holdings", "precision_review_export",
-           "precision_check_evidence", "precision_overview", "extended_check_review",
+           "monthly_fill_view", "monthly_fills", "monthly_review_summary", "monthly_store", "monthly_execution",
+           "monthly_execution_view", "monthly_rebalance_view", "precision_check_evidence", "precision_overview", "extended_check_review",
            "chart_patterns", "chart_execution", "precision_chart_view", "chart_structure", "execution_readiness",
            "data_freshness", "money_flow", "execution_gate", "decision_workflow", "flow_connection", "prices",
            "valuation_inputs", "today_enrichment", "earnings_comparison", "flow_ability_evidence", "flow_snapshot", "flow_symbols", "today_snapshot",
