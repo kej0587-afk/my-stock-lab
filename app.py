@@ -1157,6 +1157,20 @@ def require_login():
 CURRENT_USER_EMAIL = require_login()
 IS_PUBLIC_DEMO = is_public_demo_mode()
 
+import stock_lab_core.report_build as _report_build_module
+
+# An auto-deployed app.py can run against the pre-deploy report_build, which lacks this helper.
+_stale_registered_modules = getattr(_report_build_module, "stale_registered_modules", None)
+_STALE_CODE_MODULES = (_stale_registered_modules() if callable(_stale_registered_modules)
+                       else ["report_build(배포 전 버전)"])
+if _STALE_CODE_MODULES:
+    st.error(
+        f"배포 코드가 바뀌었지만 실행 중인 앱이 이전 모듈 {len(_STALE_CODE_MODULES)}개를 쓰고 있습니다. "
+        "화면 일부가 오류로 멈출 수 있으니 Streamlit Cloud에서 Reboot app이 필요합니다. · "
+        + ", ".join(name.removeprefix("stock_lab_core.") for name in _STALE_CODE_MODULES[:6])
+        + (" 외" if len(_STALE_CODE_MODULES) > 6 else "")
+    )
+
 
 DEFAULT_ACCOUNT_TYPES = ["일반", "ISA", "연금저축", "IRP"]
 
@@ -1621,7 +1635,14 @@ def _security_identity_keys(ticker="", name="") -> set[str]:
     keys: set[str] = set()
     ticker_keys = _security_ticker_keys(ticker)
     name_text = str(name or "")
-    for embedded in re.findall(r"\b\d{6}(?:\.(?:KS|KQ))?\b|\b[A-Z]{1,6}(?:\.[A-Z]{1,4})?\b", name_text):
+    # Only a ticker the name actually carries: "(XLV)", a whole-name symbol, or a 6-digit KR code.
+    # Plain capitalised words (ETF, SPDR, MSCI, NASDAQ, U.S) are not tickers; treating them as
+    # such made every "... ETF" match every other one in the watchlist.
+    embedded_symbols = re.findall(r"\b\d{6}(?:\.(?:KS|KQ))?\b", name_text)
+    embedded_symbols += re.findall(r"\(\s*([A-Z]{1,6}(?:\.[A-Z]{1,4})?)\s*\)", name_text)
+    if re.fullmatch(r"\s*[A-Z]{1,6}(?:\.[A-Z]{1,4})?\s*", name_text):
+        embedded_symbols.append(name_text.strip())
+    for embedded in embedded_symbols:
         ticker_keys.update(_security_ticker_keys(embedded))
     for key in ticker_keys:
         keys.add(f"T:{key}")
@@ -20593,7 +20614,10 @@ def render_pre_buy_final_check_panel(name, ticker, is_etf, c, fin_score, has_pos
     rows, summary = prepared_checks if prepared_checks is not None else build_pre_buy_final_checks(name, ticker, is_etf, c, fin_score, has_pos, my_price, fin_meta=fin_meta)
 
     from stock_lab_core.precision_final_check_view import render_final_check_heading
-    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"), rows=rows)
+    import inspect
+    # A Cloud process can keep the pre-deploy module after app.py updates; call the old signature then.
+    heading_kwargs = {"rows": rows} if "rows" in inspect.signature(render_final_check_heading).parameters else {}
+    display = render_final_check_heading(st, name, summary, c.get("execution_workflow"), **heading_kwargs)
     show_df = pd.DataFrame(rows)
     if c.get("is_leveraged_or_inverse"):
         from stock_lab_core.precision_final_check_view import leverage_return_basis
