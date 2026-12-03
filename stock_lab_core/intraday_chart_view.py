@@ -262,6 +262,8 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         if frame is None or frame.empty:
             st.warning(f"{ticker} {label} 가격을 받지 못했습니다 (Yahoo 응답 없음). 잠시 뒤 다시 시도하세요.")
             return
+        if merged.attrs.get("volume_basis_note"):
+            st.caption(merged.attrs["volume_basis_note"])
         basis_notes = None
         if spec["minutes"] is None and supplied is not None and daily_long is not None and not daily_long.empty:
             basis = BASIS_DAILY
@@ -350,6 +352,8 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
                   "bars": len(frame), "lock_wait": lock_wait, "at": now.isoformat()}
         st.session_state.setdefault(TIMING_KEY, []).append(timing)
         del st.session_state[TIMING_KEY][:-20]
+        if merged.attrs.get("kr_five_minute_source"):
+            (settings if compact_controls else st).caption(f"Yahoo 5분 원응답 · {merged.attrs['kr_five_minute_source']} · 별도 시세 행 제외")
         (settings if compact_controls else st).caption(f"서버 준비 {total:.2f}초 (가격 조회 {fetch_seconds:.2f}초 · 그림 준비 {build_seconds:.2f}초)")
 
         s1, s2 = (settings if compact_controls else st).columns([1, 2])
