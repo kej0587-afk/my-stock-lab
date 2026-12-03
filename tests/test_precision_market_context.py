@@ -106,3 +106,28 @@ def test_missing_flow_can_expose_execution_amount_but_reconnected_market_blocks_
     for key in ("target", "stop", "rr_now", "current_price", "status"):
         assert plans[0][key] == plans[1][key]
     assert decision["buy_amt"] == 140000
+
+
+def test_mismatch_diagnostics_describe_only_reproducible_groups():
+    from stock_lab_core.precision_market_context import _mismatch_evidence
+    from stock_lab_core.today_restore_inputs import SCHEMA_VERSION
+    at = datetime.now(timezone.utc).isoformat()
+    original = {"acc_filter": ["test"], "_app_krw_cash": 150, "fin_score_map": {"X": 2}}
+    def fingerprint(*, input_state):
+        return repr((input_state.get("acc_filter"), input_state.get("_app_krw_cash"),
+                     input_state.get("fin_score_map")))
+    envelope = {"account_context": fingerprint(input_state=original), "account_inputs": original,
+                "version": SCHEMA_VERSION, "calculated_at": at}
+    state = {**original, "_app_krw_cash": 160, "fin_score_map": {"X": 3}}
+    result = _mismatch_evidence(state, envelope, fingerprint)
+    assert result == {"시장맥락차이항목": "현금, 보유 종목 재무점수", "시장맥락저장본시각": at,
+                      "시장맥락저장본유효기간": "2시간 이내"}
+    assert original["_app_krw_cash"] == 150
+    assert _mismatch_evidence(state, {**envelope, "account_context": "unverified"}, fingerprint) == {}
+
+
+def test_empty_live_mapping_reports_missing_without_replacing_it(tmp_path):
+    base, _, _, _, _, _, load = fixture(tmp_path)
+    empty = {}
+    selected, meta = resolve({}, base, load, snapshot=empty)
+    assert selected is empty and "미확인" in meta["시장맥락상태"]

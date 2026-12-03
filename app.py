@@ -20981,6 +20981,7 @@ def get_precision_market_snapshot():
         account_context=portfolio_signal_input_context(), build_items=build_today_queue_items,
         signature=build_today_queue_signature, load=load,
         account_context_for_scores=portfolio_signal_input_context,
+        account_context_for_state=portfolio_signal_input_context,
     )
     basis["시장맥락전체계산횟수"] = st.session_state.get("_today_full_calculation_count", 0)
     return snapshot, basis
@@ -24479,11 +24480,12 @@ def store_precision_decision_record(ticker, engine_view, c, *, has_pos, manual_p
 
 
 @timed_call("display", "queue_account_context")
-def portfolio_signal_input_context(*, financial_scores=None):
+def portfolio_signal_input_context(*, financial_scores=None, input_state=None):
     """Identify account-dependent inputs without invalidating on every live tick."""
     import hashlib
 
-    holdings = st.session_state.get("_app_holdings_table", pd.DataFrame())
+    state = st.session_state if input_state is None else input_state
+    holdings = state.get("_app_holdings_table", pd.DataFrame())
     fields = ["티커", "보유량", "매입가", "목표비중", "bucket", "운용대상", "asset_class", "is_etf"]
     rows = []
     held_keys = set()
@@ -24493,11 +24495,11 @@ def portfolio_signal_input_context(*, financial_scores=None):
             held_keys.add(_portfolio_flow_ticker_key(row.get("티커", "")))
     payload = {
         "owner": str(CURRENT_USER_EMAIL or "").strip().lower(),
-        "accounts": sorted(st.session_state.get("acc_filter", [])),
+        "accounts": sorted(state.get("acc_filter", [])),
         "holdings": sorted(rows),
-        "cash": [st.session_state.get("_app_krw_cash", 0), st.session_state.get("_app_usd_cash", 0)],
-        "reserve_target": st.session_state.get("_app_reserve_target_weight", 0),
-        "financial_scores": {key: value for key, value in (st.session_state.get("fin_score_map", {})
+        "cash": [state.get("_app_krw_cash", 0), state.get("_app_usd_cash", 0)],
+        "reserve_target": state.get("_app_reserve_target_weight", 0),
+        "financial_scores": {key: value for key, value in (state.get("fin_score_map", {})
                              if financial_scores is None else financial_scores).items()
                              if _portfolio_flow_ticker_key(key) in held_keys},
         "version": TODAY_QUEUE_LOGIC_VERSION,
