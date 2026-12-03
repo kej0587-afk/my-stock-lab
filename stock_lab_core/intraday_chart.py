@@ -372,8 +372,45 @@ def last_bar_state(frame: pd.DataFrame, label: str, now: pd.Timestamp, session: 
             "provisional": provisional, "lag_minutes": lag, "intraday": intraday}
 
 
-def build_frame(history: pd.DataFrame, tail: pd.DataFrame | None, label: str, market="US", *, include_extended=False) -> pd.DataFrame:
+# Independently reconciled full intervals; compare a received value, never supply one.
+# Source: docs/maintenance/20261203_samsung_volume_reconciliation.md (Yahoo 1m and KIS KRX).
+_KR_VOLUME_REFERENCES = {
+    "005930.KS": {pd.Timestamp("2026-12-03 11:30", tz="Asia/Seoul"): 133188},
+}
+
+
+def _screen_kr_interval_volume(frame, ticker):
+    if frame.empty:
+        return frame
+    source = frame.get("SourceVolume", frame["Volume"])
+    # An upstream contradiction may already have cleared the display value.
+    disputed = source.gt(0) & frame["Volume"].isna()
+    for stamp, verified in _KR_VOLUME_REFERENCES.get(ticker, {}).items():
+        if stamp in source.index and (pd.isna(source.at[stamp]) or source.at[stamp] != verified):
+            disputed.at[stamp] = True
+    if not disputed.any():
+        return frame
+    displayed = frame.copy()
+    displayed["SourceVolume"] = source
+    displayed["VolumeUnverified"] = disputed
+    displayed.loc[disputed, "Volume"] = float("nan")
+    return displayed
+
+
+def chart_volume_average(frame, period, *, volume=None):
+    """Exclude disputed intervals; retain the existing complete-window rule for other gaps."""
+    if volume is None:
+        volume = pd.to_numeric(frame["Volume"], errors="coerce")
+    if "VolumeUnverified" in frame:
+        volume = volume.loc[~frame["VolumeUnverified"].fillna(False)]
+    return volume.rolling(period, min_periods=period).mean().reindex(frame.index)
+
+
+def build_frame(history: pd.DataFrame, tail: pd.DataFrame | None, label: str, market="US", *, include_extended=False, ticker=None) -> pd.DataFrame:
     frame = merge_tail(history, tail)
+    if label == "5분" and market == "KR":
+        # Apply after cache/session merging, including historical days without current-session metadata.
+        frame = _screen_kr_interval_volume(frame, ticker)
     if SPEC[label].get("pair"):
         frame = pair_sixty_minute_bars(frame, market, include_extended=include_extended)
     return frame
