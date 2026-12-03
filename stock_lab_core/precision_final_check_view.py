@@ -41,7 +41,22 @@ def final_check_display(summary, workflow):
     return {"최종 실행": label, "실행 근거": reason, "개별 점검": summary.get("final_label", "미확인")}
 
 
-def render_final_check_heading(st, name, summary, workflow):
+def row_status_note(summary, rows):
+    """Explain when table rows outnumber independent-evidence counts (duplicates share one ID)."""
+    if not rows:
+        return ""
+    parts = []
+    for status, key in (("통과", "pass_count"), ("주의", "caution_count"), ("차단", "block_count")):
+        shown = sum(1 for row in rows if row.get("상태") == status)
+        counted = int(summary.get(key, 0) or 0)
+        if shown != counted:
+            parts.append(f"{status} 표 {shown}행 · 독립 근거 {counted}개")
+    if not parts:
+        return ""
+    return "표 행 수와 위 개수 차이: " + " / ".join(parts) + " (같은 근거를 다시 보여 주는 행은 '중복 제외'로 한 번만 셉니다)"
+
+
+def render_final_check_heading(st, name, summary, workflow, rows=None):
     display = final_check_display(summary, workflow)
     label, reason = display["최종 실행"], display["실행 근거"]
     restricted = not build_execution_readiness(workflow, summary)["execution_allowed"]
@@ -58,6 +73,9 @@ def render_final_check_heading(st, name, summary, workflow):
     k3.metric("주의", f"{summary['caution_count']}개")
     k4.metric("차단", f"{summary['block_count']}개")
     st.caption(f"독립 근거 기준 · 중복 제외 {summary.get('duplicate_count', 0)}건 · 미확인 {summary.get('unknown_count', 0)}건 · 핵심자료 미확인 {len(summary.get('core_missing_ids', []))}종류")
+    note = row_status_note(summary, rows)
+    if note:
+        st.caption(note)
 
     st.markdown(
         f"<div class='info-panel' style='border-left: 5px solid {summary['final_color']};'>"
