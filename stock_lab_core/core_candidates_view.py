@@ -121,7 +121,15 @@ def expense_missing_reason(info):
         return "정보 미수신"
     status = info.get("__fetch_status")
     if status:
-        return INFO_STATUS_TEXT.get(str(status), f"Yahoo {status}")
+        text = INFO_STATUS_TEXT.get(str(status), f"Yahoo {status}")
+        remaining = cc._f(info.get("__cooldown_remaining"))
+        if status == "rate_limited" and remaining is not None:
+            minutes = max(1, math.ceil(remaining / 60))
+            if info.get("__provider_called"):
+                text += f"(이번 요청 429 응답 · 앱이 약 {minutes}분 대기)"
+            else:
+                text += f"(앞선 429로 앱이 요청을 멈춘 상태 · 약 {minutes}분 남음)"
+        return text
     return "보수 항목 없음"
 
 

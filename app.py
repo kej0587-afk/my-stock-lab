@@ -14797,7 +14797,11 @@ def _core_candidate_read_info(ticker):
         is_success=lambda value: isinstance(value, dict) and bool(value),
     )
     data = snapshot.get("data") if isinstance(snapshot.get("data"), dict) else {}
-    return data or {"__fetch_status": snapshot.get("status") or "no_data"}
+    if data:
+        return data
+    return {"__fetch_status": snapshot.get("status") or "no_data",
+            "__cooldown_remaining": snapshot.get("cooldown_remaining"),
+            "__provider_called": snapshot.get("provider_called")}
 
 
 def render_core_candidate_section():

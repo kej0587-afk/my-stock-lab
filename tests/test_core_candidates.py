@@ -159,3 +159,26 @@ def test_compute_records_expense_status():
     assert out["meta"]["expense_status"] == {"XLV": "Yahoo 요청 제한"}
     row = out["df"].set_index("티커").loc["XLV"]
     assert row["운용보수"] is None or pd.isna(row["운용보수"])
+
+
+def test_expense_reason_separates_cooldown_from_new_429():
+    paused = view.expense_missing_reason({"__fetch_status": "rate_limited", "__cooldown_remaining": 1500})
+    assert paused == "Yahoo 요청 제한(앞선 429로 앱이 요청을 멈춘 상태 · 약 25분 남음)"
+    fresh = view.expense_missing_reason({"__fetch_status": "rate_limited", "__cooldown_remaining": 180,
+                                         "__provider_called": True})
+    assert fresh == "Yahoo 요청 제한(이번 요청 429 응답 · 앱이 약 3분 대기)"
+
+
+def test_metadata_reader_reports_cooldown_remaining():
+    from yfinance.exceptions import YFRateLimitError
+    from stock_lab_core.yahoo_metadata import YahooMetadataReader
+    clock = [1000.0]
+    reader = YahooMetadataReader(clock=lambda: clock[0], sleep=lambda s: None, cooldown=180)
+
+    def boom(_):
+        raise YFRateLimitError()
+    first = reader.read("info", "RSP", boom, allow_stale=False)
+    assert first["status"] == "rate_limited" and first["provider_called"] and first["cooldown_remaining"] == 180
+    clock[0] += 60
+    second = reader.read("info", "VTV", lambda s: {"x": 1}, allow_stale=False)
+    assert second["status"] == "rate_limited" and second["cooldown_remaining"] == 120 and "provider_called" not in second
