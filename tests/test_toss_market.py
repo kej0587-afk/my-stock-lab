@@ -40,3 +40,30 @@ def test_token_and_revoked_response(monkeypatch):
         c.read("sector", path_args={"sector": "../orders"})
     with pytest.raises(KeyError):
         c.read("orders")
+
+@pytest.mark.parametrize("status,code", [(403, "ip-not-allowed"), (404, "stock-not-found"), (429, "too-many-requests")])
+def test_read_failure_is_separate_from_auth(status, code):
+    c = MarketClient("example", "fixture")
+    c._token, c._expires = "test-token", float("inf")
+    response = Mock(status_code=status, headers={"Retry-After": "20", "X-Request-Id": "safe-id"})
+    response.json.return_value = {"error": {"code": code, "message": "private upstream body"}}
+    c._http.request = Mock(return_value=response)
+    with pytest.raises(TossError, match=code) as err:
+        c.read("prices", symbols="SAMPLE")
+    assert err.value.request_id == "safe-id" and "private upstream body" not in str(err.value)
+    if status == 429:
+        with pytest.raises(TossError, match="retry-after"):
+            c.read("prices", symbols="SAMPLE")
+    assert c._http.request.call_count == 1
+
+
+def test_expiry_requires_explicit_connect_and_cloud_stays_paused(monkeypatch):
+    from stock_lab_core import toss_panel
+    c = MarketClient("example", "fixture")
+    c._token, c._expires = "old", 0
+    c._http.request = Mock()
+    with pytest.raises(TossError, match="owner-connect-required"):
+        c.read("prices", symbols="SAMPLE")
+    c._http.request.assert_not_called()
+    monkeypatch.delenv("STOCK_LAB_TOSS_PC_ENABLED", raising=False)
+    assert toss_panel.connection("google", "owner@example.test") is None
