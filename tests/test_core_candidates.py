@@ -141,3 +141,21 @@ def test_view_renders_with_fake_loaders():
     assert not at.exception
     assert len(at.dataframe) >= 2
     assert any("장기 코어 후보" in e.label or "위성" in e.label for e in at.expander)
+
+
+def test_expense_missing_reason_never_substitutes():
+    assert view.expense_missing_reason({"__fetch_status": "rate_limited"}) == "Yahoo 요청 제한"
+    assert view.expense_missing_reason({}) == "정보 미수신"
+    assert view.expense_missing_reason({"longName": "X"}) == "보수 항목 없음"
+    assert view.expense_from_info({"__fetch_status": "rate_limited"}) is None
+
+
+def test_compute_records_expense_status():
+    frames = {t: _frame(1300, seed=i) for i, t in enumerate(["SPY", "XLV", "RSP"])}
+    holdings = pd.DataFrame([{"티커": "SPY", "자산명": "S&P", "목표비중": 100, "원화환산": 1.0}])
+    out = view.compute(("RSP", "XLV"), holdings_table=holdings, load_histories=lambda ts: frames,
+                       read_info=lambda t: {"netExpenseRatio": 0.2} if t == "RSP" else {"__fetch_status": "rate_limited"},
+                       load_holdings=lambda t: None, add_pct=5.0, with_holdings=False)
+    assert out["meta"]["expense_status"] == {"XLV": "Yahoo 요청 제한"}
+    row = out["df"].set_index("티커").loc["XLV"]
+    assert row["운용보수"] is None or pd.isna(row["운용보수"])

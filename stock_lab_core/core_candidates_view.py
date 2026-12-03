@@ -81,10 +81,12 @@ def compute(candidates, *, holdings_table, load_histories, read_info, load_holdi
     tickers = list(dict.fromkeys([cc.BENCHMARK, *candidates, *target]))
     frames = load_histories(tickers) or {}
     frames = {t: f for t, f in frames.items() if f is not None and not getattr(f, "empty", True)}
-    expense, aum = {}, {}
+    expense, aum, expense_status = {}, {}, {}
     for t in candidates:
         info = read_info(t)
         expense[t] = expense_from_info(info)
+        if expense[t] is None:
+            expense_status[t] = expense_missing_reason(info)
         aum[t] = cc._f((info or {}).get("totalAssets")) if isinstance(info, dict) else None
         if isinstance(info, dict) and info.get("longName"):
             names.setdefault(t, str(info.get("longName")))
@@ -101,8 +103,26 @@ def compute(candidates, *, holdings_table, load_histories, read_info, load_holdi
     if not df.empty:
         df["순자산"] = df["티커"].map(aum)
     meta.update(computed_at=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"), names=names,
-                missing_frames=[t for t in tickers if t not in frames], with_holdings=with_holdings)
+                missing_frames=[t for t in tickers if t not in frames], with_holdings=with_holdings,
+                expense_status=expense_status)
     return {"df": df, "sims": sims, "meta": meta}
+
+
+INFO_STATUS_TEXT = {
+    "rate_limited": "Yahoo 요청 제한",
+    "error": "Yahoo 조회 오류",
+    "no_data": "Yahoo 응답 없음",
+}
+
+
+def expense_missing_reason(info):
+    """Why the expense ratio is unknown. Never substitutes a value."""
+    if not isinstance(info, dict) or not info:
+        return "정보 미수신"
+    status = info.get("__fetch_status")
+    if status:
+        return INFO_STATUS_TEXT.get(str(status), f"Yahoo {status}")
+    return "보수 항목 없음"
 
 
 def _safe(fn, *args):
@@ -196,6 +216,9 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
                    ", ".join(f"{t} {w:g}%" for t, w in meta["missing_weights"].items()))
     if meta.get("missing_frames"):
         st.caption("이력 미수신: " + ", ".join(meta["missing_frames"]))
+    if meta.get("expense_status"):
+        st.caption("운용보수 미확인 원인: " + ", ".join(f"{t} {why}" for t, why in meta["expense_status"].items())
+                   + " · 추정값으로 채우지 않습니다. 요청 제한이면 몇 분 뒤 다시 계산하세요.")
     st.dataframe(table_view(df), hide_index=True, width="stretch")
     st.caption("‘5% 비례편입 변동성’은 기존 목표비중을 모두 같은 비율로 줄여 후보를 넣었을 때의 연환산 변동성 변화입니다. "
                "현금 유입은 가정하지 않습니다. 보유 중이거나 이미 목표비중이 있는 후보는 편입 시뮬레이션을 하지 않습니다. ‘보유’는 실제 보유 수량 기준입니다.")
@@ -210,6 +233,9 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
             q = cc.three_questions(row, today.get(t))
             st.dataframe(pd.DataFrame([{"질문": k, "결과": v} for k, v in q.items()]), hide_index=True, width="stretch")
             st.markdown("**선정 근거** · " + cc._text(row.get("적합성근거"), "미확인"))
+            fee = row.get("운용보수")
+            st.caption("운용보수 " + ("미확인" if fee is None or pd.isna(fee) else f"{fee:.2f}%")
+                       + (" (위성 후보는 보수로 등급을 바꾸지 않습니다)" if row.get("적합성") == "위성 후보" else ""))
             st.markdown("**기존 보유와 중복** · 업종: " + str(row.get("업종중복", "미확인")) + " · 기업: " + str(row.get("기업중복", "미확인")))
             corr = row.get("보유별상관") if isinstance(row.get("보유별상관"), dict) else {}
             if corr:

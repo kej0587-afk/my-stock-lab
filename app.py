@@ -14796,7 +14796,8 @@ def _core_candidate_read_info(ticker):
         "info", ticker, lambda symbol: yf.Ticker(symbol, **yahoo_session_kwargs()).get_info(),
         is_success=lambda value: isinstance(value, dict) and bool(value),
     )
-    return snapshot.get("data") if isinstance(snapshot.get("data"), dict) else {}
+    data = snapshot.get("data") if isinstance(snapshot.get("data"), dict) else {}
+    return data or {"__fetch_status": snapshot.get("status") or "no_data"}
 
 
 def render_core_candidate_section():
