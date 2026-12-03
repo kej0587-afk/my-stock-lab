@@ -26,6 +26,7 @@ def to_frame(result, label):
     else:
         index = pd.DatetimeIndex(pd.to_datetime(frame["봉 시각(ET)"], utc=True)).tz_convert("America/New_York")
     frame = frame[["Open", "High", "Low", "Close", "Volume"]].copy()
+    frame["Volume"] = pd.to_numeric(frame["Volume"], errors="coerce")
     frame.index = index
     frame.attrs["retrieved_at"] = result.get("requested_at")
     return frame
@@ -41,9 +42,9 @@ def select_result(current, previous, label):
     return current, ""
 
 
-def render(st, ticker, prefix, now, periods):
+def render(st, ticker, prefix, now, periods, *, observation_lines=None, plan_stop=None):
     from stock_lab_core import intraday_chart as ic
-    from stock_lab_core.intraday_chart_view import build_figure, chart_session, _shortage_text
+    from stock_lab_core.intraday_chart_view import build_figure, chart_session, _shortage_text, volume_readout
     label = st.segmented_control("한국투자 봉 간격", ["5분", "일봉"], default="5분", key=prefix+"_kis_interval") or "5분"
     exchange = st.selectbox("한국투자 차트 거래소", ["NAS", "NYS", "AMS"],
                             index=2 if ticker.upper() in {"SOXL", "SOXS"} else 0, key=prefix+"_kis_chart_exchange")
@@ -76,14 +77,18 @@ def render(st, ticker, prefix, now, periods):
         # received bar. A live market does not make that old interval ongoing.
         state["provisional"] = state["provisional"] and 0 <= state["lag_minutes"] < 5
     figure = build_figure(frame, label, "US", lines, {}, provisional=state["provisional"])
-    st.plotly_chart(figure, width="stretch", key=prefix+"_kis_chart_figure", config={"displaylogo":False, "scrollZoom":True})
+    from stock_lab_core.precision_overview import draw_observation_lines
+    draw_observation_lines(figure, observation_lines or {}, plan_stop)
+    st.caption(volume_readout(frame, label, "한국투자"))
+    st.plotly_chart(figure, width="stretch", key=f"{prefix}_kis_chart_figure_{exchange}_{label}", config={"displaylogo":False, "scrollZoom":True})
     row = frame.iloc[-1]
     at = frame.index[-1].strftime("%Y-%m-%d" if label == "일봉" else "%Y-%m-%d %H:%M ET")
     phase = "진행 중·미확정" if state["provisional"] else "공급처 마지막 수신 봉"
     if label == "일봉":
         phase += " · 정규장 종가 미확인"
     queried = pd.Timestamp(selected["requested_at"]).tz_convert("Asia/Seoul").strftime("%m/%d %H:%M:%S KST")
-    st.caption(f"한국투자 {label} · {'기준일' if label == '일봉' else '봉 시작'} {at} · 가격 {row.Close:,.4f} · 거래량 {row.Volume:,.0f} · {phase} · 조회 {queried}")
+    volume_text = f"거래량 {row.Volume:,.0f}" if pd.notna(row.Volume) else "거래량 미수신"
+    st.caption(f"한국투자 {label} · {'기준일' if label == '일봉' else '봉 시작'} {at} · 가격 {row.Close:,.4f} · {volume_text} · {phase} · 조회 {queried}")
     st.caption(f"화면 확인 {pd.Timestamp(now).tz_convert('Asia/Seoul'):%m/%d %H:%M:%S} KST · " +
                ("30초 자동 재조회" if active and live else "자동 갱신 꺼짐" if not live else "지원 거래시간 밖"))
     if state["lag_minutes"] is not None and state["lag_minutes"] > 10:
@@ -96,3 +101,7 @@ def render(st, ticker, prefix, now, periods):
         st.download_button("한국투자 차트 원자료 JSON", json.dumps(selected, ensure_ascii=False, indent=2),
                            file_name=f"kis_chart_{ticker}_{'daily' if label == '일봉' else '5m'}.json",
                            mime="application/json", key=prefix+"_kis_chart_json")
+
+
+from stock_lab_core.report_build import register_loaded_source
+register_loaded_source(__name__, __file__)

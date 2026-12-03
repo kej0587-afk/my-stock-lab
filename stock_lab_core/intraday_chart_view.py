@@ -60,7 +60,20 @@ def chart_session(market, now, include_extended=False):
     return session
 
 
+def volume_readout(frame, label, source):
+    period = 10 if label == "주봉" else 50
+    volume = pd.to_numeric(frame["Volume"], errors="coerce")
+    last = volume.iloc[-1]
+    mean = volume.tail(period).mean() if volume.tail(period).count() == period else None
+    value = f"{last:,.0f}주" if pd.notna(last) else "거래량 미수신"
+    average = f"{mean:,.0f}주" if pd.notna(mean) else "자료 부족"
+    stamp = frame.index[-1].strftime("%Y-%m-%d %H:%M" if label.endswith("분") else "%Y-%m-%d")
+    metric = f"거래량 {value}" if pd.notna(last) else value
+    return f"{label} {metric} · {period}봉 평균 {average} · {source} · 봉 기준 {stamp} (거래소 현지)"
+
+
 def build_figure(frame, label, market, ma_lines, overlay_lines, *, provisional=False):
+    volume_ma = frame["Volume"].rolling(10 if label == "주봉" else 50).mean().iloc[-DISPLAY_BARS:]
     frame = frame.iloc[-DISPLAY_BARS:].round(4)
     ma_lines = {p: s.iloc[-DISPLAY_BARS:].round(4) for p, s in ma_lines.items()}
     overlay_lines = {p: s.iloc[-DISPLAY_BARS:].round(4) for p, s in overlay_lines.items()}
@@ -80,6 +93,9 @@ def build_figure(frame, label, market, ma_lines, overlay_lines, *, provisional=F
     colors = ["#22c55e" if c >= o else "#ef4444" for o, c in zip(frame["Open"], frame["Close"])]
     if provisional and colors:
         colors[-1] = "#94a3b8"
+    if volume_ma.notna().any():
+        fig.add_trace(go.Scatter(x=x, y=volume_ma, mode="lines", name="거래량 MA",
+                                 line=dict(color="#fbbf24", width=1.4)), row=2, col=1)
     fig.add_trace(go.Bar(x=x, y=frame["Volume"], marker_color=colors, name="거래량", showlegend=False),
                   row=2, col=1)
     visible = ic.SPEC[label]["visible"]
@@ -93,7 +109,8 @@ def build_figure(frame, label, market, ma_lines, overlay_lines, *, provisional=F
     if lows and highs:
         pad = (max(highs) - min(lows)) * 0.04 or max(highs) * 0.01
         fig.update_yaxes(range=[min(lows) - pad, max(highs) + pad], row=1, col=1)
-    vol = window["Volume"].max()
+    fig.update_yaxes(title_text="거래량", row=2, col=1)
+    vol = pd.concat([window["Volume"], volume_ma.iloc[start:]]).max()
     if pd.notna(vol) and vol > 0:
         fig.update_yaxes(range=[0, vol * 1.1], row=2, col=1)
     fig.update_xaxes(type="category", range=[start - 0.5, n - 0.5], nticks=8, showgrid=False)
@@ -161,7 +178,8 @@ def _basis_notes(status, unit, prefix=""):
 
 
 def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_fn=None,
-                          timeframe_frames=None, analysis_renderer=None, daily_long=None, compact_controls=False):
+                          timeframe_frames=None, analysis_renderer=None, daily_long=None, compact_controls=False,
+                          observation_lines=None, plan_stop=None):
     if not ticker:
         return
     prefs = cp.load_into_state(st.session_state, store)
@@ -178,7 +196,7 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
                               horizontal=True, key=prefix+"_source")
             if source == "한국투자 (5분·일봉)":
                 from stock_lab_core.kis_display_chart import render
-                render(st, ticker, prefix, now, current["enabled"])
+                render(st, ticker, prefix, now, current["enabled"], observation_lines=observation_lines, plan_stop=plan_stop)
                 return
         if market == "US" and st.button("프리·애프터 5분봉 보기", key=f"{prefix}_extended_shortcut"):
             st.session_state[f"{prefix}_interval"] = "5분"
@@ -263,6 +281,12 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
             active = frame.loc[frame.index >= session["open"], "Volume"]
             if not active.empty and not (active > 0).any():
                 st.info("현재 시간외 봉은 수신됐지만 거래량은 공급처가 0/누락으로 반환했습니다. 거래량 미제공이며 추정해 채우지 않습니다.")
+        source = f"기존 {label} 원자료" if supplied is not None else "Yahoo"
+        if note.startswith("표시용 당일 일봉 갱신"):
+            source = "Yahoo"
+        if market == "KR":
+            source += " · 거래소별(KRX/NXT) 분리 미확인"
+        st.caption(volume_readout(frame, label, source))
         build_started = time.perf_counter()
         if analysis_renderer is not None:
             st.caption(f"{ticker} · {label} 가격·거래량·패턴·추세선·채널·매물대·SMC · "
@@ -280,11 +304,13 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
         bar_time = start_local.strftime("%Y-%m-%d") if label == "일봉" else start_local.strftime("%m-%d %H:%M")
         tz_name = "KST" if market == "KR" else "ET"
         price = f"{state['close']:,.0f}" if market == "KR" else f"{state['close']:,.2f}"
-        volume = ("미수집" if state["volume"] is None
+        volume = ("미수신" if state["volume"] is None
                   else "집계 전(공급처 0)" if state["volume"] == 0 and state["provisional"] else f"{state['volume']:,.0f}")
         from stock_lab_core.chart_structure import last_bar_is_provisional
         provisional = (state["provisional"] if spec["minutes"] is not None else last_bar_is_provisional(frame, ticker))
         status = "진행 중·미확정(공급처 최신 봉)" if provisional else "확정"
+        if spec["minutes"] and state["intraday"] and state["lag_minutes"] is not None and state["lag_minutes"] >= spec["minutes"]:
+            status = "이전 구간 마지막 수신 봉 · 최신 체결 미확인"
         parts = [f"마지막 봉 {bar_time} {tz_name if label != '일봉' else ''} · 가격 {price} · 거래량 {volume} · {status}"]
         if state["lag_minutes"] is not None:
             parts.append(f"조회 시각 대비 봉 시작 {state['lag_minutes']:.0f}분 전")
@@ -344,3 +370,7 @@ def render_analysis_chart(st, ticker, *, store=None, key="analysis_chart", now_f
 
 # Backwards compatibility for non-observatory callers; no second chart in the app.
 render_quick_chart = render_analysis_chart
+
+
+from stock_lab_core.report_build import register_loaded_source
+register_loaded_source(__name__, __file__)

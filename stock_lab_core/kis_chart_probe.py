@@ -32,8 +32,10 @@ def parse_bars(payload, ticker, exchange, now):
                 kr = pd.to_datetime(str(raw["kymd"]) + str(raw["khms"]), format="%Y%m%d%H%M%S").tz_localize("Asia/Seoul")
                 if kr != at:
                     raise ValueError("clock_mismatch")
-            o, h, l, c, v = [float(str(raw[k]).replace(",", "")) for k in ("open", "high", "low", "last", "evol")]
-            if not all(math.isfinite(n) for n in (o,h,l,c,v)) or not 0 < l <= min(o,c) <= max(o,c) <= h or v < 0:
+            o, h, l, c = [float(str(raw[k]).replace(",", "")) for k in ("open", "high", "low", "last")]
+            value = raw.get("evol")
+            v = None if value is None or not str(value).strip() else float(str(value).replace(",", ""))
+            if not all(math.isfinite(n) for n in (o,h,l,c)) or not 0 < l <= min(o,c) <= max(o,c) <= h or (v is not None and (not math.isfinite(v) or v < 0)):
                 raise ValueError("invalid_bar")
             seen.add(at)
             result["rows"].append({"봉 시각(KST)": at.tz_convert("Asia/Seoul").isoformat(),
@@ -115,3 +117,7 @@ def render_probe(st, ticker, key):
                 st.dataframe(pd.DataFrame(result["rows"]), hide_index=True, width="stretch")
             st.download_button("한국투자 조회 결과 JSON", json.dumps(result, ensure_ascii=False, indent=2),
                                file_name=f"kis_probe_{ticker}.json", mime="application/json", key=key+"_kis_download")
+
+
+from stock_lab_core.report_build import register_loaded_source
+register_loaded_source(__name__, __file__)

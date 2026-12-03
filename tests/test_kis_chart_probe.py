@@ -18,7 +18,7 @@ def test_verified_symbol_clocks_and_volume():
     assert parse_bars(payload(),"SOXL","AMS",pd.Timestamp("2026-12-02 13:06Z"))['status']=='symbol_unverified'
 
 
-@pytest.mark.parametrize('bad',[dict(khms='220100'),dict(low='210'),dict(evol=''),dict(evol='-1'),dict(last='nan'),dict(xhms='100000')])
+@pytest.mark.parametrize('bad',[dict(khms='220100'),dict(low='210'),dict(evol='-1'),dict(last='nan'),dict(xhms='100000')])
 def test_rejects_unverified_bars(bad):
     out=parse_bars(payload(**bad),'OKTA','NAS',pd.Timestamp('2026-12-02 13:06Z'))
     assert not out['rows'] and out['rejected']==1
