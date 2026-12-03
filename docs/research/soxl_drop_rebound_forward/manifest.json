@@ -1,14 +1,14 @@
 {
-  "fetched_at_utc": "2026-11-29T08:40:41+00:00",
+  "fetched_at_utc": "2026-12-03T14:00:47+00:00",
   "source": "Yahoo Finance via yfinance",
   "first_bar": "2026-08-03",
-  "last_completed_bar": "2026-11-27",
-  "rows": 83,
-  "prices_sha256": "a9a2b96b84cf281457428d032c25cb631d78188b5346d5e1703e7fdc32f9bbd1",
+  "last_completed_bar": "2026-12-02",
+  "rows": 86,
+  "prices_sha256": "c57292bf9fe41e0ee8dfc4d696fa69d1096ed411a7bc012526f4c70de8f2b6e3",
   "criteria_fixed": "2026-11-29 17:34 KST",
   "anchor_entry": "2026-11-24",
   "lockout_active": true,
-  "lockout_sessions_left": 7,
-  "new_signals": 0,
-  "summary": "신규 신호 0건·성과 미산출"
+  "lockout_sessions_left": 4,
+  "new_signals": 3,
+  "summary": "신규 신호 3건 · 모의 진입 0건 · +10% 완료 0건(보류 중 손실 회피 0 · 놓친 반등 0 · 앱 판정 미기록 0) / +20% 완료 0건(보류 중 손실 회피 0 · 놓친 반등 0 · 앱 판정 미기록 0)"
 }
