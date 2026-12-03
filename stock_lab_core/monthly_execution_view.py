@@ -3,14 +3,13 @@
 Rendered under the monthly calculator. Nothing is written without an explicit click: "이번 달 계획 확정" inserts
 a new plan version, "집행 기록" inserts one execution record. Showing ③ never changes ②.
 """
-from datetime import datetime
 
 import pandas as pd
 
 from stock_lab_core.formatters import clean_float
 from stock_lab_core.monthly_execution import (STD_APP_RATE, STD_EXCESS, STD_EXECUTED, STD_OPEN, STD_PLAN,
-                                              STD_TODAY, STD_WAIT, TYPE_LABELS, KST, active_confirmed_plan,
-                                              execution_key, executed_by_ticker, four_amounts, holding_type,
+                                              STD_TODAY, STD_WAIT, TYPE_LABELS, active_confirmed_plan,
+                                              executed_by_ticker, four_amounts, holding_type,
                                               kst_month_key, monthly_gate, standard_amounts)
 from stock_lab_core import monthly_store
 from stock_lab_core.rebalance_multiplier import PROFIT_TAKE_EXCLUSION_TEXT, core_storm_share_note
@@ -109,18 +108,15 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
                                 gate_reader=gate_reader, decisions=decisions, confirmed=confirmed,
                                 executed=executed, executed_status=exec_status)
 
+    if plan_status == "error":
+        for row in rows:
+            row.update(plan=None, executable=None, remaining=None, limit="승인 계획 조회 미확인")
     _fill_top_summary(st, rows, executed_status=exec_status, month_key=month_key, scope=scope)
     st.markdown("#### 🧾 이번 달 월계획액 · 누적 집행기록액 · 오늘 추가 가능액")
     flash = st.session_state.pop("_monthly_execution_flash", None)
     if flash:
         (st.success if flash[0] == "ok" else st.warning)(flash[1])
-    st.caption(f"{month_key} (KST) · 계좌 범위 {scope} · 같은 계좌 범위·종목·계획월, 같은 기준 시각. "
-               "남은 계획액 = max(0, 월계획액 − 누적 집행기록액) = 오늘 추가 가능액 + 현재 대기액. "
-               "누적 집행기록액은 실제로 매수한 뒤 저장한 기록의 합계이며, 화면 조회나 오늘 추가 가능액 계산으로는 늘지 않습니다. "
-               "오늘 추가 가능액은 남은 계획액·목표비중 부족분·월적립 게이트·정찰 1/3 잔여·가용 현금 중 가장 작은 값입니다. "
-               "게이트를 확인했고 막혔으면 0원 · 차단, 필요한 자료가 없으면 미확인입니다. 확정 전 계획은 임시 계획입니다. "
-               "코어 ETF 정기적립은 상위 시간대 추세훼손만으로는 막지 않습니다(CORE 일반·과열·낙폭·폭락 코드, 위기·패닉 제외). "
-               "다른 안전 차단이 함께 있으면 그대로 막고, 추세훼손 사실은 월적립 게이트 열에 표시합니다.")
+    st.caption(f"{month_key} (KST) · 계좌 범위 {scope} · 계획 차감 집행액은 승인 계획 집행과 기존 임시계획 기록의 합계입니다.")
     if plan_status == "table_missing" or exec_status == "table_missing":
         st.warning("월적립 계획·집행 저장 테이블이 아직 없습니다. 계획은 임시 계산이고 집행은 미확인입니다.")
         with st.expander("월적립 계획·집행 저장 테이블 SQL (Supabase SQL Editor에서 한 번 실행)"):
@@ -136,50 +132,30 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
                       STD_TODAY: std[STD_TODAY], STD_WAIT: std[STD_WAIT], STD_EXCESS: std[STD_EXCESS],
                       STD_APP_RATE: std[STD_APP_RATE], "월적립 게이트": r["gate_text"],
                       "계획 메모": r.get("plan_note") or "-"})
-    st.dataframe(pd.DataFrame(table), width='stretch', hide_index=True)
+    with st.expander("월계획·대기·초과·집행률 전체 근거", expanded=not bool(client and owner)):
+        st.dataframe(pd.DataFrame(table), width='stretch', hide_index=True)
 
     if client is None or not owner or plan_status != "ok" or exec_status != "ok":
         return rows
-    c1, c2 = st.columns(2)
-    label = "이번 달 계획 확정" if not confirmed else "이번 달 계획 다시 확정(새 버전, 이전 버전은 기록으로 보존)"
-    if c1.button(label, key=f"monthly_plan_confirm_{month_key}"):
-        n, status = monthly_store.confirm_plan(client, owner_email=owner, account_scope=scope, month_key=month_key,
-                                               rows=[dict(r, holding_type=holding_type(r.get("bucket"), r.get("is_etf")),
-                                                          decision_code=(decisions.get(str(r.get("ticker", "")).upper()) or {}).get("decision_code"))
-                                                     for r in plan["rows"]],
-                                               existing=plan_rows)
-        msg = {"ok": f"이번 달 계획을 확정했습니다({n}종목).", "nothing": "확정할 종목이 없습니다(신호 미확인 종목은 확정하지 않음)."}
-        st.session_state["_monthly_execution_flash"] = (status, msg.get(status, f"계획을 확정하지 못했습니다: {status}"))
-        st.session_state["_monthly_store_rev"] = st.session_state.get("_monthly_store_rev", 0) + 1
-        st.rerun()
-    with c2.expander("집행 기록 저장 (실제로 매수한 금액만 · 누적 집행기록액에 더해짐)"):
-        options = [r for r in rows if r["plan"] is not None and r["executed"] is not None and r["plan"] - r["executed"] > 0]
-        if not options:
-            st.caption("기록할 수 있는 남은 계획액이 없습니다.")
-            return rows
-        names = {r["ticker"]: r for r in options}
-        pick = st.selectbox("종목", list(names), format_func=lambda t: f"{names[t]['name']} ({t})",
-                            key=f"monthly_exec_pick_{month_key}")
-        chosen = names[pick]
-        open_amt = chosen["plan"] - chosen["executed"]
-        amount = st.number_input("집행 금액(원)", min_value=0.0, max_value=float(open_amt), step=10000.0,
-                                 value=float(min(open_amt, chosen["executable"] or 0.0)),
-                                 key=f"monthly_exec_amt_{month_key}_{pick}")
-        if chosen["executable"] is not None and amount > chosen["executable"]:
-            st.caption("오늘 추가 가능액보다 큽니다. 실제로 매수한 금액만 기록하세요.")
-        if st.button("집행 기록", key=f"monthly_exec_save_{month_key}_{pick}"):
-            today = datetime.now(KST).date().isoformat()
-            key = execution_key(account_scope=scope, month_key=month_key, ticker=pick, exec_date=today,
-                                signal_key=chosen.get("signal_key"))
-            status = monthly_store.record_execution(
-                client, owner_email=owner, account_scope=scope, month_key=month_key, ticker=pick, exec_date=today,
-                amount_krw=amount, plan_version=chosen.get("plan_version"), exec_key=key,
-                conditions={"gate": chosen["gate_text"], "limit": chosen["limit"], "executable": chosen["executable"],
-                            "decision_code": chosen.get("decision_code"), "plan_src": chosen["plan_src"]})
-            msg = {"ok": "집행 기록을 저장했습니다.", "duplicate": "같은 신호의 오늘 집행 기록이 이미 있어 저장하지 않았습니다."}
-            st.session_state["_monthly_execution_flash"] = (status, msg.get(status, f"저장하지 못했습니다: {status}"))
-            st.session_state["_monthly_store_rev"] = st.session_state.get("_monthly_store_rev", 0) + 1
-            st.rerun()
+    from stock_lab_core.monthly_fill_view import edit_plans, render_fill_book
+    from stock_lab_core.monthly_fills import active_fills, allocation_kind
+    outside = {}
+    for fill in active_fills(exec_rows, account_scope=scope, month_key=month_key):
+        if allocation_kind(fill) == "계획 외":
+            outside[fill["ticker"]] = outside.get(fill["ticker"], 0) + fill["amount_krw"]
+    holding_weights = {r["티커"]: r.get("현재비중") for r in holdings_table.to_dict("records")} if isinstance(holdings_table, pd.DataFrame) else {}
+    by_ticker = {r["ticker"]: r for r in plan["rows"]}
+    summary = {}
+    for r in rows:
+        t = r["ticker"]
+        std = standard_amounts(r, executed_status=exec_status)
+        summary[t] = {"보유·배분 상태": ("미보유" if not by_ticker[t].get("qty") else "보유") + " · " + str(by_ticker[t].get("status") or "미확인"),
+                      "현재비중(%)": holding_weights.get(t), "목표비중(%)": by_ticker[t].get("target_w"),
+                      "월계획액": std[STD_PLAN], "계획 차감 집행액": std[STD_EXECUTED], "계획 외 집행액": _fmt(outside.get(t, 0)),
+                      "남은 계획액": std[STD_OPEN], "오늘 추가 가능액": std[STD_TODAY], "월적립 게이트": r["gate_text"]}
+    edit_plans(st, plan["rows"], confirmed, plan_rows, client=client, owner=owner, scope=scope, month=month_key,
+               decisions=decisions, types={r["ticker"]: r["type"] for r in rows}, summary=summary)
+    render_fill_book(st, store=store, calc_rows=plan["rows"], current_month=month_key, plan_rows=plan_rows, exec_rows=exec_rows)
     return rows
 
 

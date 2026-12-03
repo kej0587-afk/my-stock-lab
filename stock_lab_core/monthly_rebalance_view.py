@@ -356,18 +356,22 @@ def render_monthly_rebalancing_calculator(
             st.warning("계좌 선택이나 보유 입력이 신호 계산 이후 바뀌었습니다. 이전 범위의 신호는 쓰지 않으며, "
                        "분석을 다시 실행하기 전까지 모든 종목이 신호 미확인입니다.")
         monthly, carryover, total_invest, redistribute_mode = _render_inputs(st, _this_month, _has_signals)
+        from stock_lab_core.monthly_fill_view import render_book_without_allocation
         if holdings_table is None or holdings_table.empty or total_invest <= 0:
             st.info("적립금을 입력하면 계산이 시작됩니다.")
+            render_book_without_allocation(st, execution_context)
             return
 
         eligible = prepare_rebalance_holdings(holdings_table)
         if eligible.empty:
             st.info("리밸런싱 대상 종목이 없습니다. (목표비중 > 0, reserve/cash 제외)")
+            render_book_without_allocation(st, execution_context)
             return
 
         target_w_sum = float(eligible["목표비중"].sum())
         if target_w_sum <= 0:
             st.warning("목표비중 합계가 0입니다.")
+            render_book_without_allocation(st, execution_context)
             return
 
         always_invest_set = _select_always_invest(st, eligible)
@@ -399,6 +403,7 @@ def render_monthly_rebalancing_calculator(
         buyable_rows     = [r for r in active_rows if not r["is_underalloc"]]
 
         allocation_slot = st.empty() if execution_context else None
+        monthly_slot = st.container() if execution_context else None
         if allocation_slot is not None:
             with st.expander("자동 월 배분 산출 근거 · 수량은 계획 참고"):
                 _render_allocation_table(st, calc_rows)
@@ -419,12 +424,13 @@ def render_monthly_rebalancing_calculator(
         if execution_context:
             # C-6/C-11 step 3: ① plan ② executed ③ today executable ④ remaining (writes only on explicit clicks).
             from stock_lab_core.monthly_execution_view import render_monthly_execution_panel
-            exec_rows = render_monthly_execution_panel(
-                st, plan, holdings_table, total_asset=(portfolio_summary or {}).get("current_asset"),
-                cash_krw=execution_context.get("cash_krw"), gate_reader=execution_context.get("gate_reader"),
-                decisions=st.session_state.get("_ticker_signal_decision_cache", {}) if signal_scope_valid else {},
-                store=execution_context.get("store"),
-            )
+            with monthly_slot:
+                exec_rows = render_monthly_execution_panel(
+                    st, plan, holdings_table, total_asset=(portfolio_summary or {}).get("current_asset"),
+                    cash_krw=execution_context.get("cash_krw"), gate_reader=execution_context.get("gate_reader"),
+                    decisions=st.session_state.get("_ticker_signal_decision_cache", {}) if signal_scope_valid else {},
+                    store=execution_context.get("store"),
+                )
             from stock_lab_core.monthly_review_summary import allocation_summary
             from stock_lab_core.portfolio_holding_review import PRECISION_KEY
             cached = st.session_state.get(PRECISION_KEY) or {}

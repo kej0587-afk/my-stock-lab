@@ -31,3 +31,8 @@ def allocation_summary(calc_rows, execution_rows, reviews):
             "정밀 계산시각": display_time(review.get("captured_at")),
         })
     return pd.DataFrame(result)
+
+
+from stock_lab_core.report_build import register_loaded_source  # noqa: E402
+
+register_loaded_source(__name__, __file__)

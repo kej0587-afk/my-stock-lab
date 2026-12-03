@@ -98,3 +98,8 @@ def allocation_kind(row):
     if (row.get("conditions") or {}).get("allocation") == "outside":
         return "계획 외"
     return "승인 계획" if row.get("plan_version") is not None else "기존 임시계획"
+
+
+from stock_lab_core.report_build import register_loaded_source  # noqa: E402
+
+register_loaded_source(__name__, __file__)
