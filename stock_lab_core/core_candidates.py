@@ -434,7 +434,9 @@ def build_core_candidate_table(frames, *, target_weights, names=None, candidates
             continue
         m = candidate_metrics(ticker, frame, bench_frame)
         exp = _f(expense.get(ticker))
-        held = ticker in held_tickers or ticker in usable
+        in_target = ticker in usable
+        held = ticker in held_tickers or in_target
+        hold_label = "보유" if ticker in held_tickers else ("목표비중만(현재 미보유)" if in_target else "미보유")
         tier, reasons, mandate = classify_suitability(ticker, names.get(ticker, ""), m, bench_metrics, exp, held=held)
         corr = correlation_rows(weekly, ticker, usable)
         base, sim = simulate_addition(weekly, usable, ticker, add_pct) if not held else (None, [])
@@ -443,7 +445,7 @@ def build_core_candidate_table(frames, *, target_weights, names=None, candidates
         best = sim[0] if sim else None
         pro = (base or {}).get("pro_rata") or {}
         rows.append({
-            **m, "이름": names.get(ticker, ticker), "운용대상": mandate, "보유여부": "보유" if held else "미보유",
+            **m, "이름": names.get(ticker, ticker), "운용대상": mandate, "보유여부": hold_label,
             "적합성": tier, "적합성근거": "; ".join(reasons),
             "운용보수": exp, "포트폴리오상관": corr["포트폴리오상관"], "상관주수": corr["상관주수"],
             "보유별상관": corr["보유별상관"],
