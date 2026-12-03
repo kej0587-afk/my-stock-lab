@@ -75,7 +75,7 @@ def test_simulation_moves_weight_without_cash():
 def test_held_candidate_not_simulated_and_overlap_tags():
     df, sims, _ = cc.build_core_candidate_table(_frames(), target_weights=TARGET, candidates=("XLV", "IBB"))
     row = df.set_index("티커").loc["XLV"]
-    assert row["보유여부"] == "보유" and sims["XLV"]["rows"] == []
+    assert row["보유여부"] == "목표비중만(현재 미보유)" and sims["XLV"]["rows"] == []
     ibb = df.set_index("티커").loc["IBB"]
     assert "XLV" in ibb["업종중복"]
     assert ibb["기업중복"].startswith("미확인")

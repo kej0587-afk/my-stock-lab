@@ -53,7 +53,9 @@ def row_status_note(summary, rows):
             parts.append(f"{status} 표 {shown}행 · 독립 근거 {counted}개")
     if not parts:
         return ""
-    return "표 행 수와 위 개수 차이: " + " / ".join(parts) + " (같은 근거를 다시 보여 주는 행은 '중복 제외'로 한 번만 셉니다)"
+    return ("표 행 수와 위 개수 차이: " + " / ".join(parts)
+            + " (위 개수는 독립 근거 기준입니다. 같은 근거를 다시 보여 주는 행은 한 번만 세고, "
+              "'시스템 타점' 요약 행처럼 한 행에 근거가 여러 개면 각각 셉니다. 표의 '집계' 열 참고)")
 
 
 def render_final_check_heading(st, name, summary, workflow, rows=None):

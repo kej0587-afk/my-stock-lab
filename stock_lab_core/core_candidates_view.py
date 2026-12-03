@@ -198,7 +198,7 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
         st.caption("이력 미수신: " + ", ".join(meta["missing_frames"]))
     st.dataframe(table_view(df), hide_index=True, width="stretch")
     st.caption("‘5% 비례편입 변동성’은 기존 목표비중을 모두 같은 비율로 줄여 후보를 넣었을 때의 연환산 변동성 변화입니다. "
-               "현금 유입은 가정하지 않습니다. 보유 중인 후보(예: 이미 목표비중이 있는 ETF)는 편입 시뮬레이션을 하지 않습니다.")
+               "현금 유입은 가정하지 않습니다. 보유 중이거나 이미 목표비중이 있는 후보는 편입 시뮬레이션을 하지 않습니다. ‘보유’는 실제 보유 수량 기준입니다.")
 
     today = {}
     if isinstance(today_signal_df, pd.DataFrame) and not today_signal_df.empty and "티커" in today_signal_df.columns:
@@ -228,7 +228,7 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
                 st.dataframe(sim_df, hide_index=True, width="stretch")
                 st.caption("어느 자산을 줄일지에 따른 시뮬레이션입니다. 레버리지·변동성이 큰 자산을 줄이면 대부분 변동성이 낮아지며, "
                            "이는 후보의 장점이 아니라 재원 자산의 효과입니다. 목표비중 변경은 사용자의 별도 결정입니다.")
-            elif row.get("보유여부") == "보유":
+            elif str(row.get("보유여부", "")) != "미보유":
                 st.caption("이미 목표비중에 있는 자산이라 편입 시뮬레이션 대상이 아닙니다.")
             else:
                 st.caption("공통 주간 자료가 52주 미만이라 분산 효과는 미확인입니다.")
