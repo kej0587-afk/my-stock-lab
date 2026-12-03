@@ -30,16 +30,31 @@ def edit_plans(st, calc_rows, confirmed, plan_rows, *, client, owner, scope, mon
         t = r["ticker"].upper()
         prev = confirmed.get(t) or {}
         records.append({"종목": r["name"], "티커": t, **summary.get(t, {}),
-                        "월계획안(원)": round(prev.get("plan_krw", r["final_alloc"])), "기존 버전": prev.get("plan_version")})
+                        "월계획안(원)": round(prev.get("plan_krw", r["final_alloc"])), "기존 버전": prev.get("plan_version"), "매수 기록": False})
     df = pd.DataFrame(records)
     identity = [[r["티커"], r["기존 버전"], r["월계획안(원)"]] for r in records]
     version = sha256(json.dumps(identity, ensure_ascii=False).encode()).hexdigest()[:12]
-    with st.form(f"monthly_draft_{owner}_{scope}_{month}_{version}"):
-        edited = st.data_editor(df, disabled=[c for c in df if c != "월계획안(원)"], hide_index=True, width="stretch",
+    draft_key = f"monthly_plan_edits_{owner}_{scope}_{month}"
+    draft = st.session_state.get(draft_key, {})
+    if draft.get("version") == version:
+        df["월계획안(원)"] = df["티커"].map(draft["amounts"])
+    order = ["종목", "현재비중(%)", "목표비중(%)", "월계획안(원)", "계획 차감 집행액", "계획 외 집행액",
+             "남은 계획액", "오늘 추가 가능액", "월적립 게이트", "매수 기록"]
+    order = [c for c in order if c in df] + [c for c in df if c not in order]
+    with st.form(f"monthly_draft_{owner}_{scope}_{month}_{version}", enter_to_submit=False):
+        edited = st.data_editor(df, disabled=[c for c in df if c not in ("월계획안(원)", "매수 기록")], column_order=order, hide_index=True, width="stretch",
                                 column_config={"월계획안(원)": st.column_config.NumberColumn(min_value=0, step=1, required=True)},
                                 key=f"monthly_editor_{owner}_{scope}_{month}_{version}")
         st.caption("편집 중인 금액은 임시안입니다. 확정하면 이 계좌 범위의 새 월계획 버전으로 저장합니다. 오늘의 게이트와 실행 상한은 별도로 계산합니다.")
+        open_book = st.form_submit_button("선택 종목 매수 기록 열기")
         submitted = st.form_submit_button("이번 달 계획 확정" if not confirmed else "수정 월계획 새 버전으로 확정")
+    if open_book:
+        st.session_state[draft_key] = {"version": version, "amounts": dict(zip(edited["티커"], edited["월계획안(원)"]))}
+        picked = edited.loc[edited["매수 기록"], "티커"]
+        if len(picked) == 1:
+            return picked.iloc[0]
+        st.info("표의 매수 기록 열에서 종목 하나를 선택하세요.")
+        return
     if submitted:
         values = dict(zip(edited["티커"], edited["월계획안(원)"]))
         amounts = pd.to_numeric(edited["월계획안(원)"], errors="coerce")
@@ -109,7 +124,7 @@ def render_book_without_allocation(st, execution_context):
         st.warning("매수 장부 조회 미확인")
 
 
-def render_fill_book(st, *, store, calc_rows, current_month, plan_rows, exec_rows):
+def render_fill_book(st, *, store, calc_rows, current_month, plan_rows, exec_rows, selected_ticker=None):
     client, owner = store["client"], store["owner_email"]
     accounts = sorted(set(store.get("accounts") or []))
     if not accounts:
@@ -147,7 +162,10 @@ def render_fill_book(st, *, store, calc_rows, current_month, plan_rows, exec_row
                                    for k,label in (("quantity","수량"),("price","단가"),("currency","통화"),("fee","수수료"),
                                    ("fx","환율"),("reference","식별번호"),("memo","메모"))}} for r in fills]), hide_index=True, width="stretch")
     known = {r["ticker"]:r["name"] for r in calc_rows}
-    with st.expander("계획 내·외 실제 매수 입력"):
+    if selected_ticker in known:
+        st.session_state[prefix+day+"ticker"] = selected_ticker
+        st.session_state[prefix+"open"] = True
+    with st.expander("계획 내·외 실제 매수 입력", expanded=st.session_state.get(prefix+"open", False)):
         _fill_form(st, client=client, owner=owner, scope=scope, accounts=accounts, day=day, known=known, plans=plan_rows, prefix=prefix+day)
     if fills:
         with st.expander("기록 취소·정정 이력"):

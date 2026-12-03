@@ -67,3 +67,29 @@ def test_edit_confirm_and_actual_outside_fill_do_not_change_each_other():
     field(app.button,"선택한 기록의 취소 이력 추가").click().run()
     assert not app.exception and len(db()[EXECUTIONS])==2
     assert any("실제 매수원금 0원" in x.value for x in app.markdown)
+
+
+def test_row_action_preserves_unconfirmed_draft_and_never_creates_a_fill():
+    from stock_lab_core.monthly_store import PLANS, EXECUTIONS
+    app = AppTest.from_string(SCRIPT).run()
+
+    def edit(amount):
+        key = next(k for k in app.session_state.filtered_state if k.startswith("monthly_editor_"))
+        app.session_state[key] = {
+            "edited_rows": {0: {"매수 기록": True, "월계획안(원)": amount}},
+            "added_rows": [], "deleted_rows": [],
+        }
+
+    edit(12345)
+    field(app.button, "선택 종목 매수 기록 열기").click().run()
+    assert not app.exception
+    assert field(app.selectbox, "종목 검색 또는 직접 입력").value == "AAA"
+    assert app.session_state.fake_db[PLANS] == app.session_state.fake_db[EXECUTIONS] == []
+    field(app.button, "이번 달 계획 확정").click().run()
+    edit(14567)
+    field(app.button, "수정 월계획 새 버전으로 확정").click().run()
+    assert not app.exception
+    versions = [(r["plan_version"], r["plan_krw"]) for r in app.session_state.fake_db[PLANS]]
+    assert versions == [(1, 12345), (2, 14567)]
+    assert app.session_state.fake_db[EXECUTIONS] == []
+    assert any("방어우선" in str(t.value) for t in app.dataframe)

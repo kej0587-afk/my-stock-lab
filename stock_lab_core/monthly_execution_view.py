@@ -153,9 +153,10 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
                       "현재비중(%)": holding_weights.get(t), "목표비중(%)": by_ticker[t].get("target_w"),
                       "월계획액": std[STD_PLAN], "계획 차감 집행액": std[STD_EXECUTED], "계획 외 집행액": _fmt(outside.get(t, 0)),
                       "남은 계획액": std[STD_OPEN], "오늘 추가 가능액": std[STD_TODAY], "월적립 게이트": r["gate_text"]}
-    edit_plans(st, plan["rows"], confirmed, plan_rows, client=client, owner=owner, scope=scope, month=month_key,
+    selected_ticker = edit_plans(st, plan["rows"], confirmed, plan_rows, client=client, owner=owner, scope=scope, month=month_key,
                decisions=decisions, types={r["ticker"]: r["type"] for r in rows}, summary=summary)
-    render_fill_book(st, store=store, calc_rows=plan["rows"], current_month=month_key, plan_rows=plan_rows, exec_rows=exec_rows)
+    render_fill_book(st, store=store, calc_rows=plan["rows"], current_month=month_key, plan_rows=plan_rows,
+                     exec_rows=exec_rows, selected_ticker=selected_ticker)
     return rows
 
 
