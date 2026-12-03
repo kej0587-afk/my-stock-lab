@@ -110,8 +110,12 @@ def _kr_five_minute_bars(result, ticker):
         session_at = session_at.tz_convert("Asia/Seoul")
         same_day = frame.loc[frame.index.normalize() == last.normalize(), "Volume"]
         if session_at.date() == last.date() and session_at >= last and same_day.sum() > total:
-            frame.loc[last, "Volume"] = float("nan")
-            frame.attrs["volume_basis_note"] = "마지막 5분 거래량 미확인 · 같은 거래일의 봉 합계가 공급처 일 누적량을 초과"
+            impossible = same_day.index[same_day >= total]
+            frame.loc[impossible, "Volume"] = float("nan")
+            frame.attrs["volume_basis_note"] = (
+                f"Yahoo 5분 원거래량 합계 {same_day.sum():,.0f}주 · 같은 응답의 일 누적 {total:,.0f}주 · "
+                "집계 범위 미확인. 다른 양수 봉과 양립할 수 없는 일 누적량 이상의 봉은 미수신 처리합니다."
+            )
     value = frame["SourceVolume"].iloc[-1]
     frame.attrs["kr_five_minute_source"] = (
         f"{last:%m/%d %H:%M} KST · 원거래량 {value:,.0f}주" if pd.notna(value) else f"{last:%m/%d %H:%M} KST · 원거래량 미수신"
