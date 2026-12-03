@@ -51,7 +51,14 @@ def test_korean_five_minute_bar_excludes_the_separate_live_quote_and_daily_total
     quote["volume"][1] = 6186687
     invalid = ic._kr_five_minute_bars(result, "005930.KS")
     assert invalid.SourceVolume.iloc[-1] == 6186687 and pd.isna(invalid.Volume.iloc[-1])
-    assert "초과" in invalid.attrs["volume_basis_note"]
+    assert "집계 범위 미확인" in invalid.attrs["volume_basis_note"]
+    # A discrepant day total alone cannot identify an ordinary last bar as erroneous.
+    quote["volume"] = [6186687, 63089, 0]
+    earlier = ic._kr_five_minute_bars(result, "005930.KS")
+    assert pd.isna(earlier.Volume.iloc[0]) and earlier.Volume.iloc[-1] == 63089
+    quote["volume"] = [6100000, 90000, 0]
+    mixed = ic._kr_five_minute_bars(result, "005930.KS")
+    assert list(mixed.Volume) == [6100000, 90000] and "집계 범위 미확인" in mixed.attrs["volume_basis_note"]
     quote.pop("volume")
     missing = ic._kr_five_minute_bars(result, "005930.KS")
     assert len(missing) == 2 and missing.Volume.isna().all()
