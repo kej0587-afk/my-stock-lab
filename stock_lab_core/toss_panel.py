@@ -1,7 +1,13 @@
 """Owner-only Streamlit controls for Toss Securities."""
+import os
+
 import streamlit as st
 
 from stock_lab_core.toss_market import MarketClient, TossError, is_owner
+
+
+def pc_enabled():
+    return os.environ.get("STOCK_LAB_TOSS_PC_ENABLED") == "1"
 
 
 def allowed(mode, email):
@@ -17,7 +23,7 @@ def _client(owner, key_id):
 
 
 def connection(mode, email):
-    if not allowed(mode, email):
+    if not pc_enabled() or not allowed(mode, email):
         return None
     cfg = st.secrets.get("toss", {})
     if not cfg.get("client_id") or not cfg.get("client_secret"):
@@ -27,6 +33,11 @@ def connection(mode, email):
 
 
 def render_connection(mode, email):
+    if not allowed(mode, email):
+        return
+    if not pc_enabled():
+        st.caption("토스 조회는 허용된 PC에서 검증 중입니다. 이 환경의 연결은 보류 중입니다.")
+        return
     client = connection(mode, email)
     if client is None:
         return
@@ -49,3 +60,21 @@ def render_connection(mode, email):
             p, a = state["price"], state["audit"]
             st.success(f"토스 시세 수신 · 삼성전자 {p['lastPrice']} {p['currency']} · 가격시각 {p['timestamp']}")
             st.caption(f"prices · HTTP 200 · 조회 {a['at']} · 요청 ID {a['request_id'] or '미제공'}")
+
+
+def render_surface(surface, mode, owner, *, ticker="", get_snapshot=None, jump=None):
+    if not pc_enabled() or not allowed(mode, owner):
+        return
+    if not st.session_state.get("toss_probe", {}).get("price"):
+        return
+    from stock_lab_core import toss_workspace
+    try:
+        if surface == "money":
+            toss_workspace.render(mode, owner, get_snapshot, jump)
+        elif surface == "precision":
+            with st.expander("토스 표시용 차트·체결"):
+                toss_workspace.chart(mode, owner, ticker, "precision")
+        else:
+            toss_workspace.summary(mode, owner)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+        st.warning("토스 관찰 화면의 자료 형식 미확인 · 기존 분석은 계속 사용할 수 있습니다.")

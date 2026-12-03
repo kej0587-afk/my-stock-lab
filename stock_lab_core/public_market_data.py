@@ -239,6 +239,16 @@ def _get_json(request, url, params):
             response.close()
 
 
+def read_index_investor_observations():
+    """One public Naver request for a manual, same-scope provider comparison."""
+    with requests.Session() as session:
+        session.trust_env = False
+        payload, failure, _status = _get_json(session.get, INDICATORS_URL, {
+            "domesticIndexCodes": "KOSPI,KOSDAQ", "includeBreadth": "true", "includeTrend": "true"})
+    at = datetime.now(KST)
+    return parse_indicators(payload, at.date(), at)["flows"], at.isoformat(), failure
+
+
 def read_public_market_evidence(as_of, *, request=None, now=None):
     """Three bounded GETs, no credentials, retries, pagination or secret access.
 

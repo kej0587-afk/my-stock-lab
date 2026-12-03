@@ -55,6 +55,7 @@ class MarketClient:
         self._expires = self._next_request = self._retry_at = 0.0
         self._lock = threading.RLock()
         self._http = requests.Session()
+        self._ws_lock = threading.Lock()
 
     def _request(self, method, kind, path, **kwargs):
         wait = self._retry_at - time.monotonic()
@@ -104,6 +105,46 @@ class MarketClient:
         if not self._token or time.monotonic() >= self._expires:
             raise TossError("oauth2/token", None, "owner-connect-required")
         return {"Authorization": "Bearer " + self._token}
+
+    def sample_trade(self, symbol):
+        """Short, owner-triggered subscription. No background collection or token renewal."""
+        import json
+        from websockets.sync.client import connect
+        if not re.fullmatch(r"(?:[0-9]{6}|[A-Z][A-Z0-9.-]{0,9})", symbol):
+            raise ValueError("종목 코드 미확인")
+        if not self._ws_lock.acquire(blocking=False):
+            raise TossError("trade-ws", None, "subscription-busy")
+        try:
+            with self._lock:
+                headers = self._bearer()
+            channel = "trade:kr" if symbol.isdigit() else "trade:us"
+            topic = f"{channel}:{symbol}"
+            with connect("wss://openapi-ws.tossinvest.com/ws/v1", additional_headers=headers,
+                         open_timeout=6, close_timeout=2, max_size=500000) as socket:
+                socket.send(json.dumps([{"id": "stock-lab-observation"}, {"type": channel, "codes": [symbol]}]))
+                end = time.monotonic() + 10
+                ack = False
+                while time.monotonic() < end:
+                    try:
+                        message = json.loads(socket.recv(timeout=max(.01, end - time.monotonic())))
+                    except TimeoutError:
+                        break
+                    if message.get("type") == "subscriptions":
+                        ack = topic in (message.get("subscribed") or [])
+                        if not ack:
+                            raise TossError("trade-ws", 101, "subscription-unconfirmed")
+                    if ack and message.get("topic") == topic and message.get("type") == "message":
+                        tick = message.get("data") or {}
+                        if all(tick.get(k) is not None for k in ("price", "volume", "timestamp", "currency")):
+                            return {"subscribed": True, "tick": tick, "received_at": now()}
+                return {"subscribed": ack, "tick": None, "received_at": now()}
+        except TossError:
+            raise
+        except Exception as exc:
+            raise TossError("trade-ws", getattr(getattr(exc, "response", None), "status_code", None),
+                            "websocket-unavailable") from None
+        finally:
+            self._ws_lock.release()
 
     def read(self, kind, *, path_args=None, **params):
         template = ROUTES[kind]

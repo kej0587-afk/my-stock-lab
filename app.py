@@ -14744,14 +14744,7 @@ def render_image_theme_flow_section():
 # ════════════════════════════════════════════════════════════════════════════
 
 def render_money_flow_tab():
-    from stock_lab_core import toss_panel
-    options = ["통합 현황", "ETF 원자료", "테마 원자료", "키움 시장근거"]
-    if toss_panel.allowed(AUTH_MODE, CURRENT_USER_EMAIL):
-        options.append("토스 산업·수급")
-    view = st.segmented_control("돈흐름 보기", options, default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
-    if view == "토스 산업·수급":
-        toss_panel.render_connection(AUTH_MODE, CURRENT_USER_EMAIL)
-        return
+    view = st.segmented_control("돈흐름 보기", ["통합 현황", "ETF 원자료", "테마 원자료", "키움 시장근거"], default="통합 현황", key="money_flow_workspace_view") or "통합 현황"
     if view == "통합 현황":
         render_today_market_flow_panel(get_cached_today_market_flow_snapshot(), show_shortlist=True)
     elif view == "ETF 원자료":
@@ -33876,6 +33869,8 @@ main_page = st.sidebar.radio(
 st.caption(f"현재 화면: {MAIN_PAGE_OPTIONS[main_page]}")
 render_queued_app_notices()
 install_engine_input_capture(globals())  # no-op unless STOCK_LAB_ENGINE_CAPTURE_DIR is set
+from stock_lab_core import toss_panel as _toss_panel
+
 if main_page == "dashboard":
     st.subheader("CCTV 통합 통제실")
     render_data_basis_caption("전광판", include_fin=True)
@@ -34323,6 +34318,7 @@ if main_page == "precision":
     overview_header = overview_tab.empty()
     management_header = management_tab.empty()
     with analysis_tab:
+        _toss_panel.render_surface("precision", AUTH_MODE, CURRENT_USER_EMAIL, ticker=tkr)
         render_etf_parent_return(tkr)
 
     f_labels = get_fin_label_map()
@@ -35992,6 +35988,7 @@ if main_page == "macro":
 if main_page == "briefing":
     from stock_lab_core.market_quick_view import render_market_quick_view
     render_market_quick_view(st, key="briefing_market_quick", script_started=SCRIPT_RUN_STARTED)
+    _toss_panel.render_surface("briefing", AUTH_MODE, CURRENT_USER_EMAIL)
     st.caption("시장 조회만 실행합니다. 전체 종목 판정·새 시황 생성은 오늘 점검에서 선택해 실행할 수 있습니다.")
 
 if main_page == "short":
@@ -36001,12 +35998,18 @@ if main_page == "backtest":
     render_signal_backtest_tab(holdings_table, st.session_state.watchlist)
 
 if main_page == "money":
-    render_money_flow_tab()
+    if _toss_panel.allowed(AUTH_MODE, CURRENT_USER_EMAIL) and st.toggle("토스 산업·수급", key="private_toss_money_view"):
+        _toss_panel.render_connection(AUTH_MODE, CURRENT_USER_EMAIL)
+        _toss_panel.render_surface("money", AUTH_MODE, CURRENT_USER_EMAIL,
+                                   get_snapshot=get_cached_today_market_flow_snapshot, jump=set_precision_target_ticker)
+    else:
+        render_money_flow_tab()
 
 if main_page == "kr_etf":
     render_kr_etf_lab_tab()
 
 if main_page == "today":
+    _toss_panel.render_surface("today", AUTH_MODE, CURRENT_USER_EMAIL)
     render_today_queue_tab(app_mode)
 
 if main_page == "feedback":
