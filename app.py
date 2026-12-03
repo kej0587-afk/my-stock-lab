@@ -14721,7 +14721,7 @@ def render_image_theme_flow_section():
                 _already = is_in_watchlist(_send_ticker) if _send_ticker else False
                 st.write("")  # 버튼 수직 정렬용
                 if _already:
-                    st.caption("✅ " + registered_status_caption(_send_ticker))
+                    st.caption("✅ 이미 등록됨")
                 elif st.button("전광판 추가", key="theme_stock_send_btn", width='stretch'):
                     ok, msg = add_money_flow_row_to_watchlist(_send_row, is_stock=True)
                     if ok:
