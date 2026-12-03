@@ -1,1 +1,4 @@
 signal_date,reference_price,reference_date,trigger,signal_close,status,entry_date,entry_fill,target_10,target_20,stop,last_hold_date,result_10,result_20,app_decision,app_reason
+2026-11-30,77.050003,2026-10-30,61.640002,39.599998,lockout,,,,,,,,,미기록,
+2026-12-01,73.120003,2026-11-03,58.496002,45.669998,lockout,,,,,,,,,미기록,
+2026-12-02,73.120003,2026-11-03,58.496002,42.099998,lockout,,,,,,,,,미기록,
