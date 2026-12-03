@@ -1157,6 +1157,17 @@ def require_login():
 CURRENT_USER_EMAIL = require_login()
 IS_PUBLIC_DEMO = is_public_demo_mode()
 
+from stock_lab_core.report_build import stale_registered_modules
+
+_STALE_CODE_MODULES = stale_registered_modules()
+if _STALE_CODE_MODULES:
+    st.error(
+        f"배포 코드가 바뀌었지만 실행 중인 앱이 이전 모듈 {len(_STALE_CODE_MODULES)}개를 쓰고 있습니다. "
+        "화면 일부가 오류로 멈출 수 있으니 Streamlit Cloud에서 Reboot app이 필요합니다. · "
+        + ", ".join(name.removeprefix("stock_lab_core.") for name in _STALE_CODE_MODULES[:6])
+        + (" 외" if len(_STALE_CODE_MODULES) > 6 else "")
+    )
+
 
 DEFAULT_ACCOUNT_TYPES = ["일반", "ISA", "연금저축", "IRP"]
 
@@ -1621,7 +1632,14 @@ def _security_identity_keys(ticker="", name="") -> set[str]:
     keys: set[str] = set()
     ticker_keys = _security_ticker_keys(ticker)
     name_text = str(name or "")
-    for embedded in re.findall(r"\b\d{6}(?:\.(?:KS|KQ))?\b|\b[A-Z]{1,6}(?:\.[A-Z]{1,4})?\b", name_text):
+    # Only a ticker the name actually carries: "(XLV)", a whole-name symbol, or a 6-digit KR code.
+    # Plain capitalised words (ETF, SPDR, MSCI, NASDAQ, U.S) are not tickers; treating them as
+    # such made every "... ETF" match every other one in the watchlist.
+    embedded_symbols = re.findall(r"\b\d{6}(?:\.(?:KS|KQ))?\b", name_text)
+    embedded_symbols += re.findall(r"\(\s*([A-Z]{1,6}(?:\.[A-Z]{1,4})?)\s*\)", name_text)
+    if re.fullmatch(r"\s*[A-Z]{1,6}(?:\.[A-Z]{1,4})?\s*", name_text):
+        embedded_symbols.append(name_text.strip())
+    for embedded in embedded_symbols:
         ticker_keys.update(_security_ticker_keys(embedded))
     for key in ticker_keys:
         keys.add(f"T:{key}")

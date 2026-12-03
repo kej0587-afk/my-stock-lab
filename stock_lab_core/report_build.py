@@ -54,6 +54,40 @@ def register_loaded_source(name, filename):
     _LOADED[name] = {"path": path, "sha256": _file_hash(path)}
 
 
+_DISK_HASH_CACHE = {}
+
+
+def _disk_hash_cached(path):
+    """Hash a file only when its size or mtime changed (cheap enough for every rerun)."""
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return "unavailable"
+    key = (stat.st_mtime_ns, stat.st_size)
+    cached = _DISK_HASH_CACHE.get(path)
+    if cached and cached[0] == key:
+        return cached[1]
+    digest = _file_hash(path)
+    _DISK_HASH_CACHE[path] = (key, digest)
+    return digest
+
+
+def stale_registered_modules():
+    """Registered modules whose imported code differs from the file now on disk.
+
+    Streamlit reruns app.py with new code after a deploy, but modules imported earlier stay in
+    memory. A changed function signature then fails as a TypeError deep inside a page.
+    """
+    stale = []
+    for name, row in list(_LOADED.items()):
+        loaded = row.get("sha256")
+        if loaded in {"unavailable", "unrecorded", None}:
+            continue
+        if _disk_hash_cached(row.get("path", "")) not in {loaded, "unavailable"}:
+            stale.append(name)
+    return sorted(stale)
+
+
 def _revision():
     try:
         result = subprocess.run(

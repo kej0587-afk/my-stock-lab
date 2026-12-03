@@ -139,6 +139,9 @@ REVIEWED_APP_REVISIONS = {
     "08b1839ef329919ca6e4da63d8796ec007755945": (
         "_benchmark_market_regime", "apply_precision_mtf_decision_guard", "render_entry_execution_plan",
     ),
+    # Watchlist identity no longer treats generic name words (ETF, SPDR, TIGER) as tickers:
+    # tests/test_security_identity_match.py.
+    "0d408eed577a80dabce229ab9a07494118bec086": ("_security_identity_keys",),
 }
 
 
