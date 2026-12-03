@@ -96,6 +96,7 @@ def render_overview(st, values, *, name, ticker):
         facts.append(f"DCA {v['배율']}")
     st.write(" · ".join(facts))
     st.caption(v["근거"])
+    st.caption("표시 금액은 앱의 조건부 진입계획 기준입니다. 증권사 주문가능액은 조회하지 않습니다.")
 
 
 def render_paths(st, model):

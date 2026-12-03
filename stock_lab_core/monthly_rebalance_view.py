@@ -398,14 +398,19 @@ def render_monthly_rebalancing_calculator(
         underalloc_rows  = [r for r in active_rows if r["is_underalloc"]]
         buyable_rows     = [r for r in active_rows if not r["is_underalloc"]]
 
-        _render_allocation_table(st, calc_rows)
+        allocation_slot = st.empty() if execution_context else None
+        if allocation_slot is not None:
+            with st.expander("자동 월 배분 산출 근거 · 수량은 계획 참고"):
+                _render_allocation_table(st, calc_rows)
+        else:
+            _render_allocation_table(st, calc_rows)
         remainder_krw = _render_budget_summary(
             st, active_rows, blocked_rows, total_invest, usdkrw, redistribute_mode,
         )
         if unknown_rows:
             st.caption(
                 f"❔ 신호 미확인 {len(unknown_rows)}종목({', '.join(r['name'] for r in unknown_rows)}): "
-                "이번 달 계획 금액 미확인 · 오늘 실행 0 · 다른 종목에 재분배하지 않습니다. 신호가 복구되면 다시 계산합니다."
+                "이번 달 계획 금액·오늘 추가 가능액 미확인 · 다른 종목에 재분배하지 않습니다. 신호가 복구되면 다시 계산합니다."
             )
         _render_accumulation(st, underalloc_rows)
         _render_leverage(st, leverage_rows, lev_active, lev_blocked)
@@ -420,6 +425,15 @@ def render_monthly_rebalancing_calculator(
                 decisions=st.session_state.get("_ticker_signal_decision_cache", {}) if signal_scope_valid else {},
                 store=execution_context.get("store"),
             )
+            from stock_lab_core.monthly_review_summary import allocation_summary
+            from stock_lab_core.portfolio_holding_review import PRECISION_KEY
+            cached = st.session_state.get(PRECISION_KEY) or {}
+            context = execution_context.get("review_context")
+            reviews = cached.get("reviews", {}) if context and cached.get("context") == context else {}
+            with allocation_slot.container():
+                st.markdown("#### 기술 후보와 오늘 실행")
+                st.dataframe(allocation_summary(calc_rows, exec_rows, reviews), width="stretch", hide_index=True)
+                st.caption("월 배분은 계획 참고액입니다. 정밀 최종판정은 같은 계좌·보유 입력에서 완료한 마지막 검토 시점의 결과입니다.")
             # C-13 macro missing log and C-8 crisis fund (writes only on explicit clicks).
             from stock_lab_core.crisis_fund_view import render_crisis_fund_panel, render_macro_missing_caption
             render_macro_missing_caption(st, exec_rows, store_ctx=execution_context.get("store"))
