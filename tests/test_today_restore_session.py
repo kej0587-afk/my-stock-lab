@@ -132,6 +132,12 @@ def test_cold_financial_scores_hydrate_only_after_complete_validation(
         assert result is None
         assert state["fin_score_map"] == before
         assert "today_market_flow_snapshot" not in state
+        stale = state[SUMMARY_KEY].attrs.get("today_queue_summary_stale_reason", "") if SUMMARY_KEY in state else ""
+        if change == "expired":
+            # Saved scores reconcile the account, so the real blocker is reported.
+            assert stale.startswith("원계산 2시간 경과")
+        elif change == "revision":
+            assert stale.startswith("계산 모드·버전 불일치")
 
 
 def test_app_restoration_wires_pure_candidate_context_callback():
