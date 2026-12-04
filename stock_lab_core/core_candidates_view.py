@@ -13,6 +13,8 @@ from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
+from stock_lab_core.etf_expense_disclosures import issuer_expense
+
 from stock_lab_core import core_candidates as cc
 
 RESULT_KEY = "core_candidate_result"
@@ -81,12 +83,19 @@ def compute(candidates, *, holdings_table, load_histories, read_info, load_holdi
     tickers = list(dict.fromkeys([cc.BENCHMARK, *candidates, *target]))
     frames = load_histories(tickers) or {}
     frames = {t: f for t, f in frames.items() if f is not None and not getattr(f, "empty", True)}
-    expense, aum, expense_status = {}, {}, {}
+    expense, aum, expense_status, expense_source = {}, {}, {}, {}
     for t in candidates:
         info = read_info(t)
         expense[t] = expense_from_info(info)
-        if expense[t] is None:
-            expense_status[t] = expense_missing_reason(info)
+        if expense[t] is not None:
+            expense_source[t] = "Yahoo"
+        else:
+            disclosed = issuer_expense(t)
+            if disclosed:
+                expense[t] = disclosed["pct"]
+                expense_source[t] = f"운용사 공시 · {disclosed['as_of']}"
+            else:
+                expense_status[t] = expense_missing_reason(info) + " · 운용사 공시값 미등록"
         aum[t] = cc._f((info or {}).get("totalAssets")) if isinstance(info, dict) else None
         if isinstance(info, dict) and info.get("longName"):
             names.setdefault(t, str(info.get("longName")))
@@ -102,9 +111,10 @@ def compute(candidates, *, holdings_table, load_histories, read_info, load_holdi
         holdings=holdings, add_pct=add_pct, held_tickers=tuple(held))
     if not df.empty:
         df["순자산"] = df["티커"].map(aum)
+        df["보수출처"] = df["티커"].map(expense_source)
     meta.update(computed_at=datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"), names=names,
                 missing_frames=[t for t in tickers if t not in frames], with_holdings=with_holdings,
-                expense_status=expense_status)
+                expense_status=expense_status, expense_source=expense_source)
     return {"df": df, "sims": sims, "meta": meta}
 
 
@@ -140,6 +150,15 @@ def _safe(fn, *args):
         return None
 
 
+def _fee_text(row):
+    fee = row.get("운용보수")
+    if fee is None or pd.isna(fee):
+        return "미확인"
+    source = row.get("보수출처")
+    tag = " (공시)" if isinstance(source, str) and source.startswith("운용사 공시") else ""
+    return f"{fee:.2f}%{tag}"
+
+
 def table_view(df):
     rows = []
     for _, r in df.iterrows():
@@ -154,7 +173,7 @@ def table_view(df):
             "포트폴리오 상관": _num(r.get("포트폴리오상관")),
             "5% 비례편입 변동성": _pp(r.get("비례축소 변동성 변화")),
             "후보 위험기여": _pct(r.get("비례축소 후보 위험기여")),
-            "운용보수": "미확인" if r.get("운용보수") is None or pd.isna(r.get("운용보수")) else f"{r['운용보수']:.2f}%",
+            "운용보수": _fee_text(r),
             "거래대금(63일 중앙)": _money(r.get("거래대금중앙값")),
             "자료 신뢰도": r.get("자료신뢰도", ""), "기준일": r.get("기준일", ""),
         })
@@ -224,6 +243,10 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
                    ", ".join(f"{t} {w:g}%" for t, w in meta["missing_weights"].items()))
     if meta.get("missing_frames"):
         st.caption("이력 미수신: " + ", ".join(meta["missing_frames"]))
+    issuer_used = {t: src for t, src in (meta.get("expense_source") or {}).items() if src.startswith("운용사 공시")}
+    if issuer_used:
+        st.caption("운용보수 (공시) 표시는 Yahoo 조회가 막혀 운용사 공시값을 쓴 경우입니다: "
+                   + ", ".join(f"{t} {src.split(' · ', 1)[-1]}" for t, src in issuer_used.items()))
     if meta.get("expense_status"):
         st.caption("운용보수 미확인 원인: " + ", ".join(f"{t} {why}" for t, why in meta["expense_status"].items())
                    + " · 추정값으로 채우지 않습니다. 요청 제한이면 몇 분 뒤 다시 계산하세요.")
@@ -242,7 +265,9 @@ def render(st, *, holdings_table, load_histories, read_info, load_holdings, toda
             st.dataframe(pd.DataFrame([{"질문": k, "결과": v} for k, v in q.items()]), hide_index=True, width="stretch")
             st.markdown("**선정 근거** · " + cc._text(row.get("적합성근거"), "미확인"))
             fee = row.get("운용보수")
+            source = row.get("보수출처")
             st.caption("운용보수 " + ("미확인" if fee is None or pd.isna(fee) else f"{fee:.2f}%")
+                       + (f" · 출처 {source}" if isinstance(source, str) and source else "")
                        + (" (위성 후보는 보수로 등급을 바꾸지 않습니다)" if row.get("적합성") == "위성 후보" else ""))
             st.markdown("**기존 보유와 중복** · 업종: " + str(row.get("업종중복", "미확인")) + " · 기업: " + str(row.get("기업중복", "미확인")))
             corr = row.get("보유별상관") if isinstance(row.get("보유별상관"), dict) else {}
