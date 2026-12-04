@@ -85,3 +85,9 @@ def test_concentrated_etf_does_not_receive_core_dca_bucket():
         "core",
         "us_etf_nasdaq",
     ) == "swing"
+
+
+def test_core_candidate_etfs_known_without_yahoo_info():
+    from stock_lab_core.asset_classifier import is_known_etf_ticker
+    for t in ("VTV", "RSP", "VXUS", "SCHD", "IBB", "XLV", "CIBR"):
+        assert is_known_etf_ticker(t), t
