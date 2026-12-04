@@ -3964,7 +3964,8 @@ def monthly_today_gate(ticker):
                 return {}
         return {"state": today["gate"].get("state"), "reason": today["gate"].get("reason"),
                 "sizing": today.get("sizing"), "signal_key": today.get("cache_key"),
-                "core_exception": today.get("core_dca_gate"), "market": today["gate"].get("market")}
+                "core_exception": today.get("core_dca_gate"), "market": today["gate"].get("market"),
+                "core_stock": today.get("core_stock_gate")}
     except Exception:
         logging.exception("Monthly Today gate read skipped: ticker=%s", ticker)
         return {}
@@ -21426,6 +21427,28 @@ def store_today_decision_record(result, account_scope):
         logging.exception("Decision record (Today) skipped: ticker=%s", result.get("tkr"))
 
 
+def _core_stock_pilot_gate_for(row):
+    """Core-stock pilot (AMZN only): monthly ③ gate + S2 stop rule from confirmed daily closes. None elsewhere."""
+    try:
+        from stock_lab_core import monthly_execution as me
+        tickers = getattr(me, "CORE_STOCK_PILOT_TICKERS", frozenset())
+        ticker = str(row.get("티커") or "").upper()
+        if ticker not in tickers or not hasattr(me, "core_stock_pilot_gate"):
+            return None
+        df = load_price_df(ticker, "2y")
+        close = df["Close"] if isinstance(df, pd.DataFrame) and "Close" in df else None
+        confirmed = str(row.get("최근확정종가일") or "")[:10]
+        if close is not None and confirmed:
+            close = close[pd.to_datetime(close.index).normalize() <= pd.Timestamp(confirmed)]
+        now_et = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
+        stop = me.core_stock_stop_state(close, today=now_et) \
+            if close is not None else {"stopped": None, "text": "중단 규칙 미확인(가격 이력 없음)"}
+        return me.core_stock_pilot_gate(row.to_dict(), stop)
+    except Exception:
+        logging.exception("Core-stock pilot gate skipped")
+        return None
+
+
 def attach_today_gate_to_records(summary_df, account_scope):
     """Copy the final Today gate (after market guard) into the stored Today records of the same scope."""
     try:
@@ -21444,6 +21467,7 @@ def attach_today_gate_to_records(summary_df, account_scope):
             # core ETFs; the Today gate above is unchanged).
             from stock_lab_core.monthly_execution import core_dca_gate_without_mtf_damage
             record["core_dca_gate"] = core_dca_gate_without_mtf_damage(row.to_dict())
+            record["core_stock_gate"] = _core_stock_pilot_gate_for(row)
             store_record(st.session_state, record)
     except Exception:
         logging.exception("Decision record gate attach skipped")

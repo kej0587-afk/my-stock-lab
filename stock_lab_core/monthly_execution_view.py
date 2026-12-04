@@ -11,6 +11,11 @@ from stock_lab_core.monthly_execution import (STD_APP_RATE, STD_EXCESS, STD_EXEC
                                               STD_TODAY, STD_WAIT, TYPE_LABELS, active_confirmed_plan,
                                               executed_by_ticker, four_amounts, holding_type,
                                               kst_month_key, monthly_gate, standard_amounts)
+from stock_lab_core.monthly_execution import TYPE_STOCK
+try:  # pilot symbols; an older loaded module (auto-deploy before Reboot) simply keeps C1
+    from stock_lab_core.monthly_execution import CORE_STOCK_PILOT_TICKERS, TYPE_CORE_STOCK
+except ImportError:
+    CORE_STOCK_PILOT_TICKERS, TYPE_CORE_STOCK = frozenset(), "core_stock"
 from stock_lab_core import monthly_store
 from stock_lab_core.rebalance_multiplier import PROFIT_TAKE_EXCLUSION_TEXT, core_storm_share_note
 
@@ -48,6 +53,10 @@ def build_execution_rows(calc_rows, holdings_table, *, total_asset, cash_krw, ga
             plan_krw, plan_src, version = float(r.get("final_alloc") or 0.0), "임시(미확정)", None
         gate = (gate_reader(ticker) if gate_reader else None) or {}
         allowed, gate_text = monthly_gate(htype, gate.get("state"), gate.get("reason"), gate.get("core_exception"))
+        pilot = gate.get("core_stock")
+        if htype == TYPE_STOCK and ticker in CORE_STOCK_PILOT_TICKERS and isinstance(pilot, dict) and gate.get("state"):
+            # Core-stock pilot (AMZN only): replaces C1 for the monthly ③; the Today gate itself is unchanged.
+            htype, allowed, gate_text = TYPE_CORE_STOCK, pilot.get("allowed"), f"정기적립 시범 · {pilot.get('reason')}"
         if r.get("signal_unknown") and conf is not None:
             allowed, gate_text = False, "신호 미확인 · 데이터확인 (확정 계획은 보존, 신호 복구 후 재평가)"
         exec_amt = executed.get(ticker, 0.0) if executed_status == "ok" else None

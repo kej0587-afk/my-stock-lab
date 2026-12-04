@@ -7,7 +7,9 @@
 - 5단계: 19개 대형주에서 추세훼손은 거래일의 약 25%에 붙고, 그 31~35%가 MA50 아래 2% 이내이며, 연 7회 정도 켜졌다 꺼진다. 추세훼손일 이후 60일 성과는 모든 날 평균과 차이가 없다. '미세 이탈/주요 구조훼손' 구분도 성과를 가르지 못해 설명용 표시로만 제안했다.
 - 투자판정·R/R·시장방어·월적립·목표비중·L3·실행가능액·코드 변경 0. 상세: [docs/maintenance/20261204_core_dca_vs_tactical_acd.md](docs/maintenance/20261204_core_dca_vs_tactical_acd.md). 스크립트·결과: 프로젝트 파일 reports/acd_study/.
 - 12/4 17:30 KST 사용자 결정: (가)는 '설계안 먼저'. 설계: [docs/maintenance/20261204_core_stock_dca_design.md](docs/maintenance/20261204_core_stock_dca_design.md)(AMZN 1종목 시범, 새 유형 `core_stock`의 월 게이트만 변경, 시장방어·하드·데이터·비중 차단 유지, 이월 없음, 중단 규칙 S1~S3는 학습기간에서 고르고 검증 1회, V1~V5). 코드 변경 없음.
-- 다음 한 건 — 설계 승인(대상·중단 규칙 범위) 뒤 V3(구현 함수로 25종목 재실행·중단 규칙 비교)부터 진행. (나) 추세훼손 표시 보완은 별도 PR 결정 대기.
+- 12/4 17:35 KST 사용자 승인(AMZN 한정·S1~S3 비교·통과 시 구현 PR 초안, 병합·실계좌는 별도 승인) → V3 완료: [docs/maintenance/20261204_core_stock_dca_v3.md](docs/maintenance/20261204_core_stock_dca_v3.md). 학습기간에서 S2 6개월(월말 MA200 회복 시 재개)을 골랐다. 검증기간에서 우량 13 XIRR은 A 4.2%, C0 17.4%, C+S2 16.6%였고, 부진 6 MDD는 A −7.2%, C0 −61.8%, C+S2 −58.6%로 기준 2개를 모두 통과했다. 낙폭 개선의 대부분은 목표 6% 상한·이월 없음에서 왔다(중단 규칙 기여 3.2%p). AMZN은 A 4.4%/−6.2%, C0 15.1%/−45.6%, C+S2 14.4%/−44.6%. S1은 과거 재무점수가 없어 검증 불가.
+- 구현 초안(병합 전): `monthly_execution.core_stock_monthly_gate`·`core_stock_stop_state`·`core_stock_pilot_gate`, `CORE_STOCK_PILOT_TICKERS={"AMZN"}`, app 기록 연결·월 ③ 연결(이전 모듈이면 C1 유지). 테스트 21 신규 통과. decision 1,687/1 실패, report 221/1 실패는 둘 다 main에서도 실패(report는 의도한 app 함수 2개+신규 1개가 추가로 다름).
+- 다음 한 건 — 사용자 병합 승인 대기. 병합 시 Reboot 뒤 운영 월적립 화면에서 AMZN 행(유형·게이트 문구·③)과 다른 종목 변화 0 확인, KST 시각 기록. (나) 추세훼손 표시 보완은 별도 PR 결정 대기.
 
 ## 2026-12-04 미국 12/3 일봉 대조(Yahoo) · XLV·IBB·CIBR 운영 게이트 비교 기록
 

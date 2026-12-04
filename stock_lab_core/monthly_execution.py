@@ -31,7 +31,8 @@ TYPE_CORE_ETF = "core_etf"
 TYPE_STOCK = "long_term_stock"
 TYPE_SWING = "swing"
 TYPE_LEVERAGE = "leverage"
-TYPE_LABELS = {TYPE_CORE_ETF: "코어 ETF", TYPE_STOCK: "장기보유 개별주", TYPE_SWING: "스윙", TYPE_LEVERAGE: "레버리지"}
+TYPE_LABELS = {TYPE_CORE_ETF: "코어 ETF", TYPE_STOCK: "장기보유 개별주", TYPE_SWING: "스윙", TYPE_LEVERAGE: "레버리지",
+               "core_stock": "코어 개별주(정기적립 시범)"}
 
 GATE_EXECUTABLE = "실행가능"
 GATE_WAIT = "대기/관찰"
@@ -109,6 +110,126 @@ def monthly_gate(htype, gate_state, gate_reason, core_exception=None):
             and "레버리지 조건부" not in str(gate_reason or ""):
         return True, f"타이밍 대기({gate_reason}) · 코어 정기적립은 배율로 반영"
     return False, f"{gate_state}: {gate_reason or '-'}"
+
+
+# Core-stock pilot (design docs/maintenance/20261204_core_stock_dca_design.md, user approval 2026-12-04 17:35 KST
+# for validation only). Not wired into the app: monthly_gate is unchanged until the pilot PR is approved.
+TYPE_CORE_STOCK = "core_stock"
+CORE_STOCK_POLICY_VERSION = "monthly_execution_v3_core_stock_pilot_draft"
+# Pilot scope (user 2026-12-04 17:35 KST): AMZN only, monthly ③ only. Empty set = current C1 behaviour everywhere.
+CORE_STOCK_PILOT_TICKERS = frozenset({"AMZN"})
+# Stop rule picked on 2008-2016 (V3, docs/maintenance/20261204_core_stock_dca_v3.md): S2, 6 month-ends in a row
+# below the daily MA200 stops the pilot from the next month; a month-end close at or above MA200 resumes it.
+CORE_STOCK_STOP_MONTHS = 6
+CORE_STOCK_STRUCTURE_TEXT = "추세훼손(MA50/MA20) 표시 중 · 코어 정기적립 예외"
+_CORE_STOCK_SEVERE = re.compile(r"고점대비|단일\s*봉|하락추세|역배열|급락")
+
+
+def _core_stock_residual_block(row):
+    """Checks build_execution_gate runs after its defense branch; a structure exception must not skip them."""
+    from stock_lab_core.execution_gate import GATE_DATA_CHECK
+    from stock_lab_core.formatters import clean_float
+    from stock_lab_core.macro_status import macro_unknown_reason
+    if str(row.get("매크로상태") or "").strip().upper() == "UNKNOWN":
+        missing = [p.strip() for p in str(row.get("매크로누락") or "").split(",") if p.strip()]
+        return GATE_DATA_CHECK, macro_unknown_reason(missing)
+    market = str(row.get("시장실행상태") or "").strip()
+    if market.startswith("시장정보 확인 필요"):
+        return GATE_DATA_CHECK, market
+    missing_ind = [k for k in ("RSI", "MFI", "볼린저 %B")
+                   if k in row and not math.isfinite(clean_float(row.get(k), math.nan))]
+    if missing_ind:
+        return GATE_DATA_CHECK, "핵심 지표 미확인: " + ", ".join(missing_ind)
+    from stock_lab_core.data_freshness import PRICE_BLOCK_STATES
+    if row.get("가격신선도검증대상", False) is True and row.get("가격신선도") in PRICE_BLOCK_STATES:
+        return GATE_DATA_CHECK, str(row.get("가격신선도근거") or "가격 기준일 확인 필요")
+    return None
+
+
+def core_stock_monthly_gate(row, *, _depth=0):
+    """(allowed, reason) for an approved core stock's monthly ③ (pilot draft, not used by the app yet).
+
+    row: final Today row after the market guard. Allows 실행가능, timing-only waits, 관망 (no buy signal is not a
+    risk for regular DCA), weekly/monthly trend damage alone, and STRUCTURE_DAMAGE from MA50/MA20 breaks alone.
+    Market defense, macro, weight, hard and financial blocks, data checks and severe price-risk codes still block.
+    """
+    from stock_lab_core.execution_gate import (GATE_DEFENSE, GATE_WATCH_ONLY, build_execution_gate)
+    if not isinstance(row, dict):
+        return None, "게이트 미확인(오늘 점검 기록 없음·계좌/기준일 불일치)"
+    state = row.get("게이트상태")
+    if not state:
+        return None, "게이트 미확인(오늘 점검 기록 없음·계좌/기준일 불일치)"
+    reason = str(row.get("게이트근거") or "")
+    ids = set(filter(None, str(row.get("게이트근거ID") or "").split("|")))
+    code = str(row.get("판정코드") or "").upper()
+    if state == GATE_EXECUTABLE:
+        return True, "실행가능"
+    if state == GATE_WAIT and timing_only(reason) and "레버리지 조건부" not in reason:
+        return True, f"타이밍 대기({reason}) · 코어 정기적립은 배율로 반영"
+    if state == GATE_WATCH_ONLY:
+        return True, f"매수 신호 없음({reason}) · 코어 정기적립은 신호와 별도"
+    if state == GATE_DEFENSE and ids == {"mtf"} and _depth == 0:
+        probe = dict(row)
+        probe["상위시간대상태"] = ""
+        probe.update(build_execution_gate(probe))
+        allowed, text = core_stock_monthly_gate(probe, _depth=1)
+        if allowed:
+            return True, f"{CORE_MTF_EXCEPTION_TEXT} · {text}"
+        return False, f"상위 시간대 추세훼손 · 다른 차단 유지: {text}"
+    if state == GATE_DEFENSE and ids == {"structure"} and code.startswith("STRUCTURE_DAMAGE"):
+        basis = str(row.get("핵심근거") or "")
+        if not _CORE_STOCK_SEVERE.search(basis) and re.search(r"MA50 하회|MA20 하회", basis):
+            residual = _core_stock_residual_block(row)
+            if residual:
+                return False, f"{residual[0]}: {residual[1]}"
+            return True, CORE_STOCK_STRUCTURE_TEXT
+    return False, f"{state}: {reason or '-'}"
+
+
+def core_stock_stop_state(close, *, today=None, months=CORE_STOCK_STOP_MONTHS):
+    """S2 stop rule from confirmed daily closes (regular session). Only completed months are used.
+
+    close: pd.Series of daily closes indexed by date (no intraday/overnight bar). today: date of the current
+    session (the current month is excluded). Returns {"stopped": bool|None, "text": str}; None = 미확인.
+    """
+    import pandas as pd
+    if not isinstance(close, pd.Series) or close.dropna().empty:
+        return {"stopped": None, "text": "중단 규칙 미확인(가격 이력 없음)"}
+    c = close.dropna().astype(float)
+    c.index = pd.to_datetime(c.index).tz_localize(None) if getattr(c.index, "tz", None) else pd.to_datetime(c.index)
+    cur = pd.Timestamp(today or c.index[-1]).to_period("M")
+    ma200 = c.rolling(200).mean()
+    month_ends = c.groupby(c.index.to_period("M")).tail(1)
+    month_ends = month_ends[month_ends.index.to_period("M") < cur]
+    month_ends = month_ends[ma200.reindex(month_ends.index).notna()]
+    if len(month_ends) < months:
+        return {"stopped": None, "text": f"중단 규칙 미확인(MA200 월말 {len(month_ends)}개 < {months})"}
+    stopped, below, last = False, 0, None
+    for d, value in month_ends.items():
+        under = value < ma200.loc[d]
+        below = below + 1 if under else 0
+        if not stopped and below >= months:
+            stopped = True
+        elif stopped and not under:
+            stopped = False
+        last = d
+    if stopped:
+        return {"stopped": True, "text": f"정기적립 중단: 월말 종가 MA200 아래 {below}개월 연속({last.date()} 기준)"}
+    return {"stopped": False, "text": f"중단 규칙 해당 없음(월말 MA200 아래 연속 {below}개월, {last.date()} 기준)"}
+
+
+def core_stock_pilot_gate(row, stop_state):
+    """Combine the core-stock monthly gate and the S2 stop rule. Blocks win; unknown stays unknown."""
+    allowed, reason = core_stock_monthly_gate(row)
+    if allowed is not True:
+        return {"allowed": allowed, "reason": reason, "policy": CORE_STOCK_POLICY_VERSION}
+    stopped = (stop_state or {}).get("stopped")
+    if stopped is None:
+        return {"allowed": None, "reason": (stop_state or {}).get("text") or "중단 규칙 미확인",
+                "policy": CORE_STOCK_POLICY_VERSION}
+    if stopped:
+        return {"allowed": False, "reason": stop_state["text"], "policy": CORE_STOCK_POLICY_VERSION}
+    return {"allowed": True, "reason": reason, "policy": CORE_STOCK_POLICY_VERSION}
 
 
 def is_scout(sizing):
