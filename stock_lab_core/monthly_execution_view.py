@@ -20,6 +20,10 @@ try:
     from stock_lab_core.monthly_execution import CORE_STOCK_PREVIEW_TICKERS
 except ImportError:
     CORE_STOCK_PREVIEW_TICKERS = frozenset()
+try:  # 2026-12-04 pilot budget split (regular-DCA budget vs technical plan); older module -> gate-only preview
+    from stock_lab_core.monthly_execution import CORE_STOCK_RISK_TEXT, core_stock_amounts
+except ImportError:
+    CORE_STOCK_RISK_TEXT, core_stock_amounts = "", None
 PREVIEW_COLUMN = "시범 ③ 미리보기(미적용)"
 from stock_lab_core import monthly_store
 from stock_lab_core.rebalance_multiplier import PROFIT_TAKE_EXCLUSION_TEXT, core_storm_share_note
@@ -38,9 +42,32 @@ def _shortfall_krw(row, total_asset):
     return max(0.0, (target - current) / 100.0 * total)
 
 
+def _pilot_amounts(*, pilot_row, pilot, c1_allowed, plan_krw, exec_amt, shortfall, sizing, cash_krw):
+    if core_stock_amounts is None:  # older monthly_execution: gate-only pilot on the technical plan
+        return four_amounts(plan_krw=plan_krw, executed_krw=exec_amt, shortfall_krw=shortfall,
+                            gate_allowed=pilot.get("allowed"), sizing=sizing, cash_krw=cash_krw)
+    return core_stock_amounts(pilot_row=pilot_row, pilot_gate=pilot, c1_allowed=c1_allowed, executed_krw=exec_amt,
+                              shortfall_krw=shortfall, sizing=sizing, cash_krw=cash_krw)
+
+
 def build_execution_rows(calc_rows, holdings_table, *, total_asset, cash_krw, gate_reader, decisions,
-                         confirmed, executed, executed_status):
-    """Pure assembly of the four amounts per ticker (also used by tests)."""
+                         confirmed, executed, executed_status, pilot_rows=None):
+    """Pure assembly of the four amounts per ticker (also used by tests).
+
+    pilot_rows: {TICKER: row} of the same calculator run with preview tickers handled like 항상투자 (regular-DCA
+    budget). Used only for the preview column; ③, cash_left and records never read it.
+    """
+    pilot_rows = pilot_rows or {}
+    redistribution_cut = None
+    if pilot_rows:
+        main = {str(r.get("ticker", "")).upper(): r for r in calc_rows}
+        cut = 0.0
+        for t, pr in pilot_rows.items():
+            mr = main.get(t)
+            if t in CORE_STOCK_PREVIEW_TICKERS or mr is None or mr.get("signal_unknown") or pr.get("signal_unknown"):
+                continue
+            cut += float(mr.get("final_alloc") or 0.0) - float(pr.get("final_alloc") or 0.0)
+        redistribution_cut = max(0.0, cut)
     by_ticker = {}
     if isinstance(holdings_table, pd.DataFrame) and "티커" in holdings_table:
         by_ticker = {str(r.get("티커", "")).upper(): r for _, r in holdings_table.iterrows()}
@@ -59,25 +86,39 @@ def build_execution_rows(calc_rows, holdings_table, *, total_asset, cash_krw, ga
         gate = (gate_reader(ticker) if gate_reader else None) or {}
         allowed, gate_text = monthly_gate(htype, gate.get("state"), gate.get("reason"), gate.get("core_exception"))
         pilot = gate.get("core_stock")
-        if htype == TYPE_STOCK and ticker in CORE_STOCK_PILOT_TICKERS and isinstance(pilot, dict) and gate.get("state"):
+        c1_allowed = allowed
+        active_pilot = (htype == TYPE_STOCK and ticker in CORE_STOCK_PILOT_TICKERS and isinstance(pilot, dict)
+                        and bool(gate.get("state")))
+        if active_pilot:
             # Core-stock pilot (AMZN only): replaces C1 for the monthly ③; the Today gate itself is unchanged.
             htype, allowed, gate_text = TYPE_CORE_STOCK, pilot.get("allowed"), f"정기적립 시범 · {pilot.get('reason')}"
         if r.get("signal_unknown") and conf is not None:
             allowed, gate_text = False, "신호 미확인 · 데이터확인 (확정 계획은 보존, 신호 복구 후 재평가)"
+            active_pilot = False
         exec_amt = executed.get(ticker, 0.0) if executed_status == "ok" else None
         shortfall = _shortfall_krw(by_ticker.get(ticker, {}), total_asset)
-        amounts = four_amounts(plan_krw=plan_krw, executed_krw=exec_amt,
-                               shortfall_krw=shortfall,
-                               gate_allowed=allowed, sizing=gate.get("sizing"), cash_krw=cash_left)
+        if active_pilot and conf is None:
+            # Active pilot: the main calculator already treats the ticker like 항상투자 (regular-DCA budget).
+            amounts = _pilot_amounts(pilot_row=r, pilot=pilot, c1_allowed=c1_allowed, plan_krw=plan_krw,
+                                     exec_amt=exec_amt, shortfall=shortfall, sizing=gate.get("sizing"),
+                                     cash_krw=cash_left)
+            amounts = {k: amounts.get(k) for k in ("plan", "executed", "executable", "remaining", "limit")}
+        else:
+            amounts = four_amounts(plan_krw=plan_krw, executed_krw=exec_amt,
+                                   shortfall_krw=shortfall,
+                                   gate_allowed=allowed, sizing=gate.get("sizing"), cash_krw=cash_left)
         preview = None
         if htype == TYPE_STOCK and ticker in CORE_STOCK_PREVIEW_TICKERS and ticker not in CORE_STOCK_PILOT_TICKERS:
             # Display only: the same inputs with the pilot gate; ③, cash_left and records are untouched.
             if isinstance(pilot, dict) and gate.get("state") and not (r.get("signal_unknown") and conf is not None):
-                p_amounts = four_amounts(plan_krw=plan_krw, executed_krw=exec_amt, shortfall_krw=shortfall,
-                                         gate_allowed=pilot.get("allowed"), sizing=gate.get("sizing"),
-                                         cash_krw=cash_left)
+                p_amounts = _pilot_amounts(pilot_row=pilot_rows.get(ticker, r), pilot=pilot, c1_allowed=c1_allowed,
+                                           plan_krw=plan_krw, exec_amt=exec_amt, shortfall=shortfall,
+                                           sizing=gate.get("sizing"), cash_krw=cash_left)
                 preview = {"executable": p_amounts["executable"], "limit": p_amounts["limit"],
-                           "reason": pilot.get("reason")}
+                           "reason": pilot.get("reason"), "dca_budget": p_amounts.get("dca_budget"),
+                           "plan_total": p_amounts.get("plan_total"),
+                           "budget_source": "정기적립 예산(목표비중 몫)" if ticker in pilot_rows else "기술적 월계획액",
+                           "confirmed_plan": conf is not None, "redistribution_cut": redistribution_cut}
             else:
                 preview = {"executable": None, "limit": "시범 게이트 미확인", "reason": "오늘점검 시범 게이트 없음"}
         if amounts["executable"] is not None and cash_left is not None:
@@ -92,6 +133,18 @@ def build_execution_rows(calc_rows, holdings_table, *, total_asset, cash_krw, ga
                     "decision_code": (decisions.get(ticker) or {}).get("decision_code"), "pilot_preview": preview,
                     **amounts})
     return out
+
+
+def preview_text(pv):
+    """One cell for the preview column (pure, tested)."""
+    parts = [_fmt(pv.get("executable")), pv.get("limit") or "-", pv.get("reason") or "-"]
+    if pv.get("dca_budget") is not None:
+        parts.append(f"{pv.get('budget_source') or '예산'} {_fmt(pv.get('dca_budget'))}")
+    if pv.get("redistribution_cut"):
+        parts.append(f"활성화 시 다른 종목 재분배 −{_fmt(pv.get('redistribution_cut'))}")
+    if pv.get("confirmed_plan"):
+        parts.append("확정 계획과 별도 계산")
+    return " · ".join(str(p) for p in parts)
 
 
 SUMMARY_SLOT_KEY = "_monthly_summary_slot"
@@ -130,9 +183,10 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
         plan_rows, plan_status, exec_rows, exec_status = [], "no_client", [], "no_client"
     confirmed = active_confirmed_plan(plan_rows, account_scope=scope, month_key=month_key) if plan_status == "ok" else {}
     executed = executed_by_ticker(exec_rows, account_scope=scope, month_key=month_key)
+    pilot_rows = {str(r.get("ticker", "")).upper(): r for r in (plan.get("core_stock_pilot_rows") or [])}
     rows = build_execution_rows(plan["rows"], holdings_table, total_asset=total_asset, cash_krw=cash_krw,
                                 gate_reader=gate_reader, decisions=decisions, confirmed=confirmed,
-                                executed=executed, executed_status=exec_status)
+                                executed=executed, executed_status=exec_status, pilot_rows=pilot_rows)
 
     if plan_status == "error":
         for row in rows:
@@ -160,12 +214,15 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
                       "계획 메모": r.get("plan_note") or "-"})
         if r.get("pilot_preview") is not None:
             pv = r["pilot_preview"]
-            table[-1][PREVIEW_COLUMN] = f"{_fmt(pv.get('executable'))} · {pv.get('limit') or '-'} · {pv.get('reason') or '-'}"
+            table[-1][PREVIEW_COLUMN] = preview_text(pv)
     if any(PREVIEW_COLUMN in row for row in table):
         for row in table:
             row.setdefault(PREVIEW_COLUMN, "-")
         st.caption(f"‘{PREVIEW_COLUMN}’은 코어 개별주 정기적립 시범(AMZN) 기준으로 같은 입력을 계산한 참고값입니다. "
-                   f"‘{STD_TODAY}’과 집행 기록에는 반영되지 않습니다(활성화는 별도 승인).")
+                   "정기적립 예산은 이번 달 적립금 중 목표비중 몫이며, 기술 배율이 0이어도 시범 게이트가 허용하면 "
+                   f"계산됩니다. ‘{STD_TODAY}’과 집행 기록에는 반영되지 않습니다(활성화는 별도 승인).")
+        if CORE_STOCK_RISK_TEXT:
+            st.warning(f"시범 위험: {CORE_STOCK_RISK_TEXT}")
     with st.expander("월계획·대기·초과·집행률 전체 근거", expanded=not bool(client and owner)):
         st.dataframe(pd.DataFrame(table), width='stretch', hide_index=True)
 

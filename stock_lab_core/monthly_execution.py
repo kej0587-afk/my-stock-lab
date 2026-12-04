@@ -248,6 +248,56 @@ def core_stock_pilot_gate(row, stop_state):
     return {"allowed": True, "reason": reason, "policy": CORE_STOCK_POLICY_VERSION}
 
 
+# Research risk shown with every pilot value (V3 test period 2017-01-03..2026-12-03, docs/maintenance/
+# 20261204_core_stock_dca_v3.md, C+S2 = monthly ×1.0 with the S2 stop rule). Display only.
+CORE_STOCK_RISK_TEXT = ("연구 검증기간(2017~2026.12.3) 정기적립(C+S2) 최대낙폭: AMZN −44.6%, "
+                        "부진 6종 중앙값 −58.6%(최악 PYPL −69.2%) · 현행 월적립(A) AMZN −6.2%. "
+                        "정기적립은 신호와 무관하게 사므로 하락장에서 손실이 커질 수 있습니다.")
+
+
+def core_stock_plan_parts(pilot_row):
+    """(plan, dca_budget) in KRW from the pilot plan row, or (None, None) when the signal is unknown.
+
+    The pilot plan row comes from the same monthly calculator with the pilot ticker handled like 항상투자
+    (multiplier 1.0 unless a safety code, profit-take exclusion or a missing signal applies), so its budget is
+    taken out of the same monthly amount and never redistributed to another ticker twice.
+    dca_budget = the target-weight share (base_alloc) after the calculator's normalisation; the rest of the
+    plan is the redistribution bonus from blocked tickers, which stays a technical (C1) amount.
+    """
+    if not isinstance(pilot_row, dict) or pilot_row.get("signal_unknown"):
+        return None, None
+    if not _finite(pilot_row.get("final_alloc")):
+        return None, None
+    plan = max(0.0, float(pilot_row["final_alloc"]))
+    base = pilot_row.get("base_alloc")
+    if not _finite(base):
+        return plan, plan
+    return plan, min(plan, max(0.0, float(base)))
+
+
+def core_stock_amounts(*, pilot_row, pilot_gate, c1_allowed, executed_krw, shortfall_krw, sizing=None,
+                       cash_krw=None):
+    """③ for a core-stock pilot ticker with one shared ② / shortfall / cash (pure, tested).
+
+    The pilot gate opens only the regular-DCA budget; the redistribution bonus also needs the current C1 gate.
+    Executed records of the month count once against the whole plan (four_amounts), so a tactical buy already
+    recorded lowers the DCA room too. Shortfall and cash caps are the same single caps as the current ③.
+    """
+    plan, dca = core_stock_plan_parts(pilot_row)
+    allowed = (pilot_gate or {}).get("allowed") if isinstance(pilot_gate, dict) else None
+    if plan is None:
+        out = four_amounts(plan_krw=None, executed_krw=executed_krw, shortfall_krw=shortfall_krw,
+                           gate_allowed=allowed, sizing=sizing, cash_krw=cash_krw)
+        out["limit"] = "신호 미확인(계획 미확인)"
+    else:
+        plan_eff = plan if c1_allowed is True else dca
+        out = four_amounts(plan_krw=plan_eff, executed_krw=executed_krw, shortfall_krw=shortfall_krw,
+                           gate_allowed=allowed, sizing=sizing, cash_krw=cash_krw)
+    out.update(plan_total=plan, dca_budget=dca,
+               tactical_extra=None if plan is None else max(0.0, plan - dca))
+    return out
+
+
 def is_scout(sizing):
     return bool(_SCOUT.search(str(sizing or "")))
 
