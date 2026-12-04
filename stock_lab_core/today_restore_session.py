@@ -51,6 +51,10 @@ def restore_discovery_context(state, *, owner, raw_watch_items, mode, logic_vers
             if not candidate_reason:
                 reason = ""
                 hydrated_scores = candidate
+            elif candidate_reason != reason:
+                # Saved scores reconcile the account; report the check that actually
+                # still fails (e.g. two-hour expiry) instead of a false account mismatch.
+                reason = candidate_reason
     enabled = envelope.get("refresh_flow_candidates")
     if "today_queue_refresh_flow_candidates" in state and state["today_queue_refresh_flow_candidates"] != enabled:
         reason = "돈흐름 자동후보 설정 변경 · 재계산 필요"
