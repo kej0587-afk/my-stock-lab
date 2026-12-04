@@ -88,7 +88,8 @@ def compute(candidates, *, holdings_table, load_histories, read_info, load_holdi
         info = read_info(t)
         expense[t] = expense_from_info(info)
         if expense[t] is not None:
-            expense_source[t] = "Yahoo"
+            stale_at = str((info or {}).get("__stale_fetched_at") or "") if isinstance(info, dict) else ""
+            expense_source[t] = f"Yahoo 이전 자료 · {stale_at[:16].replace('T', ' ')} UTC" if stale_at else "Yahoo"
         else:
             disclosed = issuer_expense(t)
             if disclosed:
@@ -155,7 +156,8 @@ def _fee_text(row):
     if fee is None or pd.isna(fee):
         return "미확인"
     source = row.get("보수출처")
-    tag = " (공시)" if isinstance(source, str) and source.startswith("운용사 공시") else ""
+    tag = (" (공시)" if isinstance(source, str) and source.startswith("운용사 공시")
+           else " (이전 자료)" if isinstance(source, str) and source.startswith("Yahoo 이전 자료") else "")
     return f"{fee:.2f}%{tag}"
 
 

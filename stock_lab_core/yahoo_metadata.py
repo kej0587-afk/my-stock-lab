@@ -42,6 +42,36 @@ class YahooMetadataReader:
         self._retry_after, self._last_started = 0.0, float("-inf")
         self._rate_limit_streak = 0
         self._counts = Counter()
+        # Optional persistent last-success store (stock_lab_core.yahoo_metadata_store).
+        self._store, self._writer = None, None
+        self._persisted, self._persisted_loaded = {}, False
+        self.store_status = ""
+
+    def configure_store(self, store, writer=None):
+        """Install (or clear with None) the persistent last-success store."""
+        from stock_lab_core.yahoo_metadata_store import BackgroundWriter
+        with self._lock:
+            same_client = (store is not None and self._store is not None and type(store) is type(self._store)
+                           and getattr(store, "_client", None) is getattr(self._store, "_client", None))
+            if same_client:
+                return  # Streamlit reruns app.py on every interaction; keep the loaded snapshot.
+            self._store = store
+            self._writer = writer if writer is not None else (BackgroundWriter(store) if store is not None else None)
+            self._persisted, self._persisted_loaded = {}, False
+            self.store_status = ""
+
+    def _load_persisted(self):
+        if self._persisted_loaded or self._store is None:
+            return
+        self._persisted_loaded = True
+        try:
+            self._persisted = self._store.load_all()
+            self.store_status = f"loaded:{len(self._persisted)}"
+            count_event("yahoo_metadata.store.loaded")
+        except Exception as exc:
+            self._persisted = {}
+            self.store_status = str(exc) if str(exc) in {"schema_unavailable", "store_unavailable", "invalid_data"} else "store_unavailable"
+            count_event("yahoo_metadata.store.unavailable")
 
     def _remember(self, store, key, value):
         store[key] = value
@@ -55,6 +85,18 @@ class YahooMetadataReader:
             self._counts["stale_hits"] += 1
             return {"ok": False, "status": "stale", "data": deepcopy(entry[2]),
                     "fetched_at": entry[1], "stale": True, "reason": status}
+        if allow_stale and self._store is not None:
+            self._load_persisted()
+            stored = self._persisted.get(key)
+            if stored:
+                stamp, payload = stored
+                age = (datetime.now(timezone.utc) - stamp).total_seconds()
+                if 0 <= age <= self._stale_ttl:
+                    self._counts["persisted_stale_hits"] += 1
+                    count_event("yahoo_metadata.store.stale_hit")
+                    return {"ok": False, "status": "stale", "data": deepcopy(payload),
+                            "fetched_at": stamp.isoformat(), "stale": True, "reason": status,
+                            "persisted": True}
         return {"ok": False, "status": status, "data": {}, "fetched_at": "", "stale": False}
 
     def read(self, operation, ticker, fetch, *, ttl=86400, failure_ttl=60,
@@ -115,6 +157,8 @@ class YahooMetadataReader:
                 self._remember(self._successes, key, (self._clock(), fetched_at, deepcopy(value)))
                 self._failures.pop(key, None)
                 self._rate_limit_streak = 0
+                if self._writer is not None:
+                    self._writer.submit(key[0], key[1], fetched_at, value)
                 return {"ok": True, "status": "available", "data": deepcopy(value),
                         "fetched_at": fetched_at, "stale": False}
             self._remember(self._failures, key, (self._clock() + failure_ttl, status))
