@@ -523,6 +523,7 @@ def _fetch_yfinance_ohlcv(ticker: str, period: str = "1y") -> pd.DataFrame:
             continue
         evidence = _history_download_evidence(df, yf_ticker, period, "single")
         df = _repair_missing_us_daily_close(yf_ticker, df)
+        df = _repair_kr_index_daily_close(yf_ticker, df, period)
         df = _clean_ohlcv_frame(df, keep_adj_close=True)
         if not df.empty:
             df.attrs["history_download"] = evidence
@@ -560,6 +561,25 @@ def _repair_missing_us_daily_close(ticker, frame):
             return repaired
     from stock_lab_core.yahoo_daily_close import fill_history_close
     return fill_history_close(frame, ticker, _fetch_yahoo_regular_close_price(ticker))
+
+
+def _repair_kr_index_daily_close(ticker, frame, period):
+    """KOSPI/KOSDAQ only: fill Yahoo's empty/missing completed-session closes from KRX via Naver."""
+    try:
+        from stock_lab_core.kr_index_close import KR_INDEX_SYMBOLS, repair_kr_index_history
+    except ImportError:
+        return frame
+    symbol = str(ticker or "").strip().upper()
+    if symbol not in KR_INDEX_SYMBOLS or frame is None or frame.empty:
+        return frame
+    try:
+        from stock_lab_core.kr_flow_history import load_kr_flow_history
+        naver = load_kr_flow_history(KR_INDEX_SYMBOLS[symbol], start=_period_start_timestamp(period))
+    except Exception as exc:
+        logging.warning("KR index close repair source unavailable for %s (%s)", symbol, type(exc).__name__)
+        return frame
+    repaired, _ = repair_kr_index_history(frame, naver, symbol)
+    return repaired
 
 
 def _fetch_yahoo_daily_tail(ticker, frame):
