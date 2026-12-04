@@ -93,39 +93,62 @@ class CoreStockGateTable(unittest.TestCase):
 
 
 class StopRuleAndPilot(unittest.TestCase):
-    def _close(self, below_months, total_days=420, end="2026-11-27"):
+    """S2 stop rule with official sessions (user review 2026-12-04 17:56 KST: a missing month-end close must
+    give 미확인, never a resumed/open state)."""
+
+    def _data(self, below_months, end="2026-12-02"):
         import numpy as np
         import pandas as pd
-        idx = pd.bdate_range(end=end, periods=total_days)
-        values = np.full(len(idx), 100.0)
-        # the last `below_months` completed months close far below the long average
-        months = idx.to_period("M")
-        tail = sorted(set(months))[-below_months:] if below_months else []
-        for m in tail:
-            values[months == m] = 60.0
-        return pd.Series(values, index=idx)
+        from stock_lab_core.report_eventstudy import _exchange_schedule
+        sessions = _exchange_schedule("US", "2025-01-01", end).index.tz_localize(None).normalize()
+        values = np.full(len(sessions), 100.0)
+        months = sessions.to_period("M")
+        cur = pd.Timestamp(end).to_period("M")
+        for k in range(1, below_months + 1):
+            values[months == cur - k] = 60.0
+        return pd.Series(values, index=sessions), sessions
+
+    def _state(self, close, sessions, today="2026-12-02"):
+        import pandas as pd
+        from stock_lab_core.monthly_execution import core_stock_stop_state
+        return core_stock_stop_state(close, sessions=sessions, today=pd.Timestamp(today))
 
     def test_stop_after_six_months(self):
-        from stock_lab_core.monthly_execution import core_stock_stop_state
+        close, sessions = self._data(6)
+        self.assertTrue(self._state(close, sessions)["stopped"])
+        close, sessions = self._data(5)
+        self.assertFalse(self._state(close, sessions)["stopped"])
+
+    def test_missing_month_end_close_is_unknown_not_resumed(self):
+        # Reproduces the review: with 11/30 the rule says 중단; dropping only the 11/30 close used to adopt
+        # 11/27 as the month-end and report 해당 없음. It must now be 미확인.
         import pandas as pd
-        st = core_stock_stop_state(self._close(6), today=pd.Timestamp("2026-12-02"))
-        self.assertTrue(st["stopped"], st)
-        st = core_stock_stop_state(self._close(5), today=pd.Timestamp("2026-12-02"))
-        self.assertFalse(st["stopped"], st)
+        close, sessions = self._data(6)
+        self.assertTrue(self._state(close, sessions)["stopped"])
+        st = self._state(close.drop(pd.Timestamp("2026-11-30")), sessions)
+        self.assertIsNone(st["stopped"], st)
+        self.assertIn("2026-11-30", st["text"])
+        # the same when the series is not stopped: an unverifiable month never reads as 해당 없음
+        close, sessions = self._data(0)
+        self.assertIsNone(self._state(close.drop(pd.Timestamp("2026-10-30")), sessions)["stopped"])
+
+    def test_no_calendar_is_unknown(self):
+        close, _ = self._data(6)
+        self.assertIsNone(self._state(close, None)["stopped"])
 
     def test_current_month_not_used(self):
-        from stock_lab_core.monthly_execution import core_stock_stop_state
-        import pandas as pd
-        # 6 low months but the 6th is the running month -> only 5 completed -> not stopped
-        st = core_stock_stop_state(self._close(6, end="2026-11-20"), today=pd.Timestamp("2026-11-20"))
-        self.assertFalse(st["stopped"], st)
+        close, sessions = self._data(6)
+        # in December the running month is excluded; November is the last completed month
+        self.assertTrue(self._state(close, sessions, today="2026-12-31")["stopped"])
+        st = self._state(close[close.index < "2026-12-01"], sessions[sessions < "2026-12-01"], today="2026-11-27")
+        self.assertFalse(st["stopped"], st)   # Jun–Oct below only 5 of May–Oct
 
     def test_short_history_unknown(self):
-        from stock_lab_core.monthly_execution import core_stock_stop_state
         import pandas as pd
-        self.assertIsNone(core_stock_stop_state(self._close(0, total_days=120))["stopped"])
-        self.assertIsNone(core_stock_stop_state(None)["stopped"])
-        self.assertIsNone(core_stock_stop_state(pd.Series(dtype=float))["stopped"])
+        close, sessions = self._data(0)
+        self.assertIsNone(self._state(close.tail(150), sessions)["stopped"])
+        self.assertIsNone(self._state(None, sessions)["stopped"])
+        self.assertIsNone(self._state(pd.Series(dtype=float), sessions)["stopped"])
 
     def test_pilot_gate_priority(self):
         from stock_lab_core.monthly_execution import core_stock_pilot_gate
@@ -139,39 +162,68 @@ class StopRuleAndPilot(unittest.TestCase):
 
 
 class ExecutionRowsPilotScope(unittest.TestCase):
-    def _rows(self, tickers_gate, pilot_set=None):
+    def _rows(self, gates, pilot_set=None, preview_set=None):
         import pandas as pd
         from stock_lab_core import monthly_execution_view as v
-        calc = [{"ticker": t, "name": t, "bucket": "core", "is_etf": False, "final_alloc": 300000.0} for t in tickers_gate]
-        hold = pd.DataFrame([{"티커": t, "목표비중": 6.0, "현재비중": 2.0} for t in tickers_gate])
-        old = v.CORE_STOCK_PILOT_TICKERS
+        calc = [{"ticker": t, "name": t, "bucket": "core", "is_etf": False, "final_alloc": 300000.0} for t in gates]
+        hold = pd.DataFrame([{"티커": t, "목표비중": 6.0, "현재비중": 2.0} for t in gates])
+        old = (v.CORE_STOCK_PILOT_TICKERS, v.CORE_STOCK_PREVIEW_TICKERS)
         if pilot_set is not None:
             v.CORE_STOCK_PILOT_TICKERS = frozenset(pilot_set)
+        if preview_set is not None:
+            v.CORE_STOCK_PREVIEW_TICKERS = frozenset(preview_set)
         try:
             return v.build_execution_rows(calc, hold, total_asset=1e8, cash_krw=1e7,
-                                          gate_reader=lambda t: tickers_gate[t], decisions={}, confirmed={},
+                                          gate_reader=lambda t: gates[t], decisions={}, confirmed={},
                                           executed={}, executed_status="ok")
         finally:
-            v.CORE_STOCK_PILOT_TICKERS = old
+            v.CORE_STOCK_PILOT_TICKERS, v.CORE_STOCK_PREVIEW_TICKERS = old
 
     def _gate(self):
         return {"state": "방어우선", "reason": "시장/가격/추세 방어 신호 우선",
                 "core_stock": {"allowed": True, "reason": CORE_STOCK_STRUCTURE_TEXT}}
 
-    def test_only_amzn_changes(self):
+    @staticmethod
+    def _core(rows):
+        return [{k: v for k, v in r.items() if k != "pilot_preview"} for r in rows]
+
+    def test_default_is_preview_only(self):
+        from stock_lab_core.monthly_execution import CORE_STOCK_PILOT_TICKERS, CORE_STOCK_PREVIEW_TICKERS
+        self.assertEqual(CORE_STOCK_PILOT_TICKERS, frozenset())
+        self.assertEqual(CORE_STOCK_PREVIEW_TICKERS, frozenset({"AMZN"}))
         gates = {"AMZN": self._gate(), "GOOGL": self._gate()}
         out = {r["ticker"]: r for r in self._rows(gates)}
+        # ③ unchanged (current C1 blocks), preview shows the pilot amount beside it
+        self.assertEqual(out["AMZN"]["type"], "long_term_stock")
+        self.assertEqual(out["AMZN"]["executable"], 0)
+        self.assertGreater(out["AMZN"]["pilot_preview"]["executable"], 0)
+        self.assertIsNone(out["GOOGL"]["pilot_preview"])
+
+    def test_default_equals_current_for_every_row(self):
+        gates = {"AMZN": self._gate(), "GOOGL": self._gate()}
+        current = self._rows({k: {kk: vv for kk, vv in g.items() if kk != "core_stock"} for k, g in gates.items()},
+                             preview_set=())
+        self.assertEqual(self._core(self._rows(gates)), self._core(current))
+
+    def test_preview_does_not_consume_cash(self):
+        gates = {"AMZN": self._gate(), "GOOGL": {"state": "실행가능", "reason": "R/R·패턴·방어 게이트 통과"}}
+        with_preview = {r["ticker"]: r for r in self._rows(gates)}
+        without = {r["ticker"]: r for r in self._rows(gates, preview_set=())}
+        self.assertEqual(with_preview["GOOGL"]["executable"], without["GOOGL"]["executable"])
+
+    def test_activation_changes_only_amzn(self):
+        gates = {"AMZN": self._gate(), "GOOGL": self._gate()}
+        out = {r["ticker"]: r for r in self._rows(gates, pilot_set={"AMZN"})}
         self.assertEqual(out["AMZN"]["type"], "core_stock")
         self.assertGreater(out["AMZN"]["executable"], 0)
         self.assertEqual(out["GOOGL"]["type"], "long_term_stock")
         self.assertEqual(out["GOOGL"]["executable"], 0)
 
-    def test_empty_pilot_list_equals_current(self):
-        gates = {"AMZN": self._gate(), "GOOGL": self._gate()}
-        a = self._rows(gates, pilot_set=())
-        b = self._rows({k: {kk: vv for kk, vv in g.items() if kk != "core_stock"} for k, g in gates.items()})
-        strip = lambda rows: [{k: v for k, v in r.items()} for r in rows]
-        self.assertEqual(strip(a), strip(b))
+    def test_preview_unknown_without_pilot_gate(self):
+        gates = {"AMZN": {"state": "방어우선", "reason": "x"}}
+        out = self._rows(gates)[0]
+        self.assertIsNone(out["pilot_preview"]["executable"])
+        self.assertEqual(out["executable"], 0)
 
 
 if __name__ == "__main__":

@@ -21431,7 +21431,7 @@ def _core_stock_pilot_gate_for(row):
     """Core-stock pilot (AMZN only): monthly ③ gate + S2 stop rule from confirmed daily closes. None elsewhere."""
     try:
         from stock_lab_core import monthly_execution as me
-        tickers = getattr(me, "CORE_STOCK_PILOT_TICKERS", frozenset())
+        tickers = getattr(me, "CORE_STOCK_PILOT_TICKERS", frozenset()) | getattr(me, "CORE_STOCK_PREVIEW_TICKERS", frozenset())
         ticker = str(row.get("티커") or "").upper()
         if ticker not in tickers or not hasattr(me, "core_stock_pilot_gate"):
             return None
@@ -21441,7 +21441,12 @@ def _core_stock_pilot_gate_for(row):
         if close is not None and confirmed:
             close = close[pd.to_datetime(close.index).normalize() <= pd.Timestamp(confirmed)]
         now_et = pd.Timestamp.now(tz="America/New_York").tz_localize(None)
-        stop = me.core_stock_stop_state(close, today=now_et) \
+        try:  # official sessions; an unavailable calendar keeps the stop rule 미확인 (never opens)
+            from stock_lab_core.report_eventstudy import _exchange_schedule
+            sessions = _exchange_schedule("US", f"{now_et.year - 1}-01-01", now_et.strftime("%Y-%m-%d")).index
+        except Exception:
+            sessions = None
+        stop = me.core_stock_stop_state(close, sessions=sessions, today=now_et) \
             if close is not None else {"stopped": None, "text": "중단 규칙 미확인(가격 이력 없음)"}
         return me.core_stock_pilot_gate(row.to_dict(), stop)
     except Exception:

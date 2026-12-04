@@ -116,8 +116,11 @@ def monthly_gate(htype, gate_state, gate_reason, core_exception=None):
 # for validation only). Not wired into the app: monthly_gate is unchanged until the pilot PR is approved.
 TYPE_CORE_STOCK = "core_stock"
 CORE_STOCK_POLICY_VERSION = "monthly_execution_v3_core_stock_pilot_draft"
-# Pilot scope (user 2026-12-04 17:35 KST): AMZN only, monthly ③ only. Empty set = current C1 behaviour everywhere.
-CORE_STOCK_PILOT_TICKERS = frozenset({"AMZN"})
+# Pilot scope (user 2026-12-04 17:35 KST): AMZN only, monthly ③ only. Merging does not activate it (user review
+# 17:56 KST): the active set stays empty until a separate approval, so ③ keeps the current C1 everywhere. The
+# preview set only adds a side-by-side "시범 ③ 미리보기" value; it never changes ③.
+CORE_STOCK_PILOT_TICKERS = frozenset()
+CORE_STOCK_PREVIEW_TICKERS = frozenset({"AMZN"})
 # Stop rule picked on 2008-2016 (V3, docs/maintenance/20261204_core_stock_dca_v3.md): S2, 6 month-ends in a row
 # below the daily MA200 stops the pilot from the next month; a month-end close at or above MA200 resumes it.
 CORE_STOCK_STOP_MONTHS = 6
@@ -186,36 +189,49 @@ def core_stock_monthly_gate(row, *, _depth=0):
     return False, f"{state}: {reason or '-'}"
 
 
-def core_stock_stop_state(close, *, today=None, months=CORE_STOCK_STOP_MONTHS):
-    """S2 stop rule from confirmed daily closes (regular session). Only completed months are used.
+def core_stock_stop_state(close, *, sessions=None, today=None, months=CORE_STOCK_STOP_MONTHS):
+    """S2 stop rule from confirmed regular-session daily closes. Unverifiable input stays 미확인 (never opens).
 
-    close: pd.Series of daily closes indexed by date (no intraday/overnight bar). today: date of the current
-    session (the current month is excluded). Returns {"stopped": bool|None, "text": str}; None = 미확인.
+    close: pd.Series of daily closes indexed by session date (no intraday/overnight bar).
+    sessions: the exchange's official trading days (DatetimeIndex) covering the last `months` completed months.
+    today: current exchange-local date; its month is not used. The last `months` completed months must each
+    have a close on their official last session and a MA200 on that date; otherwise the result is 미확인.
+    stopped is True only when all of those month-end closes are below MA200 (a month-end at or above MA200
+    resumes, so the stop state equals "the last N month-ends were all below").
     """
     import pandas as pd
+    unknown = lambda why: {"stopped": None, "text": f"중단 규칙 미확인({why})"}
     if not isinstance(close, pd.Series) or close.dropna().empty:
-        return {"stopped": None, "text": "중단 규칙 미확인(가격 이력 없음)"}
+        return unknown("가격 이력 없음")
+    if sessions is None or len(sessions) == 0:
+        return unknown("거래소 달력 없음")
     c = close.dropna().astype(float)
-    c.index = pd.to_datetime(c.index).tz_localize(None) if getattr(c.index, "tz", None) else pd.to_datetime(c.index)
-    cur = pd.Timestamp(today or c.index[-1]).to_period("M")
+    c.index = pd.DatetimeIndex(pd.to_datetime(c.index)).tz_localize(None).normalize()
+    c = c[~c.index.duplicated(keep="last")]
+    days = pd.DatetimeIndex(pd.to_datetime(sessions)).tz_localize(None).normalize()
+    cur = pd.Timestamp(today if today is not None else c.index[-1]).to_period("M")
+    wanted = [cur - k for k in range(months, 0, -1)]
     ma200 = c.rolling(200).mean()
-    month_ends = c.groupby(c.index.to_period("M")).tail(1)
-    month_ends = month_ends[month_ends.index.to_period("M") < cur]
-    month_ends = month_ends[ma200.reindex(month_ends.index).notna()]
-    if len(month_ends) < months:
-        return {"stopped": None, "text": f"중단 규칙 미확인(MA200 월말 {len(month_ends)}개 < {months})"}
-    stopped, below, last = False, 0, None
-    for d, value in month_ends.items():
-        under = value < ma200.loc[d]
-        below = below + 1 if under else 0
-        if not stopped and below >= months:
-            stopped = True
-        elif stopped and not under:
-            stopped = False
-        last = d
-    if stopped:
-        return {"stopped": True, "text": f"정기적립 중단: 월말 종가 MA200 아래 {below}개월 연속({last.date()} 기준)"}
-    return {"stopped": False, "text": f"중단 규칙 해당 없음(월말 MA200 아래 연속 {below}개월, {last.date()} 기준)"}
+    below = []
+    for month in wanted:
+        in_month = days[days.to_period("M") == month]
+        if len(in_month) == 0:
+            return unknown(f"{month} 거래소 달력 없음")
+        last = in_month.max()
+        if last not in c.index:
+            return unknown(f"{month} 마지막 거래일 {last.date()} 확정 종가 없음")
+        if pd.isna(ma200.loc[last]):
+            return unknown(f"{last.date()} MA200 계산 불가")
+        below.append(bool(c.loc[last] < ma200.loc[last]))
+    end = wanted[-1]
+    if all(below):
+        return {"stopped": True, "text": f"정기적립 중단: 월말 종가 MA200 아래 {months}개월 연속({end} 기준)"}
+    run = 0
+    for flag in reversed(below):
+        if not flag:
+            break
+        run += 1
+    return {"stopped": False, "text": f"중단 규칙 해당 없음(월말 MA200 아래 연속 {run}개월, {end} 기준)"}
 
 
 def core_stock_pilot_gate(row, stop_state):
