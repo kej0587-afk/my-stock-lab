@@ -194,3 +194,14 @@ def test_metadata_reader_reports_cooldown_remaining():
     clock[0] += 60
     second = reader.read("info", "VTV", lambda s: {"x": 1}, allow_stale=False)
     assert second["status"] == "rate_limited" and second["cooldown_remaining"] == 120 and "provider_called" not in second
+
+
+def test_stale_yahoo_fee_is_labelled():
+    frames = {t: _frame(1300, seed=i) for i, t in enumerate(["SPY", "RSP"])}
+    holdings = pd.DataFrame([{"티커": "SPY", "자산명": "S&P", "목표비중": 100, "원화환산": 1.0}])
+    out = view.compute(("RSP",), holdings_table=holdings, load_histories=lambda ts: frames,
+                       read_info=lambda t: {"netExpenseRatio": 0.2, "__stale_fetched_at": "2026-12-04T01:00:00+00:00"},
+                       load_holdings=lambda t: None, add_pct=5.0, with_holdings=False)
+    row = out["df"].set_index("티커").loc["RSP"]
+    assert row["보수출처"] == "Yahoo 이전 자료 · 2026-12-04 01:00 UTC"
+    assert view.table_view(out["df"]).iloc[0]["운용보수"] == "0.20% (이전 자료)"

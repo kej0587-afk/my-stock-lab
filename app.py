@@ -2050,6 +2050,11 @@ def get_supabase():
 supabase = None if IS_PUBLIC_DEMO else get_supabase()
 # Keep the latest validated DART identity list across restarts (identity only).
 configure_corporate_store(SupabaseCorporateCodeStore(supabase) if supabase is not None else None)
+# Keep the last successful public Yahoo metadata across restarts; served only as labelled stale data.
+_configure_yahoo_store = getattr(yahoo_metadata_reader, "configure_store", None)  # old module until Reboot
+if _configure_yahoo_store is not None and supabase is not None:
+    from stock_lab_core.yahoo_metadata_store import SupabaseYahooMetadataStore
+    _configure_yahoo_store(SupabaseYahooMetadataStore(supabase))
 
 
 def get_supabase_for_feedback():
@@ -14798,6 +14803,8 @@ def _core_candidate_read_info(ticker):
     )
     data = snapshot.get("data") if isinstance(snapshot.get("data"), dict) else {}
     if data:
+        if snapshot.get("stale"):
+            return {**data, "__stale_fetched_at": snapshot.get("fetched_at") or ""}
         return data
     return {"__fetch_status": snapshot.get("status") or "no_data",
             "__cooldown_remaining": snapshot.get("cooldown_remaining"),
