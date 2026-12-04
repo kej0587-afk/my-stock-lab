@@ -160,3 +160,38 @@ def test_active_unified_briefing_renders_guard_coverage_and_stop_explanation():
     assert "flow_input_counts" in body
     assert "돈흐름 유효 표본:" in body
     assert "기존 보유 전량 매도 지시가 아니며" in body
+
+
+@pytest.mark.parametrize("snapshot", [None, {}, {"flow_df": pd.DataFrame()},
+                                      {"flow_df": pd.DataFrame({"구분": ["섹터"], "3개월수익률": [np.nan], "가속도": [None]})}])
+def test_missing_flow_input_marks_guard_unverified_and_holds_buys(guard_app, snapshot):
+    from stock_lab_core.decision_workflow import FLOW_INPUT_MISSING_STATE, attach_market_execution_context
+    from stock_lab_core.execution_gate import GATE_DATA_CHECK, build_execution_gate
+
+    guard = guard_app.build_today_market_guard(snapshot)
+    assert guard["flow_input_missing"] is True
+    assert guard["reasons"][0].startswith("돈흐름 원입력 미확인")
+    rows = attach_market_execution_context(pd.DataFrame([{"티커": "GOOGL", "종목명": "Alphabet"},
+                                                         {"티커": "005930.KS", "종목명": "삼성전자"}]), guard)
+    assert rows["시장실행상태"].eq(FLOW_INPUT_MISSING_STATE).all()
+    gate = build_execution_gate({**rows.iloc[0].to_dict(), "RR값": 3.0, "판정코드": "BUY"})
+    assert gate["게이트상태"] == GATE_DATA_CHECK
+
+
+def test_partial_flow_input_is_not_missing(guard_app):
+    from stock_lab_core.decision_workflow import attach_market_execution_context
+    frame = pd.DataFrame({"구분": ["섹터"] * 2, "3개월수익률": [1, np.nan], "가속도": [np.nan, np.nan]})
+    guard = guard_app.build_today_market_guard({"flow_df": frame})
+    assert guard["flow_input_missing"] is False
+    rows = attach_market_execution_context(pd.DataFrame([{"티커": "GOOGL", "종목명": "Alphabet"}]), guard)
+    assert rows["시장실행상태"].iloc[0] == "정상"
+
+
+def test_regional_stop_still_wins_over_missing_flow():
+    from stock_lab_core.decision_workflow import attach_market_execution_context
+    guard = {"mode": "국장 비상", "action": "국장 신규/추매 중단 · 미장은 별도 판정", "flow_input_missing": True,
+             "kr_stats": {"mode": "비상"}, "us_stats": {"mode": "방어"}}
+    rows = attach_market_execution_context(pd.DataFrame([{"티커": "005930.KS", "종목명": "삼성전자"},
+                                                         {"티커": "GOOGL", "종목명": "Alphabet"}]), guard)
+    assert rows["시장실행상태"].tolist() == ["시장방어: 신규매수 중단",
+                                         "시장정보 확인 필요: 돈흐름 원입력 미확인 · 오늘점검 재계산 필요"]

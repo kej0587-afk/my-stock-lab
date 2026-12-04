@@ -27706,6 +27706,12 @@ def build_today_market_guard(snapshot=None, summary_df=None) -> dict:
                     flow_score += 1
                     reasons.append(f"가속 ETF 비율 {flow_accel*100:.0f}%")
 
+    # 12/5 user decision: absent flow input is 미확인, never a silent 0-point flow score.
+    flow_input_missing = (flow_input_counts["rows"] == 0
+                          or (flow_input_counts["breadth_valid"] == 0 and flow_input_counts["accel_valid"] == 0))
+    if flow_input_missing:
+        reasons.insert(0, "돈흐름 원입력 미확인(점수 미반영) · 신규·추가매수 보류")
+
     macro_df, macro_pressure, macro_relief, macro_note = build_today_macro_guard_table()
     event_df, event_risk, event_count = build_macro_event_risk_table()
     macro_risk = clean_float(globals().get("final_macro_risk", np.nan), np.nan)
@@ -27895,6 +27901,7 @@ def build_today_market_guard(snapshot=None, summary_df=None) -> dict:
         "flow_breadth": flow_breadth,
         "flow_accel": flow_accel,
         "flow_input_counts": flow_input_counts,
+        "flow_input_missing": bool(flow_input_missing),
         "input_dates": input_dates,
         "rebound_count": rebound_count,
         "strong_rebound_count": strong_rebound_count,

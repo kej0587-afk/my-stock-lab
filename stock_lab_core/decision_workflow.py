@@ -204,6 +204,9 @@ def partition_today_queue(df: pd.DataFrame, reason_bucket: pd.Series) -> dict[st
     return masks
 
 
+FLOW_INPUT_MISSING_STATE = "시장정보 확인 필요: 돈흐름 원입력 미확인 · 오늘점검 재계산 필요"
+
+
 def attach_market_execution_context(df: pd.DataFrame, market_guard: dict | None) -> pd.DataFrame:
     """Apply the same regional market restrictions to queue and precision rows."""
     out = df.copy()
@@ -231,6 +234,9 @@ def attach_market_execution_context(df: pd.DataFrame, market_guard: dict | None)
             states.append("시장방어: 신규매수 중단")
         elif leveraged and (local in defensive or relevant_whole):
             states.append("레버리지 시장방어")
+        elif guard.get("flow_input_missing") is True:
+            # 12/5 user decision: market guard without flow input is unverified → hold buys.
+            states.append(FLOW_INPUT_MISSING_STATE)
         elif local not in known_local_modes:
             # An aggregate/other-market mode cannot validate missing local data.
             market = "한국" if region == "kr_stats" else "미국"
