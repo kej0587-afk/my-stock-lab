@@ -203,3 +203,8 @@ CIBR +7.5/+12.5/+13.1/+31.4. 최근 수익률이 좋다는 사실만으로 적�
 - [XLV(SSGA)](https://www.ssga.com/us/en/intermediary/etfs/state-street-health-care-select-sector-spdr-etf-xlv), [IBB(iShares)](https://www.ishares.com/us/products/239699/ishares-biotechnology-etf)
 - [한국경제 2026-07-14 국내 비트코인 현물 ETF](https://www.hankyung.com/article/2026071450031), [2026-11 정리 글(2차 자료)](https://tilnote.io/en/pages/6aed13f18be42d394a48864a)
 - 계산 스크립트: 프로젝트 파일 `research/20261203_bitx_portfolio/`(analyze.py, port.py)
+
+## 13. 사후 기록 (2026-12-04)
+
+- 사용자 결정(12/4 00:10 KST): BITX 현재 보유분 유지, 즉시 매도·IBB 교체 없음. 추가매수는 기존 레버리지 정책과 최종 게이트를 따른다. 목표비중 변경 없음.
+- 같은 날짜 운영 게이트 비교(12/3 23:46~23:49 KST)와 P0 Yahoo 대조 결과는 HANDOFF 2026-12-04 섹션에 기록했다.
