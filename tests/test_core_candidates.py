@@ -153,12 +153,24 @@ def test_expense_missing_reason_never_substitutes():
 def test_compute_records_expense_status():
     frames = {t: _frame(1300, seed=i) for i, t in enumerate(["SPY", "XLV", "RSP"])}
     holdings = pd.DataFrame([{"티커": "SPY", "자산명": "S&P", "목표비중": 100, "원화환산": 1.0}])
-    out = view.compute(("RSP", "XLV"), holdings_table=holdings, load_histories=lambda ts: frames,
+    frames["NOFEE"] = _frame(1300, seed=9)
+    out = view.compute(("RSP", "XLV", "NOFEE"), holdings_table=holdings, load_histories=lambda ts: frames,
                        read_info=lambda t: {"netExpenseRatio": 0.2} if t == "RSP" else {"__fetch_status": "rate_limited"},
                        load_holdings=lambda t: None, add_pct=5.0, with_holdings=False)
-    assert out["meta"]["expense_status"] == {"XLV": "Yahoo 요청 제한"}
-    row = out["df"].set_index("티커").loc["XLV"]
-    assert row["운용보수"] is None or pd.isna(row["운용보수"])
+    assert out["meta"]["expense_status"] == {"NOFEE": "Yahoo 요청 제한 · 운용사 공시값 미등록"}
+    rows = out["df"].set_index("티커")
+    assert rows.loc["NOFEE", "운용보수"] is None or pd.isna(rows.loc["NOFEE", "운용보수"])
+    # Yahoo blocked → issuer disclosure, labelled; Yahoo value wins when present.
+    assert rows.loc["XLV", "운용보수"] == 0.08 and rows.loc["XLV", "보수출처"].startswith("운용사 공시")
+    assert rows.loc["RSP", "운용보수"] == 0.2 and rows.loc["RSP", "보수출처"] == "Yahoo"
+    shown = view.table_view(out["df"]).set_index("티커")["운용보수"]
+    assert shown["XLV"] == "0.08% (공시)" and shown["RSP"] == "0.20%" and shown["NOFEE"] == "미확인"
+
+
+def test_issuer_table_has_sources():
+    from stock_lab_core.etf_expense_disclosures import ISSUER_EXPENSE_RATIOS
+    for t, e in ISSUER_EXPENSE_RATIOS.items():
+        assert e["source"].startswith("https://") and e["as_of"] and 0 < e["pct"] < 2, t
 
 
 def test_expense_reason_separates_cooldown_from_new_429():
