@@ -157,7 +157,8 @@ class KrFlowHistoryReader:
     def read(self, ticker, *, now=None, start=None):
         default_start = start is None
         code = str(ticker).strip().upper().split(".", 1)[0]
-        if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        # KOSPI/KOSDAQ are the feed's own index symbols (used to repair Yahoo ^KS11/^KQ11).
+        if not re.fullmatch(r"[0-9A-Z]{6}", code) and code not in {"KOSPI", "KOSDAQ"}:
             return pd.DataFrame()
         with self._lock:
             if self._clock() < self._retry_after:
