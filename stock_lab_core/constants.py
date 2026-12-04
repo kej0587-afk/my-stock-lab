@@ -16,6 +16,7 @@ KNOWN_US_OTHER_ETFS = {
     "TECL", "TECS", "SOXS", "LABU", "LABD", "TNA", "TZA", "FNGU", "FNGD",
     "NVDL", "NVDU", "NVDQ", "TSLL", "TSLQ", "MAGS",
     "HACK", "CIBR", "BUG",  # 사이버보안 ETF
+    "VTV", "RSP", "VXUS",  # 장기 코어 후보 ETF: Yahoo 정보가 막히면 개별주로 오분류되던 것 방지
 }
 
 CONCENTRATED_NON_CORE_ETFS = {

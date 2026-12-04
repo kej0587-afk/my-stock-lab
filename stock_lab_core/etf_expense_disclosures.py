@@ -8,6 +8,8 @@ out, so the screen keeps them as 미확인. Yahoo values win when available.
 from __future__ import annotations
 
 ISSUER_EXPENSE_RATIOS = {
+    "VXUS": {"pct": 0.05, "basis": "Expense ratio(최근 투자설명서 기준, ETF 클래스)", "as_of": "팩트시트 2026-09-30",
+             "source": "https://workplace.vanguard.com/assets/corp/fund_communications/pdf_publish/us-products/fact-sheet/F3369.pdf"},
     "RSP": {"pct": 0.20, "basis": "Total/Net expense ratio", "as_of": "확인 2026-12-04(페이지 기준일 표기 없음)",
             "source": "https://www.invesco.com/us/en/financial-products/etfs/invesco-sp-500-equal-weight-etf.html"},
     "SCHD": {"pct": 0.06, "basis": "Total Expense Ratio", "as_of": "확인 2026-12-04(페이지 기준일 표기 없음)",
