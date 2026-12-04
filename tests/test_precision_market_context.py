@@ -121,7 +121,7 @@ def test_mismatch_diagnostics_describe_only_reproducible_groups():
     state = {**original, "_app_krw_cash": 160, "fin_score_map": {"X": 3}}
     result = _mismatch_evidence(state, envelope, fingerprint)
     assert result == {"시장맥락차이항목": "현금, 보유 종목 재무점수", "시장맥락저장본시각": at,
-                      "시장맥락저장본유효기간": "2시간 이내"}
+                      "시장맥락저장본유효기간": "2시간 이내", "시장맥락재무점수차이": "X 저장 2→현재 3"}
     assert original["_app_krw_cash"] == 150
     assert _mismatch_evidence(state, {**envelope, "account_context": "unverified"}, fingerprint) == {}
 

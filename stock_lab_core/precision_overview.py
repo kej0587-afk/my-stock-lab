@@ -75,7 +75,7 @@ def overview_values(decision, final, plan, scenario, *, ticker, is_etf, held):
             "최종": text(display.get("최종 실행")), "금액": amount,
             "근거": text(display.get("실행 근거")), "품질": text(workflow.get("후보품질")),
             "타점": timing, "손익비": text(workflow.get("R/R")),
-            "시장 원입력": workflow.get("시장맥락상태"), "원입력 차이": workflow.get("시장맥락차이항목"),
+            "시장 원입력": workflow.get("시장맥락상태"), "원입력 차이": workflow.get("시장맥락차이항목"), "재무점수 차이": workflow.get("시장맥락재무점수차이"),
             "회복": decision.get("leveraged_recovery_label"), "배율": decision.get("leveraged_dca_multiple")}
 
 
@@ -100,6 +100,8 @@ def render_overview(st, values, *, name, ticker):
     status = v.get("시장 원입력")
     if status and status not in {"연결", "계좌·입력·유효기간 일치"}:
         detail = f" · 차이 항목 {v['원입력 차이']}" if v.get("원입력 차이") else ""
+        if v.get("재무점수 차이"):
+            detail += f" ({v['재무점수 차이']})"
         st.caption(f"시장방어 원입력 확인 필요 · {status}{detail}. 오늘점검을 새로 계산해 확인하세요.")
     st.caption("표시 금액은 앱의 조건부 진입계획 기준입니다. 증권사 주문가능액은 조회하지 않습니다.")
 

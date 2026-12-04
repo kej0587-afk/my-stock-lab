@@ -9,6 +9,21 @@ from stock_lab_core.today_restore_session import restore_discovery_context
 from stock_lab_core.today_queue_session import SUMMARY_KEY, LAST_RUN_KEY, STALE_KEY
 
 
+def _score_differences(saved_scores, current_scores, limit=6):
+    """Which financial-score entries differ (saved → current); diagnostics only."""
+    saved_scores = saved_scores if isinstance(saved_scores, dict) else {}
+    current_scores = current_scores if isinstance(current_scores, dict) else {}
+    parts = []
+    for key in sorted(set(saved_scores) | set(current_scores)):
+        before, after = saved_scores.get(key), current_scores.get(key)
+        if before != after and after is not None:
+            parts.append(f"{key} 저장 {'없음' if before is None else before}→현재 {after}")
+    if not parts:
+        return "현재 세션 항목 충돌 없음(저장본에만 있는 항목)"
+    extra = len(parts) - limit
+    return ", ".join(parts[:limit]) + (f" 외 {extra}건" if extra > 0 else "")
+
+
 def _mismatch_evidence(state, saved, fingerprint):
     """Disclose only which source groups reproduce a different account signature."""
     if not callable(fingerprint) or not isinstance(saved, dict):
@@ -30,9 +45,12 @@ def _mismatch_evidence(state, saved, fingerprint):
                     probe.pop(key, None)
             if fingerprint(input_state=probe) != saved["account_context"]:
                 changed.append(label)
-        return {"시장맥락차이항목": ", ".join(changed) or "분리 미확인",
+        out = {"시장맥락차이항목": ", ".join(changed) or "분리 미확인",
                 "시장맥락저장본시각": saved["calculated_at"],
                 "시장맥락저장본유효기간": restore_expiry_reason(saved) or "2시간 이내"}
+        if "보유 종목 재무점수" in changed:
+            out["시장맥락재무점수차이"] = _score_differences(original.get("fin_score_map"), state.get("fin_score_map"))
+        return out
     except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
         return {}
 
