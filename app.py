@@ -27975,7 +27975,10 @@ def render_today_market_guard_panel(guard: dict, title: str = "#### 1. 시장 �
     flow_breadth = guard.get("flow_breadth", np.nan)
     macro_risk = guard.get("macro_risk", np.nan)
     c4.metric("돈흐름 확산률", "-" if not finite_num(flow_breadth) else f"{float(flow_breadth)*100:.0f}%")
-    c5.metric("매크로 지수", "-" if not finite_num(macro_risk) else f"{float(macro_risk):.1f}pt")
+    # The guard uses the macro base without the event score (sidebar shows base + event).
+    _macro_label = ("매크로 지수(이벤트 제외)" if (guard.get("macro_risk_input") or {}).get("status") == "event_separated"
+                    else "매크로 지수")
+    c5.metric(_macro_label, "-" if not finite_num(macro_risk) else f"{float(macro_risk):.1f}pt")
     flow_counts = guard.get("flow_input_counts", {})
     if flow_counts.get("rows"):
         st.caption(
@@ -29463,7 +29466,10 @@ def render_today_unified_briefing_panel(
     flow_breadth = guard.get("flow_breadth", np.nan)
     macro_risk = guard.get("macro_risk", np.nan)
     d4.metric("돈흐름 확산률", "-" if not finite_num(flow_breadth) else f"{float(flow_breadth)*100:.0f}%")
-    d5.metric("매크로 지수", "-" if not finite_num(macro_risk) else f"{float(macro_risk):.1f}pt")
+    # The guard uses the macro base without the event score (sidebar shows base + event).
+    _macro_label = ("매크로 지수(이벤트 제외)" if (guard.get("macro_risk_input") or {}).get("status") == "event_separated"
+                    else "매크로 지수")
+    d5.metric(_macro_label, "-" if not finite_num(macro_risk) else f"{float(macro_risk):.1f}pt")
     flow_counts = guard.get("flow_input_counts", {})
     if flow_counts.get("rows"):
         st.caption(
