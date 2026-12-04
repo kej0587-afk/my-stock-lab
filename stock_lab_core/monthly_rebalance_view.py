@@ -10,6 +10,34 @@ from stock_lab_core.report_build import register_loaded_source
 register_loaded_source(__name__, __file__)
 
 
+def core_stock_pilot_sets(eligible):
+    """(active, preview) ticker spellings of the core-stock pilot present in the plan inputs (pure)."""
+    try:
+        from stock_lab_core.monthly_execution import CORE_STOCK_PILOT_TICKERS, CORE_STOCK_PREVIEW_TICKERS
+    except ImportError:  # older module loaded before a Reboot: no pilot
+        return set(), set()
+    tickers = [str(t) for t in eligible.get("티커", [])] if hasattr(eligible, "get") else []
+    active = {t for t in tickers if t.upper() in CORE_STOCK_PILOT_TICKERS}
+    preview = {t for t in tickers if t.upper() in CORE_STOCK_PREVIEW_TICKERS and t.upper() not in CORE_STOCK_PILOT_TICKERS}
+    return active, preview
+
+
+def compute_plan_with_core_stock_preview(holdings_table, eligible, always_invest_set, **plan_kwargs):
+    """compute_monthly_plan, plus preview rows for the core-stock pilot (pure, tested).
+
+    An active pilot ticker gets its regular-DCA budget like 항상투자 (the active set is empty by default, so the
+    plan is unchanged). Preview tickers get a second run whose rows only feed the preview column
+    (plan["core_stock_pilot_rows"]); no session state, ③, L3 or record reads them.
+    """
+    pilot_active, pilot_preview = core_stock_pilot_sets(eligible)
+    plan = compute_monthly_plan(holdings_table, always_invest_set=set(always_invest_set) | pilot_active, **plan_kwargs)
+    if pilot_preview and plan.get("status") == "ok":
+        preview_plan = compute_monthly_plan(
+            holdings_table, always_invest_set=set(always_invest_set) | pilot_active | pilot_preview, **plan_kwargs)
+        plan["core_stock_pilot_rows"] = preview_plan.get("rows") or []
+    return plan
+
+
 def _initialize_state(st, _done_key):
     if "rebcalc_monthly" not in st.session_state:
         st.session_state["rebcalc_monthly"] = 750000
@@ -376,10 +404,11 @@ def render_monthly_rebalancing_calculator(
 
         always_invest_set = _select_always_invest(st, eligible)
         # C-6/C-11 step 1: one shared plan call (same results); widgets stay here.
-        plan = compute_monthly_plan(
-            holdings_table, total_invest=total_invest, usdkrw=usdkrw, signal_cache=_signal_cache,
+        plan = compute_plan_with_core_stock_preview(
+            holdings_table, eligible, always_invest_set,
+            total_invest=total_invest, usdkrw=usdkrw, signal_cache=_signal_cache,
             signal_decisions=st.session_state.get("_ticker_signal_decision_cache", {}),
-            always_invest_set=always_invest_set, redistribute_mode=redistribute_mode,
+            redistribute_mode=redistribute_mode,
             accumulated=st.session_state["rebcalc_accum"], signal_multiplier=signal_multiplier, month=_this_month,
             signal_scope_valid=signal_scope_valid,
             account_scope=st.session_state.get("_ticker_signal_cache_context"),
