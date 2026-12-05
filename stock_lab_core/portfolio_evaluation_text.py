@@ -128,7 +128,7 @@ def _risk_blocks(v, metrics):
 **위험도 {_rg} ({_ri:.0f}/100) — 주요 원인: {_driver_str}**
 
 위험도 점수는 6가지 요소(변동성·MDD·집중도·상관관계·레버리지·대기자금)의 합산입니다.
-{"변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만, " if _short_period else ""}
+{"변동성·MDD는 1년 미만 분석기간에 실제로 겪은 하락만 반영해 기간이 바뀌면 달라질 수 있지만, " if _short_period else ""}
 **집중도와 레버리지는 분석기간과 무관한 구조적 위험**이라 기간을 바꿔도 점수가 크게 달라지지 않습니다.
 점수가 높다고 반드시 잘못된 것은 아닙니다 — 레버리지를 의도적으로 늘리는 공격적 성장 전략이라면
 이 수준의 위험도는 전략과 일치하는 상태입니다. 단, 이 구조에서 큰 하락이 오면 아래 스트레스 테스트가 보여주는 수준의 충격을 받을 수 있습니다.
@@ -358,7 +358,7 @@ def _benchmark_blocks(v, metrics):
         _port_ret = clean_float(metrics.get("portfolio_period_return"), np.nan)
         if not (np.isfinite(_alpha) and np.isfinite(_beta)):
             continue
-        _beta_desc  = "방어적(시장의 절반 수준으로 반응)" if _beta < 0.6 else "다소 방어적" if _beta < 0.9 else "시장과 비슷하게 움직임" if _beta < 1.1 else "공격적(시장보다 더 크게 반응)"
+        _beta_desc  = _beta_description(_beta)
         _alpha_desc = f"시장 위험을 감안해도 {_alpha:+.1f}% 초과수익" if _alpha > 0 else f"시장 위험을 감안하면 {abs(_alpha):.1f}% 부진"
         _ir_desc    = ("우수 — 일관되게 벤치마크를 앞섬" if _ir > 0.5 else "보통" if _ir > 0 else "벤치마크 대비 일관되게 부진") if np.isfinite(_ir) else ""
         _gap_str    = f"분석기간 포트 {_port_ret:.1f}% vs {_bm_market} {_bm_ret:.1f}% → 초과 {_port_ret-_bm_ret:+.1f}%" if np.isfinite(_bm_ret) and np.isfinite(_port_ret) else ""
@@ -387,6 +387,17 @@ IR(정보비율)은 초과수익의 일관성입니다. 1 이상이면 우수, �
     return blocks
 
 
+def _beta_description(beta):
+    """Describe Beta from its value; the 'about half' wording only fits values near 0.5."""
+    if beta < 0:
+        return f"벤치마크와 반대로 움직이는 경향(1% 움직일 때 약 {beta:.2f}% 반응)"
+    if beta < 0.3:
+        return f"벤치마크와 연동이 약함(1% 움직일 때 약 {beta:.2f}% 반응)"
+    if beta < 0.6:
+        return f"방어적(1% 움직일 때 약 {beta:.2f}% 반응)"
+    return "다소 방어적" if beta < 0.9 else "시장과 비슷하게 움직임" if beta < 1.1 else "공격적(시장보다 더 크게 반응)"
+
+
 def _stress_blocks(v, metrics):
     blocks = []
     _stress = v["_stress"]
@@ -401,8 +412,8 @@ def _stress_blocks(v, metrics):
             f"**이 포트폴리오로 {_wname}급 충격이 오면 약 {abs(_wpnl):.0f}% 하락, {_wloss:,.0f}원 손실이 예상됩니다.** "
             f"레버리지를 높게 유지하는 공격적 전략에서는 이 수준의 손실 가능성을 미리 인지하고 있어야 합니다. "
             "실제 하락장에서 '버틸 수 있는가'가 장기 전략의 핵심입니다 — "
-            "손절하면 반등을 못 따라가고, 버티면 결국 회복됩니다. "
-            "레버리지 ETF는 하락 후 회복 속도도 더 빠르기 때문에, 현금 여력만 있다면 하락을 오히려 분할 매수 기회로 활용할 수 있습니다."
+            "다만 회복 시점과 회복 여부는 보장되지 않으며, 레버리지 ETF는 변동성 감쇠 때문에 기초지수가 회복해도 "
+            "원금을 회복하지 못할 수 있습니다. 하락장에서도 유지할 수 있는 비중인지, 추가 매수에 쓸 현금이 남아 있는지를 미리 정해 두세요."
         ) if _wpnl <= -25 else (
             f"{_wname}급 충격 시 약 {abs(_wpnl):.0f}% 하락, {_wloss:,.0f}원 손실 추정 — 주의 구간입니다. "
             "현금 비중을 목표치로 유지하면 하락장에서 추가 매수 여력이 생깁니다."
@@ -415,7 +426,7 @@ def _stress_blocks(v, metrics):
 **스트레스 테스트 — 최악 시나리오: {_wname} (추정 {_wpnl:+.1f}%)**
 
 스트레스 테스트는 변동성·MDD 같은 "최근 측정값"과 달리, **진짜 위기가 오면 얼마나 빠질지**를 추정합니다.
-현재 MDD가 낮게 나오는 이유는 큰 하락장을 아직 겪지 않았기 때문일 수 있습니다. 스트레스 테스트가 더 현실적인 위험 기준입니다.
+MDD는 분석기간에 실제로 겪은 하락만 보여 주므로, 그보다 큰 위기 충격은 스트레스 테스트로 함께 확인합니다.
 
 {_survive_msg}
 

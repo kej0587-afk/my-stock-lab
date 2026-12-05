@@ -30,9 +30,29 @@ _OLD_VOL = re.compile(r"S&P500 장기 평균이 약 16%이므로, [^\n]*?은 시
 _NEW_VOL = re.compile(r"연간 변동성은 (계산되지 않아 미확인입니다\.|[^\n]*?참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다\.\))")
 
 
+# Approved wording change (2026-12-05 user request "어색한 문구도 고쳐줘"): four sentences that did not
+# fit the numbers. Each old/new pair is masked to the same token; numbers, thresholds and order still match.
+_WORDING = [
+    (re.compile(r"방어적\(시장의 절반 수준으로 반응\)|(?:벤치마크와 반대로 움직이는 경향|벤치마크와 연동이 약함|방어적)"
+                r"\(1% 움직일 때 약 -?\d+\.\d\d% 반응\)"), "<BETA>"),
+    (re.compile(r"변동성·MDD는 (?:아직 큰 하락을 겪지 않아 낮게 나오지만|1년 미만 분석기간에 실제로 겪은 하락만 반영해 "
+                r"기간이 바뀌면 달라질 수 있지만), "), "<SHORT_MDD>"),
+    (re.compile(r"현재 MDD가 낮게 나오는 이유는 큰 하락장을 아직 겪지 않았기 때문일 수 있습니다\. 스트레스 테스트가 더 현실적인 위험 기준입니다\."
+                r"|MDD는 분석기간에 실제로 겪은 하락만 보여 주므로, 그보다 큰 위기 충격은 스트레스 테스트로 함께 확인합니다\."), "<STRESS_MDD>"),
+    (re.compile(r"손절하면 반등을 못 따라가고, 버티면 결국 회복됩니다\. 레버리지 ETF는 하락 후 회복 속도도 더 빠르기 때문에, "
+                r"현금 여력만 있다면 하락을 오히려 분할 매수 기회로 활용할 수 있습니다\."
+                r"|다만 회복 시점과 회복 여부는 보장되지 않으며, 레버리지 ETF는 변동성 감쇠 때문에 기초지수가 회복해도 "
+                r"원금을 회복하지 못할 수 있습니다\. 하락장에서도 유지할 수 있는 비중인지, 추가 매수에 쓸 현금이 남아 있는지를 미리 정해 두세요\."),
+     "<RECOVERY>"),
+]
+
+
 def mask_volatility_sentence(value):
     if isinstance(value, str):
-        return _NEW_VOL.sub("<VOL>", _OLD_VOL.sub("<VOL>", value))
+        value = _NEW_VOL.sub("<VOL>", _OLD_VOL.sub("<VOL>", value))
+        for pattern, token in _WORDING:
+            value = pattern.sub(token, value)
+        return value
     if isinstance(value, tuple):
         return tuple(mask_volatility_sentence(item) for item in value)
     if isinstance(value, list):
@@ -136,3 +156,25 @@ def test_prod_case_title_and_body_agree(app_module):
     assert "변동성 16.3% (보통(균형형))" in panel
     assert "참고 기준 약 16%와 유사한 수준이며, 현행 위험등급은 보통(균형형)입니다." in panel
     assert "높은 수준" not in panel
+
+
+@pytest.mark.parametrize("beta,expected", [
+    (0.15, "벤치마크와 연동이 약함(1% 움직일 때 약 0.15% 반응)"),
+    (0.53, "방어적(1% 움직일 때 약 0.53% 반응)"),
+    (-0.2, "벤치마크와 반대로 움직이는 경향(1% 움직일 때 약 -0.20% 반응)"),
+    (0.74, "다소 방어적"),
+    (1.0, "시장과 비슷하게 움직임"),
+    (1.3, "공격적(시장보다 더 크게 반응)"),
+])
+def test_beta_description_follows_value(beta, expected):
+    from stock_lab_core.portfolio_evaluation_text import _beta_description
+    assert _beta_description(beta) == expected
+
+
+def test_prod_case_wording_fits_numbers(app_module):
+    """12-05 22:43 KST prod: KODEX200 Beta 0.15 read '시장의 절반 수준', MDD -21.4% read '아직 큰 하락을 겪지 않아'."""
+    metrics = _metrics("rich", "short")
+    metrics.update(portfolio_mdd=-21.4)
+    text = str(_run((ROOT / "app.py").read_text(encoding="utf-8"), app_module, metrics, 5.))
+    for stale in ("시장의 절반 수준", "아직 큰 하락을 겪지 않아", "큰 하락장을 아직 겪지 않았기", "버티면 결국 회복"):
+        assert stale not in text
