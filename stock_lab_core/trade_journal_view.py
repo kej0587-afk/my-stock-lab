@@ -53,6 +53,10 @@ def _summary(st, rows, month):
              for label, g in s["by_buy_signal"].items() if g["round_trips"]]
     if table:
         st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
+    past = tj.history_by_month(rows).get(month)
+    if past:
+        st.caption(f"가져온 지난 거래(위 숫자와 별도): 거래한 날 {past['days']}일 · 매수 {past['buy_lines']}줄 · "
+                   f"매도 {past['sell_lines']}줄 · 실현손익 {_money(past['realized_krw'])}")
     if s["unmatched_sells"]:
         st.caption(f"매도 {s['unmatched_sells']}건은 앞선 매수 기록이 없어 보유일수·손익을 계산하지 않았습니다 (일지 이전에 산 주식).")
 
@@ -135,13 +139,13 @@ def _tables(st, rows):
 
 
 def _cancel(st, rows, *, client, owner):
-    trades = list(reversed(tj.active_trades(rows)))
+    trades = list(reversed(tj.active_trades(rows) + tj.active_history(rows)))
+    trades.sort(key=lambda r: r["trade_date"], reverse=True)
     if not trades:
         return
     with st.expander("기록 취소 (원기록은 남고 취소 이력이 추가됩니다)"):
         pick = st.selectbox("취소할 기록", range(len(trades)), key=f"trade_journal_{owner}_undo",
-                            format_func=lambda i: f"{trades[i]['trade_date']} · {trades[i]['side']} · {trades[i]['ticker']} · "
-                                                  f"{trades[i]['quantity']}주 × {trades[i]['price']} · {trades[i]['reference']}")
+                            format_func=lambda i: _label(trades[i]))
         with st.form(f"trade_journal_{owner}_undo_form"):
             note = st.text_input("취소 사유")
             submit = st.form_submit_button("선택한 기록 취소")
@@ -152,6 +156,53 @@ def _cancel(st, rows, *, client, owner):
                 st.warning(str(exc))
                 return
             _feedback(st, store.insert(client, owner_email=owner, row=payload), "취소 이력을 추가했습니다.")
+
+
+def _label(r):
+    if r.get("event") == "history":
+        return (f"{r['trade_date']} · 가져온 기록 · {r['name']} · 매수 {r['buy_qty']} · 매도 {r['sell_qty']} · "
+                f"{_money(r.get('realized_krw'))} · {r.get('broker') or ''}")
+    return f"{r['trade_date']} · {r['side']} · {r['ticker']} · {r['quantity']}주 × {r['price']} · {r['reference']}"
+
+
+def _history(st, rows, *, client, owner, accounts):
+    months = tj.history_by_month(rows)
+    if months:
+        st.markdown("**가져온 지난 거래 (증권사 화면 기준 · 매수 당시 타점 미확인)**")
+        st.dataframe(pd.DataFrame([{"월": m, "거래한 날": v["days"], "매수 줄": v["buy_lines"], "매도 줄": v["sell_lines"],
+                                    "실현손익(원)": _money(v["realized_krw"]) + (f" · 미확인 {v['realized_missing']}건 제외" if v["realized_missing"] else "")}
+                                   for m, v in reversed(list(months.items()))]), hide_index=True, width="stretch")
+    with st.expander("지난 거래 가져오기 (CSV)"):
+        st.caption("열: " + ", ".join(tj.HISTORY_COLUMNS) + " · 날짜는 2026-11-06 형식, 실현손익은 손실이면 음수. "
+                   "가져온 줄은 손익 계산(매수·매도 짝짓기)에 쓰지 않고 월별 기록으로만 보여 줍니다.")
+        account = st.selectbox("넣을 계좌", accounts, key=f"trade_journal_{owner}_hist_account")
+        upload = st.file_uploader("CSV 파일", type=["csv"], key=f"trade_journal_{owner}_hist_file")
+        if upload is None:
+            return
+        try:
+            frame = pd.read_csv(upload, dtype=str).fillna("")
+        except Exception:
+            st.warning("CSV를 읽지 못했습니다.")
+            return
+        today = datetime.now(KST).date()
+        prepared, errors = [], []
+        for i, record in enumerate(frame.to_dict("records"), start=1):
+            try:
+                prepared.append(tj.prepare_history(record, account=account, today=today, sequence=i))
+            except (ValueError, TypeError) as exc:
+                errors.append(f"{i}행: {exc}")
+        existing = {r.get("trade_key") for r in rows}
+        new = [r for r in prepared if r["trade_key"] not in existing]
+        st.write(f"읽은 줄 {len(frame)} · 가져올 줄 {len(new)} · 이미 있는 줄 {len(prepared) - len(new)} · 오류 {len(errors)}")
+        if errors:
+            st.warning("오류가 있는 줄은 가져오지 않습니다: " + "; ".join(errors[:10]))
+        if new and st.button(f"{len(new)}줄 가져오기", key=f"trade_journal_{owner}_hist_save"):
+            results = [store.insert(client, owner_email=owner, row=r) for r in new]
+            ok = results.count("ok")
+            if ok:
+                _feedback(st, "ok", f"지난 거래 {ok}줄을 가져왔습니다." + (f" 실패 {len(results) - ok}줄." if ok < len(results) else ""))
+            else:
+                _feedback(st, results[0], "")
 
 
 def render_trade_journal(st, *, client, owner, accounts, monthly_rows=None, known=None):
@@ -178,12 +229,17 @@ def render_trade_journal(st, *, client, owner, accounts, monthly_rows=None, know
         st.caption("타점 = 오늘 월적립 '오늘 추가 가능액'이 0원보다 큰 종목 (앱의 기존 매수 판정 그대로). "
                    "타점이 아닌 매수도 저장되지만 이유를 남기고 '타점 외'로 집계합니다. "
                    f"보유 {tj.SHORT_HOLD_DAYS}일 미만 왕복은 초단타로 표시합니다.")
-        months = sorted({r["month_key"] for r in tj.active_trades(rows)} | {datetime.now(KST).strftime("%Y-%m")}, reverse=True)
-        month = st.selectbox("점검할 달", months, key=f"trade_journal_{owner}_month")
+        months = sorted({r["month_key"] for r in tj.active_trades(rows)} | set(tj.history_by_month(rows)) | {datetime.now(KST).strftime("%Y-%m")}, reverse=True)
+        month_key = f"trade_journal_{owner}_month"
+        if st.session_state.get(month_key) not in (None, *months):
+            # The selected month can lose its last row (cancel); fall back instead of keeping a stale value.
+            del st.session_state[month_key]
+        month = st.selectbox("점검할 달", months, key=month_key)
         _summary(st, rows, month)
         st.markdown("**새 기록**")
         _form(st, rows, client=client, owner=owner, accounts=accounts, monthly_rows=monthly_rows or [], known=known or {})
         _tables(st, rows)
+        _history(st, rows, client=client, owner=owner, accounts=accounts)
         _cancel(st, rows, client=client, owner=owner)
 
 

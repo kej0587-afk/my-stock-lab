@@ -16,8 +16,13 @@
 - `trade_journal_view.py`: 월 적립 리밸런싱 계산기 아래 '📒 매매일지' 접힘 영역. 월적립 장부가 표시되는 조건(로그인·계좌 선택·월적립 저장 표 정상)에서만 보인다.
 - 판정·점수·비중·게이트·금액·월적립 장부 변경 0.
 
+## 지난 거래 가져오기 (12/5 추가)
+- 증권사 화면에는 단가가 없는 줄이 많아 FIFO 매칭용 거래로 넣지 않는다. `prepare_history`로 '가져온 기록'(event=history)을 따로 저장하고 월별 거래일·매수/매도 줄·실현손익만 보여 준다. 매수 당시 판정은 미확인.
+- CSV 열: date, broker, name, buy_qty, sell_qty, price_krw, realized_krw, note. 같은 줄 재업로드는 키로 중복을 막는다(줄 순번 포함). 취소는 일반 기록과 같은 추가 전용 방식.
+- 사용자 계좌별 가져오기 파일: `/mnt/project-files/trade_journal/import/` (일반·ISA·연금저축).
+
 ## 테스트
-- `tests/test_trade_journal.py` 10건, `tests/test_trade_journal_view.py` 3건(표 없음 → SQL, 타점 외 매수 이유 필수 → 매도 후 초단타 표시, 타점 매수는 이유 없이 저장).
+- `tests/test_trade_journal.py` 11건, `tests/test_trade_journal_view.py` 4건(표 없음 → SQL, 타점 외 매수 이유 필수 → 매도 후 초단타 표시, 타점 매수는 이유 없이 저장).
 - `check_refactor --scope decision` 1,694건 통과·실패 0 (Cloud Python 3.13, ta 0.11.0 소스 복사).
 
 ## 남은 일

@@ -118,3 +118,20 @@ def test_app_signal_reads_today_amount_only():
     assert sig("QQQ")["state"] == "미확인"
     assert sig("SOXS")["state"] == "미확인"
     assert sig("AMZN", "2026-12-04")["state"] == "미확인"
+
+
+def test_history_import_is_kept_apart_from_fifo():
+    h1 = tj.prepare_history({"date": "2026-11-06", "broker": "카카오페이", "name": "RAM", "sell_qty": "200",
+                             "realized_krw": "-2,059,557"}, account="일반", today=TODAY, sequence=1)
+    h2 = tj.prepare_history({"date": "2026-11-09", "broker": "카카오페이", "name": "RAM", "buy_qty": 100},
+                            account="일반", today=TODAY, sequence=2)
+    h3 = tj.prepare_history({"date": "2026-11-17", "name": "RAM", "sell_qty": 176}, account="일반", today=TODAY, sequence=3)
+    assert h1["realized_krw"] == "-2059557" and h1["signal"]["state"] == "미확인"
+    assert h1["trade_key"] != tj.prepare_history({"date": "2026-11-06", "broker": "카카오페이", "name": "RAM", "sell_qty": "200",
+                                                  "realized_krw": "-2,059,557"}, account="일반", today=TODAY, sequence=9)["trade_key"]
+    closed, open_lots, unmatched = tj.match_round_trips([h1, h2, h3])
+    assert closed == open_lots == unmatched == []
+    months = tj.history_by_month([h1, h2, h3, tj.cancellation(h3, "중복", today=TODAY)])
+    assert months == {"2026-11": {"days": 2, "buy_lines": 1, "sell_lines": 1, "realized_krw": Decimal(-2059557), "realized_missing": 0}}
+    with pytest.raises(ValueError):
+        tj.prepare_history({"date": "2026-11-06", "name": "RAM"}, account="일반", today=TODAY, sequence=1)

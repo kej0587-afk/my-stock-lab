@@ -82,3 +82,27 @@ def test_signal_buy_saves_without_reason():
     _fill(app, 1.0, 200.0, 0.0)
     field(app.button, "매수 기록 저장").click().run()
     assert not app.exception and app.session_state["db"][0]["payload"]["signal"]["state"] == "타점"
+
+
+def test_imported_history_shows_by_month_and_can_be_cancelled():
+    from datetime import date
+    from stock_lab_core import trade_journal as tj
+    from stock_lab_core.trade_journal_store import _COLUMNS
+    row = tj.prepare_history({"date": "2026-11-06", "broker": "카카오페이", "name": "RAM", "sell_qty": "200",
+                              "realized_krw": "-2059557"}, account="일반", today=date(2026, 12, 5), sequence=1)
+    record = {"owner_email": "fixture", **{k: row[k] for k in _COLUMNS}, "payload": {k: v for k, v in row.items() if k not in _COLUMNS}}
+    app = AppTest.from_string(SCRIPT)
+    app.session_state["db"] = [record]
+    app.run()
+    assert not app.exception
+    hist = next(d.value for d in app.dataframe if "거래한 날" in d.value.columns)
+    assert list(hist["실현손익(원)"]) == ["-2,059,557원"]
+    field(app.selectbox, "점검할 달").set_value("2026-11").run()
+    assert any("가져온 지난 거래" in c.value for c in app.caption)
+    field(app.text_input, "취소 사유").input("중복")
+    field(app.button, "선택한 기록 취소").click().run()
+    assert not app.exception and app.session_state["db"][-1]["event"] == "cancel"
+    fresh = AppTest.from_string(SCRIPT)
+    fresh.session_state["db"] = app.session_state["db"]
+    fresh.run()
+    assert not fresh.exception and not any("거래한 날" in d.value.columns for d in fresh.dataframe)

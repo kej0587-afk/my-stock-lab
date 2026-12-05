@@ -97,11 +97,11 @@ def cancellation(row, note, *, today):
     note = str(note or "").strip()
     if not note:
         raise ValueError("취소 사유를 입력하세요.")
-    if row.get("event") != "trade" or not row.get("trade_key"):
+    if row.get("event") not in ("trade", "history") or not row.get("trade_key"):
         raise ValueError("취소할 원거래를 확인하세요.")
     return {"trade_key": "cancel:" + row["trade_key"].split(":", 1)[-1], "event": "cancel",
             "original": row["trade_key"], "trade_date": today.isoformat(), "month_key": row["month_key"],
-            "account": row["account"], "ticker": row["ticker"], "side": row["side"], "memo": note}
+            "account": row["account"], "ticker": row["ticker"], "side": row.get("side", ""), "memo": note}
 
 
 def active_trades(rows):
@@ -238,6 +238,73 @@ def app_signal(*, ticker, trade_day, today, monthly_rows):
     if float(amount) > 0:
         return {"state": "타점", "source": "월적립 오늘 추가 가능액", "detail": f"{float(amount):,.0f}원 · {gate}".strip(" ·")}
     return {"state": "타점 외", "source": "월적립 오늘 추가 가능액", "detail": " · ".join(x for x in ("0원", limit, gate) if x)}
+
+
+HISTORY_COLUMNS = ("date", "broker", "name", "buy_qty", "sell_qty", "price_krw", "realized_krw", "note")
+
+
+def _optional(value, label, *, signed=False):
+    if value is None or (isinstance(value, float) and value != value) or str(value).strip() in ("", "nan", "None"):
+        return None
+    try:
+        result = Decimal(str(value).replace(",", "").strip())
+    except InvalidOperation:
+        raise ValueError(f"{label}을 확인하세요.") from None
+    if not result.is_finite() or (not signed and result < 0):
+        raise ValueError(f"{label}을 확인하세요.")
+    return result
+
+
+def prepare_history(record, *, account, today, sequence):
+    """One imported past line (broker screen or file): kept as given, never FIFO-matched.
+
+    Past lines have no stored app verdict, so their buys are 타점 미확인. ``realized_krw`` is the
+    broker's figure (or a figure computed from the listed prices, said so in ``note``).
+    """
+    day = date.fromisoformat(str(record.get("date", "")).strip())
+    if day > today:
+        raise ValueError("미래 날짜는 가져올 수 없습니다.")
+    name = str(record.get("name") or "").strip()
+    if not name or not str(account or "").strip():
+        raise ValueError("종목명과 계좌가 필요합니다.")
+    buy = _optional(record.get("buy_qty"), "매수 수량") or Decimal(0)
+    sell = _optional(record.get("sell_qty"), "매도 수량") or Decimal(0)
+    if buy == 0 and sell == 0:
+        raise ValueError("매수 또는 매도 수량이 필요합니다.")
+    price = _optional(record.get("price_krw"), "단가")
+    realized = _optional(record.get("realized_krw"), "실현손익", signed=True)
+    broker = str(record.get("broker") or "").strip()
+    identity = json.dumps([account, day.isoformat(), broker, name, str(buy), str(sell), str(price), str(realized), int(sequence)],
+                          ensure_ascii=False)
+    return {"trade_key": "history:" + sha256(identity.encode()).hexdigest(), "event": "history",
+            "side": "매도" if sell > 0 else "매수", "account": str(account).strip(), "trade_date": day.isoformat(),
+            "month_key": day.isoformat()[:7], "ticker": name[:20].upper(), "name": name, "broker": broker,
+            "buy_qty": str(buy), "sell_qty": str(sell), "price_krw": str(price) if price is not None else None,
+            "realized_krw": str(realized) if realized is not None else None,
+            "note": str(record.get("note") or "").strip(), "signal": {"state": UNKNOWN, "source": "가져온 지난 거래"}}
+
+
+def active_history(rows):
+    cancelled = {r.get("original") for r in rows if r.get("event") == "cancel"}
+    return sorted((r for r in rows if r.get("event") == "history" and r.get("trade_key") not in cancelled),
+                  key=lambda r: r["trade_date"])
+
+
+def history_by_month(rows):
+    """Imported lines per month: trading days, buy/sell lines and the realized sum where given."""
+    out = {}
+    for r in active_history(rows):
+        m = out.setdefault(r["month_key"], {"days": set(), "buy_lines": 0, "sell_lines": 0,
+                                             "realized_krw": Decimal(0), "realized_missing": 0})
+        m["days"].add(r["trade_date"])
+        m["buy_lines"] += Decimal(r["buy_qty"]) > 0
+        if Decimal(r["sell_qty"]) > 0:
+            m["sell_lines"] += 1
+            if r.get("realized_krw") is None:
+                m["realized_missing"] += 1
+            else:
+                m["realized_krw"] += Decimal(r["realized_krw"])
+    return {k: {**v, "days": len(v["days"])} for k, v in sorted(out.items())}
 
 
 from stock_lab_core.report_build import register_loaded_source  # noqa: E402
