@@ -35,88 +35,23 @@ def align_precision_narrative_display(lines, border_color, workflow, *, entry_hi
     return aligned, "#ef4444" if gate in {GATE_DEFENSE, GATE_DATA_CHECK} else "#d97706"
 
 
-def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=None,
-                              observation_context=None,
-                              describe_fvg_plain,
-                              build_sideways_quality_state=_build_sideways_quality_state):
-    """
-    정밀관측소 차트 아래 표시할 종합 서술형 해설.
-    외부 API 없이 이미 계산된 c 딕셔너리와 fin_score만 사용합니다.
-    """
-    if observation_context is not None:
-        return render_precision_observation(c, tkr, observation_context)
-
-    dec         = c.get("dec", "")
-    grade       = c.get("grade", "")
-    t_score     = c.get("t_score", 0)
-    tech_total  = c.get("tech_total", 0)
-    trend       = c.get("trend", "")
-    rs_label    = c.get("rs_label", "")
-    rs_slope    = c.get("rs_slope_label", "")
-    rsi         = c.get("rsi", 0.0)
-    mfi         = c.get("mfi", 0.0)
-    pct_b       = c.get("pct_b", 0.0)
-    macd        = c.get("macd", "")
-    sqz         = c.get("sqz", "")
-    ext_struct  = c.get("ext_structure", "")
-    int_struct  = c.get("int_structure", "")
-    int_event   = c.get("int_event", "None")
-    ext_event   = c.get("ext_event", "None")
-    fvg_type    = c.get("fvg_type", "없음")
-    fvg_active  = c.get("fvg_active", False)
-    fvg_top     = c.get("fvg_top", 0)
-    fvg_bottom  = c.get("fvg_bottom", 0)
-    pd_zone     = c.get("pd_zone", "")
-    smc_action  = c.get("smc_action", "")
-    smc_insight = c.get("smc_insight", "")
-    sector_flow = c.get("sector_flow_state", "-")
-    is_52w      = c.get("is_52w_breakout", False)
-    rr_ratio    = (c.get("execution_workflow") or {}).get("RR값", c.get("rr_ratio"))
-    rr_target   = c.get("rr_target", 0)
-    rr_stop     = c.get("rr_stop", 0)
-    rr_target_is_projection = bool(c.get("rr_target_is_projection", False))
-    rr_target_source = str(c.get("rr_target_source", "") or "차트 구조 목표가")
-    cur_p       = c.get("cur_p", 0)
-    day_ret     = c.get("day_ret", 0.0)
-    day_ret_label = c.get("day_ret_label", "전일등락")
-    regular_day_ret = clean_float(c.get("regular_day_ret"), np.nan)
-    live_ref_ret = clean_float(c.get("live_ref_ret"), np.nan)
-    vol_ratio   = clean_float(c.get("vol_ratio"), np.nan)
-    vol_ma20    = clean_float(c.get("vol_ma20"), np.nan)
-    last_volume = clean_float(c.get("last_volume"), np.nan)
-    vol_valid_count = int(clean_float(c.get("vol_valid_count"), 0))
-    ma5         = c.get("ma5", 0)
-    ma20        = c.get("ma20", 0)
-    decision_code = c.get("decision_code", "")
-    fvg_plain_label, fvg_plain_note = describe_fvg_plain(fvg_type, bool(fvg_active), fvg_bottom, fvg_top, tkr)
-    rr_poor = finite_num(clean_float(rr_ratio, np.nan)) and clean_float(rr_ratio, np.nan) < 1.0
-    is_recovery_or_buyish = any(
-        word in str(dec or "")
-        for word in ("회복", "눌림", "분할", "진입", "매수", "적립", "홀드")
-    )
-
-    lines = []
-
-    # ── 0. 오늘 결론: 서로 다른 신호를 먼저 한 문장으로 정리 ────────────
+def _conclusion_line(is_recovery_or_buyish, rr_poor, dec):
+    """0. 오늘 결론: 서로 다른 신호를 먼저 한 문장으로 정리."""
     if is_recovery_or_buyish and rr_poor:
-        lines.append(
+        return (
             "<b>오늘 결론</b>: 종목의 회복/품질 신호는 살아 있지만, <b>현재가 기준 손익비가 낮아 바로 풀진입할 자리는 아닙니다.</b> "
             "보유자는 유지·속도조절, 신규/추매는 돌파 후 눌림이나 손절 기준이 가까워지는 구간을 기다립니다."
         )
-    elif is_recovery_or_buyish:
-        lines.append(
-            "<b>오늘 결론</b>: 회복 후보로 볼 수 있지만, 실제 매수 강도는 가격위치·손익비·거래량 확인 뒤 정합니다."
-        )
-    elif "보류" in str(dec or "") or "차단" in str(dec or "") or "방어" in str(dec or ""):
-        lines.append(
-            "<b>오늘 결론</b>: 지금은 매수보다 원인 점검과 회복 조건 확인이 우선입니다."
-        )
-    else:
-        lines.append(
-            "<b>오늘 결론</b>: 방향이 완전히 정리되지 않았으므로 보조 신호보다 다음 봉 확인을 우선합니다."
-        )
+    if is_recovery_or_buyish:
+        return "<b>오늘 결론</b>: 회복 후보로 볼 수 있지만, 실제 매수 강도는 가격위치·손익비·거래량 확인 뒤 정합니다."
+    if "보류" in str(dec or "") or "차단" in str(dec or "") or "방어" in str(dec or ""):
+        return "<b>오늘 결론</b>: 지금은 매수보다 원인 점검과 회복 조건 확인이 우선입니다."
+    return "<b>오늘 결론</b>: 방향이 완전히 정리되지 않았으므로 보조 신호보다 다음 봉 확인을 우선합니다."
 
-    # ── 1. 현재 판정 한 줄 ──────────────────────────────────
+
+def _verdict_line(c, name, tkr, fin_score, is_etf):
+    """1. 현재 판정 한 줄."""
+    dec = c.get("dec", "")
     fin_labels = {4: "💎완성형 우량(4/4)", 3: "✅양호(3/4)", 2: "🔶보통(2/4)", 1: "⚠️주의(1/4)", 0: "🚨위험(0/4)"}
     if is_etf is None:
         product_type = (c.get("execution_workflow") or {}).get("유형")
@@ -127,14 +62,20 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         else:
             is_etf = is_fin_score_exempt_asset(tkr, False, c.get("asset_class", ""), name)
     fin_desc = "해당없음(ETF/ETN 등)" if clean_bool(is_etf) else fin_labels.get(fin_score, f"{fin_score}점")
-    lines.append(
+    return (
         f"<b>📋 현재 판정</b>: <b>{dec}</b> &nbsp;|&nbsp; "
-        f"후보등급 {grade} &nbsp;|&nbsp; 종합점수 {t_score}점 "
-        f"(기술 {tech_total}점 / 재무 {fin_desc})"
+        f"후보등급 {c.get('grade', '')} &nbsp;|&nbsp; 종합점수 {c.get('t_score', 0)}점 "
+        f"(기술 {c.get('tech_total', 0)}점 / 재무 {fin_desc})"
     )
 
-    # ── 2. 기술 구조 ─────────────────────────────────────────
-    # 추세
+
+def _technical_line(c):
+    """2. 기술 구조: 추세·RSI·%B·MFI·RS 기울기·MACD·SQZ."""
+    trend = c.get("trend", "")
+    rsi = c.get("rsi", 0.0)
+    mfi = c.get("mfi", 0.0)
+    pct_b = c.get("pct_b", 0.0)
+    rs_slope = c.get("rs_slope_label", "")
     trend_interp = {
         "🚀정배열(상승)": "장기 정배열 상승 구조",
         "🌊역배열(하락)": "역배열 하락 구조",
@@ -142,7 +83,6 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         "🆕신규상장/자료부족": "상장 초기(MA 미형성)",
     }.get(trend, trend)
 
-    # RSI
     if rsi >= 70:
         rsi_interp = f"RSI <b>{rsi:.0f}</b> — 단기 과열 구간, 조정·횡보 가능성 있음"
     elif rsi >= 60:
@@ -154,7 +94,6 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
     else:
         rsi_interp = f"RSI <b>{rsi:.0f}</b> — 극단적 과매도"
 
-    # %B
     if not finite_num(pct_b):
         pb_interp = "%B 산출불가 — 볼린저 이력 확인 필요"
     elif pct_b > 1:
@@ -166,7 +105,6 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
     else:
         pb_interp = f"%B <b>{pct_b:.2f}</b> — 볼린저 하단 근접, 과매도 구간"
 
-    # MFI
     if not finite_num(mfi):
         mfi_interp = "MFI 산출불가 — 거래량 이력 확인 필요"
     elif mfi >= 80:
@@ -182,21 +120,29 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         asof = str(quote_meta.get("mfi_asof") or "")[:10]
         mfi_interp += f" (가격만 갱신 · MFI 기준 {asof or '자료없음'} · 최신 수급 확인 불가)"
 
-    # RS slope
     slope_desc = ""
     if rs_slope == "📈RS상승중":
         slope_desc = ", 상대강도 가속 중"
     elif rs_slope == "📉RS하락중":
         slope_desc = ", 상대강도 약화 중(추격 주의)"
 
-    lines.append(
-        f"🔧 <b>기술 구조</b>: {trend_interp}, RS {rs_label}{slope_desc}. "
+    return (
+        f"🔧 <b>기술 구조</b>: {trend_interp}, RS {c.get('rs_label', '')}{slope_desc}. "
         f"{rsi_interp}. {pb_interp}. {mfi_interp}. "
-        f"MACD: <b>{macd}</b> / SQZ: <b>{sqz}</b>."
+        f"MACD: <b>{c.get('macd', '')}</b> / SQZ: <b>{c.get('sqz', '')}</b>."
     )
 
-    # ── 3. SMC 구조 ──────────────────────────────────────────
-    smc_parts = [f"외부구조 <b>{ext_struct}</b> / 내부구조 <b>{int_struct}</b>"]
+
+def _smc_lines(c, tkr, fvg_plain_label, fvg_plain_note):
+    """3. SMC 구조와 FVG·인사이트·실행 해석 줄."""
+    int_event = c.get("int_event", "None")
+    ext_event = c.get("ext_event", "None")
+    fvg_type = c.get("fvg_type", "없음")
+    fvg_top = c.get("fvg_top", 0)
+    fvg_bottom = c.get("fvg_bottom", 0)
+    smc_action = c.get("smc_action", "")
+    smc_insight = c.get("smc_insight", "")
+    smc_parts = [f"외부구조 <b>{c.get('ext_structure', '')}</b> / 내부구조 <b>{c.get('int_structure', '')}</b>"]
     if int_event and int_event not in ("None", "없음", ""):
         smc_parts.append(f"내부 이벤트: <b>{int_event}</b>")
     if ext_event and ext_event not in ("None", "없음", ""):
@@ -206,19 +152,33 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         if fvg_bottom and fvg_top and fvg_bottom > 0:
             fvg_range = f" ({format_currency(fvg_bottom, tkr)}~{format_currency(fvg_top, tkr)})"
         smc_parts.append(f"FVG: <b>{escape_html_value(fvg_plain_label)}</b>{fvg_range}")
-    smc_parts.append(f"현재 가격대: <b>{pd_zone}</b>")
-    if is_52w:
+    smc_parts.append(f"현재 가격대: <b>{c.get('pd_zone', '')}</b>")
+    if c.get("is_52w_breakout", False):
         smc_parts.append("🚀 <b>52주 신고가 돌파</b>")
-    lines.append("🛡️ <b>SMC 구조</b>: " + " | ".join(smc_parts))
+    lines = ["🛡️ <b>SMC 구조</b>: " + " | ".join(smc_parts)]
     if fvg_type != "없음" and fvg_type:
         lines.append(f"&nbsp;&nbsp;&nbsp;&nbsp;→ FVG 해석: {escape_html_value(fvg_plain_note)}")
     if smc_insight:
         lines.append(f"&nbsp;&nbsp;&nbsp;&nbsp;→ {smc_insight}")
     if smc_action:
         lines.append(f"&nbsp;&nbsp;&nbsp;&nbsp;🎯 실행 해석: <b>{smc_action}</b>")
+    return lines
 
-    # ── 4. 수급·가격 흐름 ────────────────────────────────────
-    flow_parts = [f"섹터 머니플로우: <b>{sector_flow}</b>"]
+
+def _flow_line(c):
+    """4. 수급·가격 흐름."""
+    cur_p = c.get("cur_p", 0)
+    day_ret = c.get("day_ret", 0.0)
+    day_ret_label = c.get("day_ret_label", "전일등락")
+    regular_day_ret = clean_float(c.get("regular_day_ret"), np.nan)
+    live_ref_ret = clean_float(c.get("live_ref_ret"), np.nan)
+    vol_ratio = clean_float(c.get("vol_ratio"), np.nan)
+    vol_ma20 = clean_float(c.get("vol_ma20"), np.nan)
+    last_volume = clean_float(c.get("last_volume"), np.nan)
+    vol_valid_count = int(clean_float(c.get("vol_valid_count"), 0))
+    ma5 = c.get("ma5", 0)
+    ma20 = c.get("ma20", 0)
+    flow_parts = [f"섹터 머니플로우: <b>{c.get('sector_flow_state', '-')}</b>"]
     if c.get("live_price_used") and finite_num(regular_day_ret):
         reg_emoji = "🔺" if regular_day_ret > 0 else "🔻"
         flow_parts.append(f"정규장 전일등락: {reg_emoji} <b>{regular_day_ret*100:.1f}%</b>")
@@ -248,8 +208,11 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         pos_vs_ma5 = (cur_p / ma5 - 1) * 100
         pos_vs_ma20 = (cur_p / ma20 - 1) * 100
         flow_parts.append(f"MA5 대비 {pos_vs_ma5:+.1f}% / MA20 대비 {pos_vs_ma20:+.1f}%")
-    lines.append("💸 <b>수급·가격 흐름</b>: " + " | ".join(flow_parts))
+    return "💸 <b>수급·가격 흐름</b>: " + " | ".join(flow_parts)
 
+
+def _sideways_line(c, name, tkr, has_p, build_sideways_quality_state):
+    """횡보/눌림 품질 줄. 상태가 없으면 빈 문자열."""
     sideways_state = build_sideways_quality_state(
         c,
         is_leveraged_product=bool(c.get("is_leveraged_or_inverse")) or is_leveraged_or_inverse_product(
@@ -257,14 +220,21 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         ),
         has_pos=has_p,
     )
-    if sideways_state:
-        reason_text = sideways_state.get("reason_text", "")
-        reason_html = f" <span style='color:#94a3b8;'>({escape_html_value(reason_text)})</span>" if reason_text else ""
-        lines.append(
-            f"🧭 <b>횡보/눌림 품질</b>: <b>{escape_html_value(sideways_state.get('label', '-'))}</b> — "
-            f"{escape_html_value(sideways_state.get('note', ''))}{reason_html}"
-        )
+    if not sideways_state:
+        return ""
+    reason_text = sideways_state.get("reason_text", "")
+    reason_html = f" <span style='color:#94a3b8;'>({escape_html_value(reason_text)})</span>" if reason_text else ""
+    return (
+        f"🧭 <b>횡보/눌림 품질</b>: <b>{escape_html_value(sideways_state.get('label', '-'))}</b> — "
+        f"{escape_html_value(sideways_state.get('note', ''))}{reason_html}"
+    )
 
+
+def _signal_roles_line(c, is_recovery_or_buyish, rr_poor):
+    """신호 정리 줄. 해당 신호가 없으면 빈 문자열."""
+    fvg_type = c.get("fvg_type", "없음")
+    fvg_active = c.get("fvg_active", False)
+    smc_action = c.get("smc_action", "")
     signal_roles = []
     if is_recovery_or_buyish:
         signal_roles.append("회복 후보 = 종목의 품질·상대강도·추세 회복을 좋게 본다는 뜻")
@@ -276,10 +246,16 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
         signal_roles.append("하락 FVG = 위 저항 후보가 남아 있다는 뜻, 돌파 확인 전에는 부담 요인")
     if smc_action and "관망" in smc_action:
         signal_roles.append("SMC 관망 = 구조가 아직 한 방향으로 확정되지 않았다는 뜻")
-    if signal_roles:
-        lines.append("🧩 <b>신호 정리</b>: " + " / ".join(signal_roles))
+    return "🧩 <b>신호 정리</b>: " + " / ".join(signal_roles) if signal_roles else ""
 
-    # ── 5. 진입 조건 (핵심: 뭐가 부족한지) ──────────────────
+
+def _entry_hint(c, tkr, has_p):
+    """5. 진입 조건 (핵심: 뭐가 부족한지). 해당 판정이 아니면 빈 문자열."""
+    decision_code = c.get("decision_code", "")
+    rsi = c.get("rsi", 0.0)
+    mfi = c.get("mfi", 0.0)
+    pct_b = c.get("pct_b", 0.0)
+    ma5 = c.get("ma5", 0)
     entry_hint = ""
     if decision_code == "S_UPTREND_WAIT_PULLBACK":
         missing = []
@@ -340,26 +316,62 @@ def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=No
                 f"볼린저 상단권(%B {pct_b:.2f}) 추격 진입은 위험합니다. "
                 f"{_ma5_str} 근처로 조정 시 목표비중의 1/3 소량 정찰 진입을 검토하세요."
             )
+    return entry_hint
 
-    if entry_hint:
-        lines.append(entry_hint)
 
-    # ── 6. R/R ───────────────────────────────────────────────
-    if rr_ratio and rr_ratio > 0 and rr_target and rr_stop:
-        if rr_target_is_projection:
-            lines.append(
-                f"📐 <b>R/R 비율</b>: <b>{rr_ratio:.2f}</b> — "
-                f"강세 시나리오 상단 {format_currency(rr_target, tkr)} / 손절 {format_currency(rr_stop, tkr)}"
-            )
-            lines.append(
-                f"    → 위 가격은 확정 목표가가 아니라 {escape_html_value(rr_target_source)}입니다. "
-                "신고가 구간은 1~2ATR 분할익절 후 잔여 추적손절이 우선입니다."
-            )
-        else:
-            lines.append(
-                f"📐 <b>R/R 비율</b>: <b>{rr_ratio:.2f}</b> — "
-                f"목표가 {format_currency(rr_target, tkr)} / 손절 {format_currency(rr_stop, tkr)}"
-            )
+def _rr_lines(c, tkr, rr_ratio):
+    """6. R/R 줄(목표·손절이 있을 때만)."""
+    rr_target = c.get("rr_target", 0)
+    rr_stop = c.get("rr_stop", 0)
+    if not (rr_ratio and rr_ratio > 0 and rr_target and rr_stop):
+        return []
+    if bool(c.get("rr_target_is_projection", False)):
+        rr_target_source = str(c.get("rr_target_source", "") or "차트 구조 목표가")
+        return [
+            f"📐 <b>R/R 비율</b>: <b>{rr_ratio:.2f}</b> — "
+            f"강세 시나리오 상단 {format_currency(rr_target, tkr)} / 손절 {format_currency(rr_stop, tkr)}",
+            f"    → 위 가격은 확정 목표가가 아니라 {escape_html_value(rr_target_source)}입니다. "
+            "신고가 구간은 1~2ATR 분할익절 후 잔여 추적손절이 우선입니다.",
+        ]
+    return [
+        f"📐 <b>R/R 비율</b>: <b>{rr_ratio:.2f}</b> — "
+        f"목표가 {format_currency(rr_target, tkr)} / 손절 {format_currency(rr_stop, tkr)}"
+    ]
+
+
+def build_precision_narrative(name, tkr, c, fin_score, has_p, my_p, *, is_etf=None,
+                              observation_context=None,
+                              describe_fvg_plain,
+                              build_sideways_quality_state=_build_sideways_quality_state):
+    """
+    정밀관측소 차트 아래 표시할 종합 서술형 해설.
+    외부 API 없이 이미 계산된 c 딕셔너리와 fin_score만 사용합니다.
+    """
+    if observation_context is not None:
+        return render_precision_observation(c, tkr, observation_context)
+
+    dec = c.get("dec", "")
+    cur_p = c.get("cur_p", 0)
+    decision_code = c.get("decision_code", "")
+    rr_ratio = (c.get("execution_workflow") or {}).get("RR값", c.get("rr_ratio"))
+    fvg_plain_label, fvg_plain_note = describe_fvg_plain(
+        c.get("fvg_type", "없음"), bool(c.get("fvg_active", False)), c.get("fvg_bottom", 0), c.get("fvg_top", 0), tkr)
+    rr_poor = finite_num(clean_float(rr_ratio, np.nan)) and clean_float(rr_ratio, np.nan) < 1.0
+    is_recovery_or_buyish = any(
+        word in str(dec or "")
+        for word in ("회복", "눌림", "분할", "진입", "매수", "적립", "홀드")
+    )
+
+    lines = [_conclusion_line(is_recovery_or_buyish, rr_poor, dec),
+             _verdict_line(c, name, tkr, fin_score, is_etf),
+             _technical_line(c)]
+    lines += _smc_lines(c, tkr, fvg_plain_label, fvg_plain_note)
+    lines.append(_flow_line(c))
+    sideways_line = _sideways_line(c, name, tkr, has_p, build_sideways_quality_state)
+    signal_roles_line = _signal_roles_line(c, is_recovery_or_buyish, rr_poor)
+    entry_hint = _entry_hint(c, tkr, has_p)
+    lines += [line for line in (sideways_line, signal_roles_line, entry_hint) if line]
+    lines += _rr_lines(c, tkr, rr_ratio)
 
     # ── 7. 내 포지션 손익 ─────────────────────────────────────
     if has_p and my_p > 0 and cur_p > 0:
