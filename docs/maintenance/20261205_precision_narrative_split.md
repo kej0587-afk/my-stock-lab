@@ -41,3 +41,8 @@
 - 화면 호출 확인: 자산 현황 '📋 상세 종합 포트폴리오 평가' → '상세 평가 보기' 토글 → `app._render_portfolio_detailed_evaluation`(app.py 25022행에서 호출) → `detailed_evaluation_blocks`.
 - `stock_lab_core/portfolio_evaluation_text.detailed_evaluation_blocks` 318→8줄. 공통 입력 `_evaluation_inputs` + 문단 10개(`_period_blocks`·`_risk_blocks`·`_volatility_mdd_blocks`·`_profitability_blocks`·`_concentration_blocks`·`_correlation_blocks`·`_cash_blocks`·`_leverage_blocks`·`_benchmark_blocks`·`_stress_blocks`). 문장·기준값·순서 그대로.
 - 검증: 기존 고정 렌더러(11/29 `d612bba6`) 대비 호출 동일 테스트 통과, 무작위 지표 40,000건 분리 전후 출력 동일, 음성대조(문구 1곳 변경 시 실패), `check_refactor --scope all` 2,561/0.
+
+### 2단계 운영 확인
+
+- 운영(12/5 22:29~22:31 KST, Reboot 전): 집 PC 원격 Reboot 클릭이 권한 검사에 두 번 막혀 Reboot 없이 확인. 경고 배너·예외 없음. 📊 포트폴리오 분석 맨 아래(위치 정정: 자산 현황 아님) '분석 실행' 1회 → '상세 평가 보기'에서 블록 11개 모두 표시, 숫자는 위쪽 지표 카드와 일치(위험도 88, 변동성 18.0%, MDD −21.4%, 상위3 80.9%, 대기자금 6.1%, 레버리지 환산 39.2%, 스트레스 −38.4%). 자동 배포는 이미 읽은 모듈을 유지할 수 있어 새 모듈이 실제로 올라갔는지는 미확인 → 사용자 Reboot 뒤 재확인.
+- 문구 의심 3건(분리 전부터 있던 문구, 미수정·사용자 결정 대상): 벤치마크 Beta 0.15에도 '방어적(시장의 절반 수준으로 반응)'(Beta<0.6 한 구간), 위험도 본문이 MDD −21.4%(주의 필요)에도 '변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만'(분석기간<252일이면 항상), 스트레스 본문 '버티면 결국 회복됩니다' 단정.
