@@ -19,13 +19,20 @@
 ## 지난 거래 가져오기 (12/5 추가)
 - 증권사 화면에는 단가가 없는 줄이 많아 FIFO 매칭용 거래로 넣지 않는다. `prepare_history`로 '가져온 기록'(event=history)을 따로 저장하고 월별 거래일·매수/매도 줄·실현손익만 보여 준다. 매수 당시 판정은 미확인.
 - CSV 열: date, broker, name, buy_qty, sell_qty, price_krw, realized_krw, note. 같은 줄 재업로드는 키로 중복을 막는다(줄 순번 포함). 취소는 일반 기록과 같은 추가 전용 방식.
-- 사용자 계좌별 가져오기 파일: `/mnt/project-files/trade_journal/import/` (일반·ISA·연금저축).
+- 사용자 계좌별 가져오기 파일: `/mnt/project-files/trade_journal/import/` (일반·ISA·연금저축·IRP).
 
 ## 테스트
 - `tests/test_trade_journal.py` 11건, `tests/test_trade_journal_view.py` 4건(표 없음 → SQL, 타점 외 매수 이유 필수 → 매도 후 초단타 표시, 타점 매수는 이유 없이 저장).
 - `check_refactor --scope decision` 1,694건 통과·실패 0 (Cloud Python 3.13, ta 0.11.0 소스 복사).
 
+## 운영 확인 (12/5 KST)
+- 17:5x Supabase SQL 실행: "Success. No rows returned". relrowsecurity true, 정책 select·insert, 제약 trade_journal_event_check(trade/cancel/history)·unique(owner_email, trade_key).
+- 19:29 Reboot(share.streamlit.io, 집 PC 내장 브라우저, GitHub 로그인). '배포 코드가 바뀌었지만 … 이전 모듈' 경고 사라짐. 자산 현황 → 월 적립 리밸런싱 계산기 → '📒 매매일지' 오류·경고 없이 열림.
+- 19:33~19:40 '지난 거래 가져오기': IRP·연금저축·ISA·일반 순서로 각각 '오류 0'일 때 한 번씩 저장. 월별 표 실현손익 합계 = 원본 CSV 합계(숫자는 Git 밖).
+- 브라우저 스크립트로 파일 칸에 CSV를 넣었다(내장 브라우저는 파일 선택 창을 못 씀).
+
 ## 남은 일
-- Supabase에서 `trade_journal` 표 생성(사용자) → 운영 화면에서 기록 1건 저장·취소 확인.
+- 입력 폼으로 실제 매수·매도 1건 저장·취소 운영 확인(사용자 실제 거래로).
+- 캡처에서 빠진 지난 거래(사용자 정정분) 보충.
 - 카카오페이증권 일반계좌 2026년 캡처 분석: `/mnt/project-files/trade_journal/` (전사 CSV·요약). 캡처 합계와 앱 표시 실현손익이 다르다(아래 HANDOFF 참고).
 - 거래내역 일괄 입력(파일 불러오기)은 증권사 파일 형식을 확인한 뒤.

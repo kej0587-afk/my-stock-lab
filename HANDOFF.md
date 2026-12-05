@@ -1,13 +1,13 @@
 # Stock Lab Work Handoff
 
-## 2026-12-05 매매일지 · 매수·매도 기록과 타점 점검 (이 PR)
+## 2026-12-05 매매일지 · 매수·매도 기록과 타점 점검 (PR #242, 운영 확인)
 
 - 사용자 요청: 초단타 반복 매매를 줄이고 기록을 정확·쉽게, 타점일 때만 매수. 설계·결정·테스트: [20261205_trade_journal.md](docs/maintenance/20261205_trade_journal.md).
 - 사용자 결정(17:00 KST): 타점 = 월적립 '오늘 추가 가능액' > 0 (앱의 기존 판정 그대로). SOXL −20% 연구 신호는 실전 타점 아님.
 - 새 모듈 `trade_journal`·`trade_journal_store`·`trade_journal_view`, 새 표 `trade_journal`(추가 전용). 월적립 계산기 아래 '📒 매매일지'. 기존 월적립 장부·판정·금액 변경 0.
 - 테스트: 신규 13건 통과, `check_refactor --scope decision` 1,694/0.
-- 운영 확인: 아직 안 함(표 생성 필요).
-- 다음 한 건 — 사용자가 Supabase에 `trade_journal` 표 생성 → Reboot → 기록 1건 저장·취소 화면 확인.
+- 운영 확인: 17:5x KST Supabase `trade_journal` 표 생성(RLS true, select/insert 정책, event check에 history 포함). 19:29 KST Reboot(share.streamlit.io, GitHub 로그인) → 이전 모듈 경고 사라짐, '📒 매매일지' 오류 없이 표시. 19:33~19:40 KST 지난 거래 가져오기 4개 계좌 모두 오류 0으로 저장, 월별 표 합계 = 원본 CSV 합계(자세한 숫자는 Git 밖 프로젝트 파일).
+- 다음 한 건 — 지난 거래 가져오기에서 빠진 줄(사용자 정정분) 보충, 실제 새 매수 1건을 매매일지 입력 폼으로 저장(타점 표시 확인).
 
 ## 2026-12-05 인계문서·로드맵 남은 항목 정리 · 오늘점검 캡션 수정 · 기존 실패 테스트 0건 (이 PR)
 
