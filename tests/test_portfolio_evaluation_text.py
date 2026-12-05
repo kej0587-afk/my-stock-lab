@@ -30,9 +30,23 @@ _OLD_VOL = re.compile(r"S&P500 장기 평균이 약 16%이므로, [^\n]*?은 시
 _NEW_VOL = re.compile(r"연간 변동성은 (계산되지 않아 미확인입니다\.|[^\n]*?참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다\.\))")
 
 
+# Approved wording fixes (2026-12-05 user request '어색한 문구도 고쳐줘'): beta<0.6 label, the
+# short-window clause in the risk panel, and the stress-test recovery sentence. Only these
+# phrases are masked; thresholds, numbers and every other sentence stay under the frozen check.
+_WORDING = [
+    (re.compile(r"방어적\((시장의 절반 수준으로 반응|벤치마크가 1% 움직일 때 약 -?[\d.]+% 반응)\)"), "<BETA>"),
+    (re.compile(r"(변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만, |분석기간이 1년 미만이라 변동성·MDD는 기간에 따라 달라질 수 있지만, )"), "<PERIOD>"),
+    (re.compile(r"(손절하면 반등을 못 따라가고, 버티면 결국 회복됩니다\. 레버리지 ETF는 하락 후 회복 속도도 더 빠르기 때문에, 현금 여력만 있다면 하락을 오히려 분할 매수 기회로 활용할 수 있습니다\."
+                r"|손절하면 이후 반등을 놓칠 수 있고, 버티는 동안 손실이 더 커질 수도 있습니다\. 회복 여부와 시점은 보장되지 않습니다\. 레버리지 ETF는 반등 때 더 크게 오르기도 하지만 횡보·하락이 길면 지수보다 회복이 늦을 수 있어, 현금 여력이 있을 때만 하락 구간 분할 매수를 검토할 수 있습니다\.)"), "<RECOVERY>"),
+]
+
+
 def mask_volatility_sentence(value):
     if isinstance(value, str):
-        return _NEW_VOL.sub("<VOL>", _OLD_VOL.sub("<VOL>", value))
+        value = _NEW_VOL.sub("<VOL>", _OLD_VOL.sub("<VOL>", value))
+        for pattern, label in _WORDING:
+            value = pattern.sub(label, value)
+        return value
     if isinstance(value, tuple):
         return tuple(mask_volatility_sentence(item) for item in value)
     if isinstance(value, list):
@@ -136,3 +150,18 @@ def test_prod_case_title_and_body_agree(app_module):
     assert "변동성 16.3% (보통(균형형))" in panel
     assert "참고 기준 약 16%와 유사한 수준이며, 현행 위험등급은 보통(균형형)입니다." in panel
     assert "높은 수준" not in panel
+
+
+def test_wording_fixes_20261205():
+    from stock_lab_core.portfolio_evaluation_text import detailed_evaluation_blocks, _short_period_risk_note
+    assert _short_period_risk_note(False, -30.) == ""
+    assert _short_period_risk_note(True, -10.).startswith("변동성·MDD는 아직 큰 하락을 겪지 않아")
+    assert _short_period_risk_note(True, -21.4).startswith("분석기간이 1년 미만이라")
+    assert _short_period_risk_note(True, np.nan).startswith("분석기간이 1년 미만이라")
+    metrics = {"portfolio_observation_count": 238, "portfolio_mdd": -21.4, "portfolio_vol": 18.0,
+               "benchmark_kr": {"alpha": 1.0, "beta": 0.15},
+               "stress_results": [{"시나리오": "2020 코로나 폭락", "포트 추정 손익(%)": -38.4, "추정 손실액(원)": 7604735}]}
+    text = "\n".join(t for _, t in detailed_evaluation_blocks(metrics, 5.0))
+    assert "아직 큰 하락을 겪지 않아" not in text
+    assert "방어적(벤치마크가 1% 움직일 때 약 0.15% 반응)" in text and "시장의 절반" not in text
+    assert "버티면 결국 회복됩니다" not in text and "회복 여부와 시점은 보장되지 않습니다" in text

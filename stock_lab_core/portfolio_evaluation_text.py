@@ -32,6 +32,19 @@ def _volatility_reference_sentence(vol_pct, vol_level):
             f"현행 위험등급은 {vol_level}입니다. (참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다.)")
 
 
+def _short_period_risk_note(short_period, mdd):
+    """Risk-panel clause for a short window (2026-12-05 wording fix, no threshold change).
+
+    The old clause said volatility/MDD were low because no big drop had happened yet, even when the
+    measured MDD was deep. Use the same "shallow MDD" test as the volatility/MDD panel (> −15%).
+    """
+    if not short_period:
+        return ""
+    if np.isfinite(mdd) and mdd > -15:
+        return "변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만, "
+    return "분석기간이 1년 미만이라 변동성·MDD는 기간에 따라 달라질 수 있지만, "
+
+
 def _evaluation_inputs(metrics, reserve_target_weight):
     """Shared values for every section, read exactly as before the 2026-12-05 split."""
     _rg   = metrics.get("risk_grade", "-")
@@ -110,6 +123,7 @@ def _period_blocks(v, metrics):
 def _risk_blocks(v, metrics):
     blocks = []
     _top1, _top3, _pvol, _lev_pct, _lev_eff, _rg, _ri, _short_period = v["_top1"], v["_top3"], v["_pvol"], v["_lev_pct"], v["_lev_eff"], v["_rg"], v["_ri"], v["_short_period"]
+    _period_note = _short_period_risk_note(_short_period, v["_pmdd"])
     # ── 2. 위험도 ─────────────────────────────────────────────────────────
     _conc_pts  = min(_top1 * 0.45 + _top3 * 0.2, 25)
     _risk_driver = []
@@ -128,7 +142,7 @@ def _risk_blocks(v, metrics):
 **위험도 {_rg} ({_ri:.0f}/100) — 주요 원인: {_driver_str}**
 
 위험도 점수는 6가지 요소(변동성·MDD·집중도·상관관계·레버리지·대기자금)의 합산입니다.
-{"변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만, " if _short_period else ""}
+{_period_note}
 **집중도와 레버리지는 분석기간과 무관한 구조적 위험**이라 기간을 바꿔도 점수가 크게 달라지지 않습니다.
 점수가 높다고 반드시 잘못된 것은 아닙니다 — 레버리지를 의도적으로 늘리는 공격적 성장 전략이라면
 이 수준의 위험도는 전략과 일치하는 상태입니다. 단, 이 구조에서 큰 하락이 오면 아래 스트레스 테스트가 보여주는 수준의 충격을 받을 수 있습니다.
@@ -358,7 +372,7 @@ def _benchmark_blocks(v, metrics):
         _port_ret = clean_float(metrics.get("portfolio_period_return"), np.nan)
         if not (np.isfinite(_alpha) and np.isfinite(_beta)):
             continue
-        _beta_desc  = "방어적(시장의 절반 수준으로 반응)" if _beta < 0.6 else "다소 방어적" if _beta < 0.9 else "시장과 비슷하게 움직임" if _beta < 1.1 else "공격적(시장보다 더 크게 반응)"
+        _beta_desc  = f"방어적(벤치마크가 1% 움직일 때 약 {_beta:.2f}% 반응)" if _beta < 0.6 else "다소 방어적" if _beta < 0.9 else "시장과 비슷하게 움직임" if _beta < 1.1 else "공격적(시장보다 더 크게 반응)"
         _alpha_desc = f"시장 위험을 감안해도 {_alpha:+.1f}% 초과수익" if _alpha > 0 else f"시장 위험을 감안하면 {abs(_alpha):.1f}% 부진"
         _ir_desc    = ("우수 — 일관되게 벤치마크를 앞섬" if _ir > 0.5 else "보통" if _ir > 0 else "벤치마크 대비 일관되게 부진") if np.isfinite(_ir) else ""
         _gap_str    = f"분석기간 포트 {_port_ret:.1f}% vs {_bm_market} {_bm_ret:.1f}% → 초과 {_port_ret-_bm_ret:+.1f}%" if np.isfinite(_bm_ret) and np.isfinite(_port_ret) else ""
@@ -401,8 +415,8 @@ def _stress_blocks(v, metrics):
             f"**이 포트폴리오로 {_wname}급 충격이 오면 약 {abs(_wpnl):.0f}% 하락, {_wloss:,.0f}원 손실이 예상됩니다.** "
             f"레버리지를 높게 유지하는 공격적 전략에서는 이 수준의 손실 가능성을 미리 인지하고 있어야 합니다. "
             "실제 하락장에서 '버틸 수 있는가'가 장기 전략의 핵심입니다 — "
-            "손절하면 반등을 못 따라가고, 버티면 결국 회복됩니다. "
-            "레버리지 ETF는 하락 후 회복 속도도 더 빠르기 때문에, 현금 여력만 있다면 하락을 오히려 분할 매수 기회로 활용할 수 있습니다."
+            "손절하면 이후 반등을 놓칠 수 있고, 버티는 동안 손실이 더 커질 수도 있습니다. 회복 여부와 시점은 보장되지 않습니다. "
+            "레버리지 ETF는 반등 때 더 크게 오르기도 하지만 횡보·하락이 길면 지수보다 회복이 늦을 수 있어, 현금 여력이 있을 때만 하락 구간 분할 매수를 검토할 수 있습니다."
         ) if _wpnl <= -25 else (
             f"{_wname}급 충격 시 약 {abs(_wpnl):.0f}% 하락, {_wloss:,.0f}원 손실 추정 — 주의 구간입니다. "
             "현금 비중을 목표치로 유지하면 하락장에서 추가 매수 여력이 생깁니다."
