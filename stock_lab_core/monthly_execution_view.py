@@ -191,6 +191,9 @@ def render_monthly_execution_panel(st, plan, holdings_table, *, total_asset, cas
                decisions=decisions, types={r["ticker"]: r["type"] for r in rows}, summary=summary)
     render_fill_book(st, store=store, calc_rows=plan["rows"], current_month=month_key, plan_rows=plan_rows,
                      exec_rows=exec_rows, selected_ticker=selected_ticker)
+    from stock_lab_core.trade_journal_view import render_trade_journal
+    render_trade_journal(st, client=client, owner=owner, accounts=(store or {}).get("accounts"), monthly_rows=rows,
+                         known={r["ticker"]: r.get("name", r["ticker"]) for r in plan["rows"]})
     return rows
 
 
