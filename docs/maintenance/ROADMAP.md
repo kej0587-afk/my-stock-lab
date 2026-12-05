@@ -1,5 +1,15 @@
 # Stock Lab 전체 작업 지도
 
+## 2026-12-05 큰 함수 분리 재개 · 정밀관측소 종합 해설 (이 PR)
+
+- 사용자 재개 지시(20:41 KST): 속도 재측정과 큰 함수 분리. 분리는 한 책임씩, 동작 보존.
+- `stock_lab_core/precision_narrative.build_precision_narrative` 347→57줄, 문단별 9개 함수. 상세 [20261205_precision_narrative_split.md](20261205_precision_narrative_split.md).
+- 검증: 고정 HTML 87사례, 분리 전 고정본 대비 무작위 3,000건(테스트)·40,000건(일회) 출력 동일, 음성대조(문구 1곳 변경 시 실패). `check_refactor --scope all` 2,561/0. Python 3.13 `ast.dump` 차이로 main에서도 실패하던 정밀 해설 AST 테스트 1건 수정.
+- 판정·점수·비중·시장방어·R/R·금액·TTL 변경 0.
+- 속도: 오늘(12/5)은 토요일 저녁이라 기준선 조건(한국 장중 Reboot 직후 첫 실행)과 다르다. 12/7(월) 10:30 KST 조건 A로 재측정 예약.
+- 운영 확인: 병합 뒤 Reboot, 정밀관측소 종합 해설 표시 확인 예정.
+- 다음 한 건 — 운영 확인 뒤 다음 300줄 함수: `detailed_evaluation_blocks`(318줄, 포트폴리오 평가 문장) → `render_today_market_memo_panel`(327). 판정 입력을 만드는 `build_leveraged_dca_timing_state`·`build_today_market_guard`는 판정 동등성 계획을 먼저 낸다.
+
 ## 2026-12-05 KIS 미국 12/3 일봉 확정값 재조회 (집 PC, 읽기 전용)
 
 - 운영 정밀관측소 한국투자 일봉 표 판독(12/5 20:02~20:05 KST). 12/4 보존본 대비 바뀐 날짜는 12/3뿐이고, 새 12/3 종가는 Yahoo 정규장 종가와 같으며 거래량 차이는 GOOGL −38·OKTA +9,068·SOXL −25주. 상세 [20261205_handoff_cleanup.md §6](20261205_handoff_cleanup.md).
@@ -1345,6 +1355,7 @@ SEC 초당 8건 A안 채택 (2026-11-27, 사용자 채택 기준 충족): 같은
 | render_today_unified_briefing_panel | app.py | 477 → 312 (11-28) | 보유자산·요약문 분리 완료. 남은 것은 화면 배치 |
 | render_entry_execution_plan | app.py | 434 → 282 (11-28) | 1·2·3차 행·표시문구 분리 완료. 남은 것은 상태·안내문 |
 | build_portfolio_analysis_report | app.py | 411 → 266 (11-27) | 보유자산 행·위험지수·위험 메모 분리 완료 |
+| build_precision_narrative | stock_lab_core/precision_narrative.py | 347 → 57 (12-05) | 문단별 9개 함수 분리 종료 |
 | render_image_theme_flow_section | app.py | 421 → 306 (11-29) | 차트3·투자유형 분리 완료. 남은 것은 시장 필터·요약카드 |
 | calc_scores_and_decision | app.py | 524 (과거 측정) | S1~S5 및 독립 클러스터 분리의 최종 운영 확인 완료. 검증 커밋 `c6e9ed4d` |
 | render_full_print_report | app.py | 248 | 차트부 분리 완료(PR #137, 운영 확인 11-29 21:21 KST). 남은 부분은 레이아웃 |

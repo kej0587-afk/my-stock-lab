@@ -1,0 +1,33 @@
+# 2026-12-05 정밀관측소 종합 해설 함수 분리 (동작 보존 리팩토링)
+
+사용자 재개 지시(12/5 20:41 KST '이어서 진행')에 따라 300줄 넘는 함수 분리를 한 책임씩 다시 시작했다. 시작 main `cb42030a`.
+
+## 대상과 이유
+
+`stock_lab_core/precision_narrative.build_precision_narrative`(347줄)는 정밀관측소 차트 아래 '📖 종합 해설' HTML을 만든다. 외부 조회 없이 이미 계산된 판정 dict만 읽는 순수 함수라, 출력 문자열을 그대로 비교해 동등성을 확인할 수 있다. 판정·점수·금액 계산은 이 함수 밖에 있다.
+
+## 변경
+
+문단별로 9개 함수로 나눴다. 본 함수는 57줄이다.
+
+| 새 함수 | 줄 | 담당 |
+|---|---:|---|
+| `_conclusion_line` | 12 | 오늘 결론 |
+| `_verdict_line` | 18 | 현재 판정·재무 표시 |
+| `_technical_line` | 62 | 추세·RSI·%B·MFI·RS·MACD·SQZ |
+| `_smc_lines` | 30 | SMC 구조·FVG·실행 해석 |
+| `_flow_line` | 44 | 수급·가격 흐름 |
+| `_sideways_line` | 17 | 횡보/눌림 품질 |
+| `_signal_roles_line` | 17 | 신호 정리 |
+| `_entry_hint` | 68 | 진입 조건 |
+| `_rr_lines` | 18 | R/R |
+
+문장·조건·순서는 그대로 옮겼다. 줄 순서(결론→판정→기술→SMC→수급→횡보→신호→진입→R/R→손익)와 실행 게이트 문구 정렬(`align_precision_narrative_display`)도 같다.
+
+## 검증
+
+- 기존 HTML 고정값 87개 사례(`tests/golden/precision_narrative.json`) 통과.
+- 분리 전 함수를 `tests/golden/precision_narrative_pre_split.py`로 고정하고, 원래의 본문 AST 해시 검사는 이 고정본에 적용했다. 새 테스트 `test_split_matches_frozen_pre_split_copy`는 고정 사례와 무작위 3,000건에서 새 함수와 고정본의 출력이 같은지 본다. 일부러 문구 한 곳을 바꾸면 이 테스트가 실패하는 것도 확인했다.
+- 별도로 무작위 입력 40,000건(빈 값·NaN·None·게이트 상태·판정 코드 조합)에서 분리 전후 출력이 모두 같았다.
+- Python 3.13에서 `ast.dump` 형식이 달라 main에서도 실패하던 `test_legacy_body_and_signature…`는 다른 테스트와 같은 방식(`show_empty=True`)으로 고쳤다. 운영 Python(<3.12)에는 영향 없다.
+- 판정·점수·비중·시장방어·R/R·금액·TTL 변경 0.

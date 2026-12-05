@@ -5,6 +5,7 @@ from copy import deepcopy
 import hashlib
 import inspect
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,7 @@ from stock_lab_core.formatters import clean_bool, clean_float, escape_html_value
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLDEN = Path(__file__).with_name("golden") / "precision_narrative.json"
+PRE_SPLIT = Path(__file__).with_name("golden") / "precision_narrative_pre_split.py"
 
 
 def digest(value):
@@ -130,7 +132,15 @@ def test_extracted_and_app_wrapper_match_original_html(case_id, case, app_namesp
 def test_legacy_body_and_signature_stay_unchanged_with_opt_in_observations(original_goldens):
     from stock_lab_core import precision_narrative
 
-    core = function_node(Path(precision_narrative.__file__), "build_precision_narrative")
+    # 2026-12-05: the live function was split into paragraph helpers. The immutable
+    # body hash is checked on the frozen pre-split copy, and the split version must
+    # match that copy output-for-output (test_split_matches_frozen_pre_split_copy).
+    live = function_node(Path(precision_narrative.__file__), "build_precision_narrative")
+    live_alignment = [node for node in live.body if isinstance(node, ast.Assign)
+                      and isinstance(node.value, ast.Call)
+                      and ast.unparse(node.value.func) == "align_precision_narrative_display"]
+    assert len(live_alignment) == 1 and live.body[-3] is live_alignment[0]
+    core = function_node(PRE_SPLIT, "build_precision_narrative")
     wrapper = function_node(ROOT / "app.py", "build_precision_narrative")
     alignment = [node for node in core.body if isinstance(node, ast.Assign)
                  and isinstance(node.value, ast.Call)
@@ -161,12 +171,14 @@ if basis.get("등락비교기준"):
                  if ast.dump(node) == ast.dump(basis_block[0]))
     assert [ast.dump(n) for n in original_body[start:start+2]] == [ast.dump(n) for n in basis_block]
     del original_body[start:start+2]
-    assert digest(ast.dump(ast.Module(body=original_body, type_ignores=[]))) == original_goldens["body_sha256"]
+    # Python 3.13 omits empty fields in ast.dump; the golden hash used the older format.
+    legacy_dump = {"show_empty": True} if sys.version_info >= (3, 13) else {}
+    assert digest(ast.dump(ast.Module(body=original_body, type_ignores=[]), **legacy_dump)) == original_goldens["body_sha256"]
     assert wrapper.args.kwonlyargs[-1].arg == "observation_context"
     assert ast.dump(wrapper.args.kw_defaults[-1]) == ast.dump(ast.Constant(value=None))
     wrapper.args.kwonlyargs.pop()
     wrapper.args.kw_defaults.pop()
-    assert ast.dump(wrapper.args) == original_goldens["signature_ast"]
+    assert ast.dump(wrapper.args, **legacy_dump) == original_goldens["signature_ast"]
     assert wrapper.end_lineno - wrapper.lineno < 15
 
 
@@ -198,3 +210,56 @@ def test_module_has_no_app_or_streamlit_dependency():
     imports = [node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)]
     imports += [alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names]
     assert not any(name == "app" or name.startswith("streamlit") for name in imports)
+
+
+def _random_cases(seed=20261205, count=3000):
+    import random
+    rng = random.Random(seed)
+    pick = rng.choice
+    options = {
+        "dec": ("", "회복 매수", "홀드", "진입 보류", "차단", "방어", "역배열", "관찰", "분할 적립"),
+        "grade": ("A", "S", ""), "t_score": (0, 7), "tech_total": (0, 5),
+        "trend": ("🚀정배열(상승)", "🌊역배열(하락)", "➡️횡보/혼조", "🆕신규상장/자료부족", "기타"),
+        "rs_label": ("강함", "보통"), "rs_slope_label": ("📈RS상승중", "📉RS하락중", ""),
+        "rsi": (25.0, 50.0, 66.0, 72.0), "mfi": (np.nan, 30.0, 60.0, 76.0, 85.0),
+        "pct_b": (np.nan, 0.2, 0.5, 0.8, 1.2), "int_event": ("None", "", "BOS"), "ext_event": ("None", "CHoCH"),
+        "fvg_type": ("없음", "", "Bullish FVG", "Bearish FVG"), "fvg_active": (True, False),
+        "fvg_top": (0, 110.0), "fvg_bottom": (0, 100.0, -1), "smc_action": ("", "관망", "매수 검토"),
+        "smc_insight": ("", "인사이트<b>"), "is_52w_breakout": (True, False),
+        "rr_ratio": (None, 0.5, 1.5, 0), "rr_target": (0, 120.0), "rr_stop": (0, 90.0),
+        "rr_target_is_projection": (True, False), "rr_target_source": ("", "+4ATR 투영"),
+        "cur_p": (0, 100.0), "day_ret": (0, 0.012, -0.03), "regular_day_ret": (None, np.nan, -0.01, 0.02),
+        "live_ref_ret": (None, 0.001, -0.02), "vol_ratio": (None, 0.5, 1.0, 2.5), "vol_ma20": (None, 1e6, 0),
+        "last_volume": (None, 2e6, 0), "vol_valid_count": (None, 5, 20), "ma5": (0, 98.0), "ma20": (0, 95.0),
+        "decision_code": ("",
+            "S_UPTREND_WAIT_PULLBACK", "A_UPTREND_WAIT_PULLBACK", "QUALITY_PULLBACK_ENTRY",
+            "CORE_ETF_DCA_BUY", "REVERSE_TREND_NO_ENTRY", "PROFIT_TAKE_SIGNAL", "HOLD_QUALITY_UPTREND",
+            "LEADER_MA5_PULLBACK_ENTRY", "OVERHEAT_EXTENSION_WAIT_MA5"),
+        "current_w": (0.0, 1.0, 5.0), "target_w": (0.0, 5.0), "live_price_used": (True, False),
+        "is_etf": (None, True, False), "is_leveraged_or_inverse": (True, False),
+        "live_quote": ({}, {"volume_status": "missing_live_volume", "mfi_asof": "2026-12-03T00"}),
+        "input_basis": (None, {"등락비교기준": "전일 종가"},
+                        {"등락비교기준": "전일", "등락봉시간상태": "완료", "최신가비교기준": "KIS"}),
+        "execution_workflow": (None, {"유형": "ETF"}, {"게이트상태": "실행 가능", "RR값": 1.2},
+                               {"게이트상태": "방어 차단", "게이트근거": "시장<방어>", "RR값": 0.8},
+                               {"게이트상태": "데이터 확인", "유형": "개별주"}),
+    }
+    for _ in range(count):
+        c = {key: pick(values) for key, values in options.items() if rng.random() < 0.85}
+        yield dict(name=pick(("Test <&>", "KODEX 레버리지")), tkr=pick(("MSFT", "005930.KS", "SOXL")), c=c,
+                   fin_score=pick((0, 2, 4, 7)), has_p=pick((True, False)), my_p=pick((0, 95)),
+                   is_etf=pick((None, None, True, False)))
+
+
+def test_split_matches_frozen_pre_split_copy(app_namespace):
+    import importlib.util
+    from stock_lab_core.precision_narrative import build_precision_narrative
+
+    spec = importlib.util.spec_from_file_location("precision_narrative_pre_split", PRE_SPLIT)
+    frozen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(frozen)
+    describe = app_namespace["describe_fvg_plain"]
+    payloads = list(cases().values()) + list(_random_cases())
+    for payload in payloads:
+        expected = frozen.build_precision_narrative(**deepcopy(payload), describe_fvg_plain=describe)
+        assert build_precision_narrative(**deepcopy(payload), describe_fvg_plain=describe) == expected
