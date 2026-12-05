@@ -32,10 +32,8 @@ def _volatility_reference_sentence(vol_pct, vol_level):
             f"현행 위험등급은 {vol_level}입니다. (참고 기준은 고정 비교값이며 특정 기간의 시장 평균 측정값이 아닙니다.)")
 
 
-def detailed_evaluation_blocks(metrics, reserve_target_weight):
-    """Ordered (kind, text) blocks; kind is warning, info, html or caption."""
-    blocks = []
-
+def _evaluation_inputs(metrics, reserve_target_weight):
+    """Shared values for every section, read exactly as before the 2026-12-05 split."""
     _rg   = metrics.get("risk_grade", "-")
     _ri   = metrics.get("risk_index", 0.0)
     _pvol = metrics.get("portfolio_vol", np.nan)
@@ -59,9 +57,42 @@ def detailed_evaluation_blocks(metrics, reserve_target_weight):
     _cash_value = clean_float(metrics.get("reserve_summary", {}).get("cash_value"), 0.0)
     _cash_pct = _cash_value / _total * 100 if _total > 0 else 0.0
 
-    # ── 1. 분석기간 경고 ──────────────────────────────────────────────────
     _short_period = _obs > 0 and _obs < 252
     _very_short   = _obs > 0 and _obs < 126
+    _lev_pct   = clean_float(_lev.get("leveraged_principal_pct"), 0.0)
+    _lev_eff   = clean_float(_lev.get("effective_exposure_pct"), 0.0)
+    return {
+        "_avg_corr": _avg_corr,
+        "_bm_blended": _bm_blended,
+        "_bm_kr": _bm_kr,
+        "_bm_voo": _bm_voo,
+        "_cash_pct": _cash_pct,
+        "_dd": _dd,
+        "_lev": _lev,
+        "_lev_eff": _lev_eff,
+        "_lev_pct": _lev_pct,
+        "_obs": _obs,
+        "_pann": _pann,
+        "_pmdd": _pmdd,
+        "_pvol": _pvol,
+        "_reserve_gap": _reserve_gap,
+        "_reserve_pct": _reserve_pct,
+        "_reserve_target": _reserve_target,
+        "_rg": _rg,
+        "_ri": _ri,
+        "_sharpe": _sharpe,
+        "_short_period": _short_period,
+        "_stress": _stress,
+        "_top1": _top1,
+        "_top3": _top3,
+        "_very_short": _very_short,
+    }
+
+
+def _period_blocks(v, metrics):
+    blocks = []
+    _obs, _short_period, _very_short = v["_obs"], v["_short_period"], v["_very_short"]
+    # ── 1. 분석기간 경고 ──────────────────────────────────────────────────
     if _very_short:
         blocks.append(("warning",
             f"⚠️ **분석 기간 주의**: 현재 가격 데이터가 {_obs}거래일({_obs//21:.0f}개월 미만)뿐입니다. "
@@ -73,10 +104,13 @@ def detailed_evaluation_blocks(metrics, reserve_target_weight):
             f"ℹ️ 분석 기간 {_obs}거래일({_obs//21:.0f}개월). 1년 미만이라 연환산 지표가 과장될 수 있습니다. "
             "장기 평가는 1년 이상 데이터가 쌓인 뒤 다시 확인하세요."
         ))
+    return blocks
 
+
+def _risk_blocks(v, metrics):
+    blocks = []
+    _top1, _top3, _pvol, _lev_pct, _lev_eff, _rg, _ri, _short_period = v["_top1"], v["_top3"], v["_pvol"], v["_lev_pct"], v["_lev_eff"], v["_rg"], v["_ri"], v["_short_period"]
     # ── 2. 위험도 ─────────────────────────────────────────────────────────
-    _lev_pct   = clean_float(_lev.get("leveraged_principal_pct"), 0.0)
-    _lev_eff   = clean_float(_lev.get("effective_exposure_pct"), 0.0)
     _conc_pts  = min(_top1 * 0.45 + _top3 * 0.2, 25)
     _risk_driver = []
     if _conc_pts >= 18:
@@ -101,7 +135,12 @@ def detailed_evaluation_blocks(metrics, reserve_target_weight):
 
 </div>
 """))
+    return blocks
 
+
+def _volatility_mdd_blocks(v, metrics):
+    blocks = []
+    _pvol, _pmdd, _dd, _pann, _short_period = v["_pvol"], v["_pmdd"], v["_dd"], v["_pann"], v["_short_period"]
     # ── 3. 변동성 & MDD ──────────────────────────────────────────────────
     if np.isfinite(_pvol) or np.isfinite(_pmdd):
         _vol_str = f"{_pvol:.1f}%" if np.isfinite(_pvol) else "-"
@@ -141,7 +180,12 @@ MDD는 "분석기간 중 고점에서 얼마까지 빠졌나"입니다. {_mdd_st
 
 </div>
 """))
+    return blocks
 
+
+def _profitability_blocks(v, metrics):
+    blocks = []
+    _pann, _sharpe, _very_short = v["_pann"], v["_sharpe"], v["_very_short"]
     # ── 4. 수익성 지표 ────────────────────────────────────────────────────
     if np.isfinite(_pann) or np.isfinite(_sharpe):
         _ann_str    = f"{_pann:.1f}%" if np.isfinite(_pann) else "-"
@@ -181,7 +225,12 @@ Calmar는 연환산수익률 ÷ |MDD|입니다. 낙폭 대비 수익 효율을 �
 
 </div>
 """))
+    return blocks
 
+
+def _concentration_blocks(v, metrics):
+    blocks = []
+    _top1, _top3 = v["_top1"], v["_top3"]
     # ── 5. 집중도 ─────────────────────────────────────────────────────────
     _conc_color = "#ef4444" if _top1 >= 35 else "#f97316" if _top1 >= 25 else "#22c55e"
     if _top1 >= 35:
@@ -211,7 +260,12 @@ Calmar는 연환산수익률 ÷ |MDD|입니다. 낙폭 대비 수익 효율을 �
 
 </div>
 """))
+    return blocks
 
+
+def _correlation_blocks(v, metrics):
+    blocks = []
+    _avg_corr = v["_avg_corr"]
     # ── 6. 상관관계 & 분산 효과 ──────────────────────────────────────────
     if np.isfinite(_avg_corr):
         _corr_color = "#ef4444" if _avg_corr >= 0.7 else "#f97316" if _avg_corr >= 0.5 else "#22c55e"
@@ -231,7 +285,12 @@ Calmar는 연환산수익률 ÷ |MDD|입니다. 낙폭 대비 수익 효율을 �
 
 </div>
 """))
+    return blocks
 
+
+def _cash_blocks(v, metrics):
+    blocks = []
+    _reserve_gap, _reserve_target, _reserve_pct, _cash_pct = v["_reserve_gap"], v["_reserve_target"], v["_reserve_pct"], v["_cash_pct"]
     # ── 7. 현금 & 대기자금 ───────────────────────────────────────────────
     _cash_color = "#ef4444" if _reserve_gap > 5 else "#f97316" if _reserve_gap > 2 else "#22c55e"
     _cash_action = (
@@ -249,7 +308,12 @@ Calmar는 연환산수익률 ÷ |MDD|입니다. 낙폭 대비 수익 효율을 �
 
 </div>
 """))
+    return blocks
 
+
+def _leverage_blocks(v, metrics):
+    blocks = []
+    _lev_pct, _lev, _lev_eff = v["_lev_pct"], v["_lev"], v["_lev_eff"]
     # ── 8. 레버리지 ──────────────────────────────────────────────────────
     if _lev_pct > 0:
         _lev_extra = clean_float(_lev.get("extra_exposure_pct"), 0.0)
@@ -272,7 +336,12 @@ Calmar는 연환산수익률 ÷ |MDD|입니다. 낙폭 대비 수익 효율을 �
 
 </div>
 """))
+    return blocks
 
+
+def _benchmark_blocks(v, metrics):
+    blocks = []
+    _bm_blended, _bm_voo, _bm_kr, _short_period = v["_bm_blended"], v["_bm_voo"], v["_bm_kr"], v["_short_period"]
     # ── 9. 벤치마크 비교 ─────────────────────────────────────────────────
     _bm_blocks = []
     for _bm, _bm_label, _bm_market in [
@@ -315,7 +384,12 @@ IR(정보비율)은 초과수익의 일관성입니다. 1 이상이면 우수, �
 
 </div>
 """))
+    return blocks
 
+
+def _stress_blocks(v, metrics):
+    blocks = []
+    _stress = v["_stress"]
     # ── 10. 스트레스 테스트 ──────────────────────────────────────────────
     if _stress:
         _worst   = min(_stress, key=lambda r: r.get("포트 추정 손익(%)", 0))
@@ -347,6 +421,14 @@ IR(정보비율)은 초과수익의 일관성입니다. 1 이상이면 우수, �
 
 </div>
 """))
+    return blocks
 
+
+def detailed_evaluation_blocks(metrics, reserve_target_weight):
+    """Ordered (kind, text) blocks; kind is warning, info, html or caption."""
+    v = _evaluation_inputs(metrics, reserve_target_weight)
+    blocks = []
+    for section in (_period_blocks, _risk_blocks, _volatility_mdd_blocks, _profitability_blocks, _concentration_blocks, _correlation_blocks, _cash_blocks, _leverage_blocks, _benchmark_blocks, _stress_blocks):
+        blocks += section(v, metrics)
     blocks.append(("caption", "종합 평가는 가격 데이터 기반 자동 생성 참고 의견입니다. 매입 시점·미실현 수익률·세금 효과는 반영되지 않습니다."))
     return blocks

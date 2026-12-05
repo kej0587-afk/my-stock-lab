@@ -31,3 +31,13 @@
 - 별도로 무작위 입력 40,000건(빈 값·NaN·None·게이트 상태·판정 코드 조합)에서 분리 전후 출력이 모두 같았다.
 - Python 3.13에서 `ast.dump` 형식이 달라 main에서도 실패하던 `test_legacy_body_and_signature…`는 다른 테스트와 같은 방식(`show_empty=True`)으로 고쳤다. 운영 Python(<3.12)에는 영향 없다.
 - 판정·점수·비중·시장방어·R/R·금액·TTL 변경 0.
+
+## 운영 확인과 정정 (12/5 21:4x KST)
+
+이 함수는 운영 화면에서 호출되지 않는다. 11/20 `db3c2ced`가 차트 아래 종합 해설을 A/B/C 시나리오 패널(`build_precision_scenarios`)로 바꾼 뒤 호출하는 곳은 테스트와 app.py 래퍼 정의뿐이다(현재 main 검색으로 확인). 그래서 #245는 운영 영향 0이고 화면으로 확인할 대상이 없다. 동등성 근거는 테스트뿐이다. Reboot는 원격 클릭이 권한 검사에 막혀 하지 않았다(21:42 로드 시 경고 배너·예외 없음, OKTA 정밀관측소 정상). 다음 분리 대상은 화면 호출을 먼저 확인한다: `detailed_evaluation_blocks`(app.py 24781행에서 호출), `render_today_market_memo_panel`(29183행).
+
+## 2단계: 포트폴리오 상세 평가 문장 (같은 PR #246)
+
+- 화면 호출 확인: 자산 현황 '📋 상세 종합 포트폴리오 평가' → '상세 평가 보기' 토글 → `app._render_portfolio_detailed_evaluation`(app.py 25022행에서 호출) → `detailed_evaluation_blocks`.
+- `stock_lab_core/portfolio_evaluation_text.detailed_evaluation_blocks` 318→8줄. 공통 입력 `_evaluation_inputs` + 문단 10개(`_period_blocks`·`_risk_blocks`·`_volatility_mdd_blocks`·`_profitability_blocks`·`_concentration_blocks`·`_correlation_blocks`·`_cash_blocks`·`_leverage_blocks`·`_benchmark_blocks`·`_stress_blocks`). 문장·기준값·순서 그대로.
+- 검증: 기존 고정 렌더러(11/29 `d612bba6`) 대비 호출 동일 테스트 통과, 무작위 지표 40,000건 분리 전후 출력 동일, 음성대조(문구 1곳 변경 시 실패), `check_refactor --scope all` 2,561/0.
