@@ -90,3 +90,16 @@ def test_previous_calculation_and_legacy_trace_remain_compatible():
     assert not app.exception
     assert app.session_state["today_queue_performance"] == completed
     assert any("이전 계산의 측정값" in item.value for item in app.caption)
+
+
+def test_completed_calculation_replaces_stale_attempt_caption_in_same_render():
+    app = AppTest.from_string(app_source())
+    app.run(timeout=15)  # a display-only attempt becomes the "previous" one
+    app.session_state["calculate"] = True
+    app.run(timeout=15)
+    assert not app.exception
+    attempt_captions = [item.value for item in app.caption if item.value.startswith("직전 실행:")]
+    # Only this run's diagnostics remain at the top; the pre-run caption was replaced.
+    assert len(attempt_captions) == 1 and "· 전체 계산 ·" in attempt_captions[0]
+    labels = [button.label for button in app.get("download_button")]
+    assert "전체 계산 시간 진단 JSON (완료)" in labels

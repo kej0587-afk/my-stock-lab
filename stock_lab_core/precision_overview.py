@@ -87,7 +87,8 @@ def render_overview(st, values, *, name, ticker):
     v = values
     st.subheader(f"{ticker.upper()} · {name}")
     st.caption(f"{v['상품']} · {v['보유']}")
-    st.markdown(literal(f"**기준 종가** {v['종가']}　 **관측가** {v['관측가']} · {v['세션']} · {v['시각']}"))
+    st.markdown(literal(f"**기준 종가** {v['종가']}　 **판정 기준 관측가** {v['관측가']} · {v['세션']} · {v['시각']}"))
+    st.caption("판정·금액은 위 관측가로 계산한 값이며 차트 실시간 갱신과 함께 바뀌지 않습니다. 새 가격으로 판정하려면 종목을 다시 열거나 오늘점검을 새로 계산하세요.")
     action = "추가매수" if v["보유"] == "보유" else "신규 진입"
     st.markdown(literal(f"### {v['최종']} · 오늘 {action} 가능액 {v['금액']}"))
     facts = [f"후보 품질 {v['품질']}", f"기술적 타점 {v['타점']}", f"진입 R/R {v['손익비']}"]

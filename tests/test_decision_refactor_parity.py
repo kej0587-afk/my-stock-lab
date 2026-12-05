@@ -2,6 +2,7 @@
 
 import ast
 import hashlib
+import sys
 import json
 import os
 from pathlib import Path
@@ -122,7 +123,9 @@ class NormalizePolicy(ast.NodeTransformer):
 
 def policy_hash(statements):
     tree = NormalizePolicy().visit(ast.Module(body=statements, type_ignores=[]))
-    return hashlib.sha256(ast.dump(tree, include_attributes=False).encode("utf-8")).hexdigest()
+    # Python 3.13 omits empty fields from ast.dump by default; the stored hashes use the full form.
+    options = {"show_empty": True} if sys.version_info >= (3, 13) else {}
+    return hashlib.sha256(ast.dump(tree, include_attributes=False, **options).encode("utf-8")).hexdigest()
 
 
 def test_extracted_policies_preserve_all_original_conditions_and_literals():

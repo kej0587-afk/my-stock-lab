@@ -273,6 +273,22 @@ def execute(source, kind, *, raw=False):
     return freeze((ui.log, compared_state, attrs, result, error))
 
 
+def without_completed_run_caption(frozen):
+    """Remove only the placeholder used to redraw the last-run caption after a refresh."""
+    log, *rest = frozen
+    log, kept, redrawn = list(log), [], []
+    for i, entry in enumerate(log):
+        following = log[i + 1] if i + 1 < len(log) else None
+        if (entry[0] == "empty" and following and following[0] == "caption"
+                and (following[1][0].startswith("마지막 계산: ") or following[1][0] == "대기 중")):
+            continue
+        if entry[0] == "caption" and entry[1][0].startswith("마지막 계산: ") and any(e[0] == "dedupe" for e in log[:i]):
+            redrawn.append(entry[1][0])
+            continue
+        kept.append(entry)
+    return (type(frozen[0])(kept), *rest), redrawn
+
+
 CASES = ("empty_watch", "first", "cached", "disk", "disk_no_time", "bad_disk", "disk_failure",
          "fallback", "bad_cache", "stale_signature", "old_time", "bad_time", "owner_change", "demo",
          "clear", "clear_failure", "refresh", "refresh_basic", "refresh_flow_failure", "refresh_merge_failure",
@@ -298,7 +314,14 @@ def test_cache_refresh_contract_and_unchanged_paths_match(sources, kind):
     unchanged = {"empty_watch", "cached", "old_time", "bad_time", "refresh",
                  "refresh_flow_failure", "refresh_merge_failure", "refresh_save_failure", "refresh_dedupe_failure"}
     if kind in unchanged:
-        assert execute(sources[0], kind) == execute(sources[1], kind)
+        before, after = execute(sources[0], kind), execute(sources[1], kind)
+        if kind.startswith("refresh"):
+            after, redrawn = without_completed_run_caption(after)
+            # Intended change (HANDOFF 2026-12-05): a refresh redraws '마지막 계산' with the new run time.
+            # A failed save/dedupe raises before the redraw, exactly as before.
+            failed = kind in {"refresh_save_failure", "refresh_dedupe_failure"}
+            assert redrawn == ([] if failed else ["마지막 계산: 2026-11-02 14:30"])
+        assert before == after
         return
     ui, result, error = execute(sources[1], kind, raw=True)
     state = ui.session_state
@@ -480,9 +503,17 @@ if result is not None:
         old, new = [AppTest.from_string(script.replace("SOURCE_EXPRESSION", expr)).run(timeout=30)
                     for expr in expressions]
 
-        def same():
+        def same(refreshed=False):
             assert not old.exception and not new.exception
-            assert [c.value for c in old.caption] == [c.value for c in new.caption]
+            old_captions = [c.value for c in old.caption]
+            if refreshed:
+                # Intended change: the refreshing render shows this run's time instead of the stale
+                # pre-run caption ('대기 중' or the previous '마지막 계산').
+                last = new.session_state[LAST]
+                old_captions = [f"마지막 계산: {last}" if value == "대기 중" or value.startswith("마지막 계산: ") else value
+                                for value in old_captions]
+                assert f"마지막 계산: {last}" in old_captions
+            assert old_captions == [c.value for c in new.caption]
             assert [w.value for w in old.warning] == [w.value for w in new.warning]
             assert [i.value for i in old.info] == [i.value for i in new.info]
             assert len(old.dataframe) == len(new.dataframe)
@@ -496,7 +527,7 @@ if result is not None:
         assert new.session_state["fake_price_calls"] == 0
         for app in (old, new):
             app.button(key="today_queue_run_once").click().run()
-        same()
+        same(refreshed=True)
         assert new.session_state["fake_price_calls"] == 1
         assert len(new.dataframe[0].value) == 2
         for app in (old, new):
@@ -509,7 +540,7 @@ if result is not None:
         assert new.session_state["fake_price_calls"] == 1
         for app in (old, new):
             app.button(key="today_queue_run_once").click().run()
-        same()
+        same(refreshed=True)
         assert new.session_state["fake_price_calls"] == 2
         assert len(new.dataframe[0].value) == 1
         for app in (old, new):
