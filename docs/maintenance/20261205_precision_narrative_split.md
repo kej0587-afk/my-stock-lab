@@ -31,3 +31,7 @@
 - 별도로 무작위 입력 40,000건(빈 값·NaN·None·게이트 상태·판정 코드 조합)에서 분리 전후 출력이 모두 같았다.
 - Python 3.13에서 `ast.dump` 형식이 달라 main에서도 실패하던 `test_legacy_body_and_signature…`는 다른 테스트와 같은 방식(`show_empty=True`)으로 고쳤다. 운영 Python(<3.12)에는 영향 없다.
 - 판정·점수·비중·시장방어·R/R·금액·TTL 변경 0.
+
+## 운영 확인과 정정 (12/5 21:4x KST)
+
+이 함수는 운영 화면에서 호출되지 않는다. 11/20 `db3c2ced`가 차트 아래 종합 해설을 A/B/C 시나리오 패널(`build_precision_scenarios`)로 바꾼 뒤 호출하는 곳은 테스트와 app.py 래퍼 정의뿐이다(현재 main 검색으로 확인). 그래서 #245는 운영 영향 0이고 화면으로 확인할 대상이 없다. 동등성 근거는 테스트뿐이다. Reboot는 원격 클릭이 권한 검사에 막혀 하지 않았다(21:42 로드 시 경고 배너·예외 없음, OKTA 정밀관측소 정상). 다음 분리 대상은 화면 호출을 먼저 확인한다: `detailed_evaluation_blocks`(app.py 24781행에서 호출), `render_today_market_memo_panel`(29183행).
