@@ -1,5 +1,14 @@
 # Stock Lab Work Handoff
 
+## 2026-12-05 매매일지 · 매수·매도 기록과 타점 점검 (이 PR)
+
+- 사용자 요청: 초단타 반복 매매를 줄이고 기록을 정확·쉽게, 타점일 때만 매수. 설계·결정·테스트: [20261205_trade_journal.md](docs/maintenance/20261205_trade_journal.md).
+- 사용자 결정(17:00 KST): 타점 = 월적립 '오늘 추가 가능액' > 0 (앱의 기존 판정 그대로). SOXL −20% 연구 신호는 실전 타점 아님.
+- 새 모듈 `trade_journal`·`trade_journal_store`·`trade_journal_view`, 새 표 `trade_journal`(추가 전용). 월적립 계산기 아래 '📒 매매일지'. 기존 월적립 장부·판정·금액 변경 0.
+- 테스트: 신규 13건 통과, `check_refactor --scope decision` 1,694/0.
+- 운영 확인: 아직 안 함(표 생성 필요).
+- 다음 한 건 — 사용자가 Supabase에 `trade_journal` 표 생성 → Reboot → 기록 1건 저장·취소 화면 확인.
+
 ## 2026-12-05 인계문서·로드맵 남은 항목 정리 · 오늘점검 캡션 수정 · 기존 실패 테스트 0건 (이 PR)
 
 - 최근 섹션의 '다음 한 건'·'남은 문제'를 최신 코드·문서와 대조한 표: [20261205_handoff_cleanup.md](docs/maintenance/20261205_handoff_cleanup.md). 정밀관측소 정확도 의심 4건은 12/4 #214~#216에서 이미 처리됐다.
