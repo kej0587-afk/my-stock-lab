@@ -32877,23 +32877,28 @@ def render_today_queue_tab(mode):
     timing_panel = st.container()
     phase_status = st.empty()
     previous_attempt = st.session_state.get("today_queue_last_attempt_performance", {})
-    with timing_panel:
-        st.caption("시간 진단은 계산 시작 전부터 표시됩니다. 진행 단계의 시간은 마지막 단계 전환 시점 기준입니다.")
-        completed_calculation = st.session_state.get("today_queue_performance", {})
+    def render_attempt_diagnostics(completed_calculation, last_attempt, key_suffix=""):
         if completed_calculation.get("is_full_today_queue_measurement"):
             st.download_button(
                 "전체 계산 시간 진단 JSON (완료)", data=json.dumps(completed_calculation, ensure_ascii=False, indent=2),
                 file_name=f"today_queue_{completed_calculation.get('measurement_id') or 'legacy'}.json", mime="application/json", on_click="ignore",
-                icon=":material/download:", key="today_queue_full_calculation_download",
+                icon=":material/download:", key="today_queue_full_calculation_download" + key_suffix,
             )
-        if previous_attempt:
-            attempt_kind = "전체 계산" if previous_attempt.get("calculation_completed") else "화면 재표시/부분 실행 · 전체 계산 아님"
-            st.caption(f"직전 실행: {previous_attempt.get('measurement_status', '상태 미기록')} · {attempt_kind} · {previous_attempt.get('elapsed_seconds', 0):.1f}초 · 마지막 단계 {previous_attempt.get('current_phase') or '미기록'}")
+        if last_attempt:
+            attempt_kind = "전체 계산" if last_attempt.get("calculation_completed") else "화면 재표시/부분 실행 · 전체 계산 아님"
+            st.caption(f"직전 실행: {last_attempt.get('measurement_status', '상태 미기록')} · {attempt_kind} · {last_attempt.get('elapsed_seconds', 0):.1f}초 · 마지막 단계 {last_attempt.get('current_phase') or '미기록'}")
             st.download_button(
-                "직전 실행 시간 진단 JSON", data=json.dumps(previous_attempt, ensure_ascii=False, indent=2),
+                "직전 실행 시간 진단 JSON", data=json.dumps(last_attempt, ensure_ascii=False, indent=2),
                 file_name="today_queue_last_attempt.json", mime="application/json", on_click="ignore",
-                icon=":material/download:", key="today_queue_last_attempt_download",
+                icon=":material/download:", key="today_queue_last_attempt_download" + key_suffix,
             )
+
+    with timing_panel:
+        st.caption("시간 진단은 계산 시작 전부터 표시됩니다. 진행 단계의 시간은 마지막 단계 전환 시점 기준입니다.")
+        completed_calculation = st.session_state.get("today_queue_performance", {})
+        attempt_slot = st.empty()
+        with attempt_slot.container():
+            render_attempt_diagnostics(completed_calculation, previous_attempt)
 
     def on_phase(name, elapsed):
         labels = {"watchlist_prepare": "점검 대상 준비", "flow_refresh": "돈흐름 전체 조회",
@@ -32955,6 +32960,9 @@ def render_today_queue_tab(mode):
         logger = logging.getLogger("stock_lab.performance")
         logger.setLevel(logging.INFO)
         logger.info("Today queue performance: %s", json.dumps(report))
+        # The panel above was drawn before this calculation; replace it with this run's diagnostics.
+        with attempt_slot.container():
+            render_attempt_diagnostics(report, st.session_state.get("today_queue_last_attempt_performance", {}), "_current")
     else:
         saved_measurement = st.session_state.get("today_queue_performance", {})
         report = dict(saved_measurement, measurement_reused=True) if saved_measurement else dict(report, summary_recalculated=False)
@@ -33156,6 +33164,7 @@ def _render_today_queue_tab(mode):
         key="today_queue_run_once",
         width='stretch',
     )
+    last_run_slot = None
 
     if not cached_summary.empty:
         if c2.button("결과 지우기", key="today_queue_clear_cached", width='stretch'):
@@ -33165,11 +33174,19 @@ def _render_today_queue_tab(mode):
             clear_cached_summary(st.session_state)
             st.rerun()
         last_run = st.session_state.get(last_key)
-        if last_run:
+        if last_run and run_summary:
+            # Keep a slot so the new run time replaces this caption in the same render.
+            last_run_slot = c3.empty()
+            last_run_slot.caption(f"마지막 계산: {last_run}")
+        elif last_run:
             c3.caption(f"마지막 계산: {last_run}")
     else:
         last_run = None
-        c2.caption("대기 중")
+        if run_summary:
+            last_run_slot = c2.empty()
+            last_run_slot.caption("대기 중")
+        else:
+            c2.caption("대기 중")
 
     signature_changed = (
         not cached_summary.empty
@@ -33215,6 +33232,10 @@ def _render_today_queue_tab(mode):
             dedupe_dashboard_summary_df=dedupe_dashboard_summary_df,
             save_today_queue_summary_snapshot=snapshot_io.save,
         )
+    if run_summary and last_run_slot is not None and not summary_df.empty:
+        completed_run = st.session_state.get(last_key)
+        if completed_run:
+            last_run_slot.caption(f"마지막 계산: {completed_run}")
 
     if summary_df.empty:
         market_guard = build_today_market_guard(get_cached_today_market_flow_snapshot(), pd.DataFrame())

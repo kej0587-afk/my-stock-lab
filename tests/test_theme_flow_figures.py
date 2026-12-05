@@ -122,6 +122,9 @@ LATER_REVIEWED = {"render_full_print_report", "_render_portfolio_risk_charts",
                   "build_signal_backtest", "format_signal_validation_summary_for_display",
                   "render_signal_validation_controls", "render_inline_signal_validation_panel",
                   "render_summary_signal_validation_panel", "render_signal_backtest_tab",
+                  # Today queue wrapper/body: checked against the retained baseline by
+                  # test_today_queue_session_refactor and test_today_queue_loading_ui (2026-12-05 caption redraw).
+                  "render_today_queue_tab", "_render_today_queue_tab",
                   *STAGES, *OUTCOME_HELPERS}
 
 
@@ -142,6 +145,38 @@ REVIEWED_APP_REVISIONS = {
     # Watchlist identity no longer treats generic name words (ETF, SPDR, TIGER) as tickers:
     # tests/test_security_identity_match.py.
     "0d408eed577a80dabce229ab9a07494118bec086": ("_security_identity_keys",),
+    # #193 monthly plan / actual-buy ledger context (docs/maintenance/20261203_*monthly*).
+    "db14a5ffa67f32345e6fffe4d4169b53e2329daf": (
+        "monthly_execution_context",
+    ),
+    # #200 precision market raw-input diagnostics and account-context fingerprint.
+    "adda9cd4877f62c06f8bc9dd1646d42752827688": (
+        "get_precision_market_snapshot", "portfolio_signal_input_context",
+    ),
+    # #214 long-term core candidates view and precision three-question split (20261204_core_candidates.md).
+    "fb2970991b0f6134c37b26810d26b7673268ff7c": (
+        "_render_today_market_flow_send_to_watchlist", "render_money_flow_tab", "_core_candidate_open_precision", "_core_candidate_radar_top", "render_core_candidate_section", "registered_status_caption",
+    ),
+    # #215 stale-module compatibility in the final-check panel (20261204_prod_check_fixes.md).
+    "ccd98c962967dde5baa0b8ef988acaaa05e683e4": (
+        "render_pre_buy_final_check_panel",
+    ),
+    # #226 Yahoo metadata snapshot restore for fund fees (20261204_yahoo_429_options.md).
+    "fa56ffcd4027fc0fbfd359fe6bae3db93b1eb95b": (
+        "_core_candidate_read_info",
+    ),
+    # #229 AMZN pilot preview, inactive by default (20261204_core_stock_dca_design.md).
+    "cc6bb4036d6f7efb4b76be582fb0c98c398472c0": (
+        "attach_today_gate_to_records", "monthly_today_gate", "_core_stock_pilot_gate_for",
+    ),
+    # #235 missing flow input => market guard unknown (20261205_market_guard_raw_input.md).
+    "6542d7e40f0962e2703c1704d11e10b423e07429": (
+        "build_today_market_guard",
+    ),
+    # #236 '매크로 지수(이벤트 제외)' label (20261205_market_guard_raw_input.md).
+    "39670bcb56d83f7ec25cdef0f023f8c0826c0a99": (
+        "render_today_market_guard_panel", "render_today_unified_briefing_panel",
+    ),
 }
 
 
