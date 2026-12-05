@@ -35,6 +35,9 @@ _NEW_VOL = re.compile(r"연간 변동성은 (계산되지 않아 미확인입니
 # phrases are masked; thresholds, numbers and every other sentence stay under the frozen check.
 _WORDING = [
     (re.compile(r"방어적\((시장의 절반 수준으로 반응|벤치마크가 1% 움직일 때 약 -?[\d.]+% 반응)\)"), "<BETA>"),
+    (re.compile(r"벤치마크와 반대로 움직이는 경향\(벤치마크가 1% 움직일 때 약 -[\d.]+% 반응\)"), "<BETA>"),
+    (re.compile(r"(현재 MDD가 낮게 나오는 이유는 큰 하락장을 아직 겪지 않았기 때문일 수 있습니다\. 스트레스 테스트가 더 현실적인 위험 기준입니다\."
+                r"|MDD는 분석기간에 실제로 겪은 하락만 보여 주므로, 그보다 큰 위기 충격은 스트레스 테스트로 함께 확인합니다\.)"), "<STRESS_MDD>"),
     (re.compile(r"(변동성·MDD는 아직 큰 하락을 겪지 않아 낮게 나오지만, |분석기간이 1년 미만이라 변동성·MDD는 기간에 따라 달라질 수 있지만, )"), "<PERIOD>"),
     (re.compile(r"(손절하면 반등을 못 따라가고, 버티면 결국 회복됩니다\. 레버리지 ETF는 하락 후 회복 속도도 더 빠르기 때문에, 현금 여력만 있다면 하락을 오히려 분할 매수 기회로 활용할 수 있습니다\."
                 r"|손절하면 이후 반등을 놓칠 수 있고, 버티는 동안 손실이 더 커질 수도 있습니다\. 회복 여부와 시점은 보장되지 않습니다\. 레버리지 ETF는 반등 때 더 크게 오르기도 하지만 횡보·하락이 길면 지수보다 회복이 늦을 수 있어, 현금 여력이 있을 때만 하락 구간 분할 매수를 검토할 수 있습니다\.)"), "<RECOVERY>"),
@@ -165,3 +168,7 @@ def test_wording_fixes_20261205():
     assert "아직 큰 하락을 겪지 않아" not in text
     assert "방어적(벤치마크가 1% 움직일 때 약 0.15% 반응)" in text and "시장의 절반" not in text
     assert "버티면 결국 회복됩니다" not in text and "회복 여부와 시점은 보장되지 않습니다" in text
+    assert "아직 겪지 않았기 때문" not in text
+    metrics["benchmark_kr"] = {"alpha": 1.0, "beta": -0.12}
+    text = "\n".join(t for _, t in detailed_evaluation_blocks(metrics, 5.0))
+    assert "벤치마크와 반대로 움직이는 경향(벤치마크가 1% 움직일 때 약 -0.12% 반응)" in text

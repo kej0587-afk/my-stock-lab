@@ -372,7 +372,7 @@ def _benchmark_blocks(v, metrics):
         _port_ret = clean_float(metrics.get("portfolio_period_return"), np.nan)
         if not (np.isfinite(_alpha) and np.isfinite(_beta)):
             continue
-        _beta_desc  = f"방어적(벤치마크가 1% 움직일 때 약 {_beta:.2f}% 반응)" if _beta < 0.6 else "다소 방어적" if _beta < 0.9 else "시장과 비슷하게 움직임" if _beta < 1.1 else "공격적(시장보다 더 크게 반응)"
+        _beta_desc  = f"벤치마크와 반대로 움직이는 경향(벤치마크가 1% 움직일 때 약 {_beta:.2f}% 반응)" if _beta < 0 else f"방어적(벤치마크가 1% 움직일 때 약 {_beta:.2f}% 반응)" if _beta < 0.6 else "다소 방어적" if _beta < 0.9 else "시장과 비슷하게 움직임" if _beta < 1.1 else "공격적(시장보다 더 크게 반응)"
         _alpha_desc = f"시장 위험을 감안해도 {_alpha:+.1f}% 초과수익" if _alpha > 0 else f"시장 위험을 감안하면 {abs(_alpha):.1f}% 부진"
         _ir_desc    = ("우수 — 일관되게 벤치마크를 앞섬" if _ir > 0.5 else "보통" if _ir > 0 else "벤치마크 대비 일관되게 부진") if np.isfinite(_ir) else ""
         _gap_str    = f"분석기간 포트 {_port_ret:.1f}% vs {_bm_market} {_bm_ret:.1f}% → 초과 {_port_ret-_bm_ret:+.1f}%" if np.isfinite(_bm_ret) and np.isfinite(_port_ret) else ""
@@ -429,7 +429,7 @@ def _stress_blocks(v, metrics):
 **스트레스 테스트 — 최악 시나리오: {_wname} (추정 {_wpnl:+.1f}%)**
 
 스트레스 테스트는 변동성·MDD 같은 "최근 측정값"과 달리, **진짜 위기가 오면 얼마나 빠질지**를 추정합니다.
-현재 MDD가 낮게 나오는 이유는 큰 하락장을 아직 겪지 않았기 때문일 수 있습니다. 스트레스 테스트가 더 현실적인 위험 기준입니다.
+MDD는 분석기간에 실제로 겪은 하락만 보여 주므로, 그보다 큰 위기 충격은 스트레스 테스트로 함께 확인합니다.
 
 {_survive_msg}
 
